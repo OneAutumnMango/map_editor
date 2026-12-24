@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Game;
 using Game.Levels;
 using HarmonyLib;
 using MapEditor.Building;
@@ -120,16 +121,29 @@ namespace MapEditor.Patches
         private static bool HostMatches(MapDocument doc, string scene, string level) =>
             string.Equals(doc.Host, level, StringComparison.Ordinal) || string.Equals(doc.Host, scene, StringComparison.Ordinal);
 
+        /// <summary>Id of the map currently built on the level, or null.</summary>
+        public static string BuiltMapId => MapBuilder.LastRoot ? _builtDoc?.Id : null;
+
         /// <summary>
         /// True when other players may be involved: the network is listening and this peer is a client, or a host
-        /// with more than itself connected. Solo / time-trial / tutorial / local play start a host on the local
-        /// transport (<c>MainMenu.HostLocalGame</c> -> <c>StartHost</c>) whose only connected client is the host
-        /// itself (<c>NetworkConnectionManager.AddClient(0)</c>), so that counts as 1 and is not online.
+        /// that is in an online (Steam) session or has more than itself connected. Solo / time-trial / tutorial /
+        /// local play start a host on the local transport (<c>MainMenu.HostLocalGame</c> -> <c>StartHost</c>) whose
+        /// only connected client is the host itself (<c>NetworkConnectionManager.AddClient(0)</c>) and which sets
+        /// <c>GameManager.GameType.Local</c> on <c>OnServerStarted</c>, so none of those count as online. A Steam
+        /// lobby host sets <c>GameType.Online</c> there instead, even while still alone.
         /// </summary>
-        private static bool IsOnlineSession()
+        public static bool IsOnlineSession()
         {
             var nm = NetworkManager.Singleton;
-            return nm != null && nm.IsListening && (!nm.IsServer || nm.ConnectedClientsIds.Count > 1);
+            if (nm == null || !nm.IsListening) return false;
+            return !nm.IsServer || nm.ConnectedClientsIds.Count > 1 || IsOnlineGameType();
+        }
+
+        private static bool IsOnlineGameType()
+        {
+            var gm = GameManager.instance;
+            var vars = gm != null ? gm.networkVariables : null;
+            return vars != null && vars.gameType != null && vars.gameType.Value == GameManager.GameType.Online;
         }
 
         private static string LevelNameForScene(string scene)
