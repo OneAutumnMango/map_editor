@@ -1,0 +1,206 @@
+[Message: Preloader] BepInEx 6.0.0-be.697 - Slip & Skid
+[Message: Preloader] Built from commit 53625800b86f6c68751445248260edf0b27a71c2
+[Info   :   BepInEx] System platform: Windows 10 64-bit
+[Info   :   BepInEx] Process bitness: 64-bit (x64)
+[Info   : Preloader] Running under Unity 2022.3.62f2
+[Info   : Preloader] CLR runtime version: 4.0.30319.42000
+[Info   : Preloader] Supports SRE: True
+[Debug  : Preloader] Game executable path: C:\Program Files (x86)\Steam\steamapps\common\Slip & Skid\Slip & Skid.exe
+[Debug  : Preloader] Unity Managed directory: C:\Program Files (x86)\Steam\steamapps\common\Slip & Skid\Slip & Skid_Data\Managed
+[Debug  : Preloader] BepInEx root path: C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx
+[Message: Preloader] Preloader started
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\0Harmony.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\AssetRipper.Primitives.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\BepInEx.Core.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\BepInEx.Preloader.Core.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\BepInEx.Unity.Common.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\BepInEx.Unity.Mono.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\BepInEx.Unity.Mono.Preloader.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\Mono.Cecil.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\Mono.Cecil.Mdb.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\Mono.Cecil.Pdb.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\Mono.Cecil.Rocks.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\MonoMod.RuntimeDetour.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\MonoMod.Utils.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\SemanticVersioning.dll'
+[Debug  :AssemblyPatcher] Discovered patch [BepInEx.Unity.Mono.Preloader.EntrypointPatcher/PatchEntrypoint -> _all]
+[Info   :AssemblyPatcher] Loaded 1 patcher type from [BepInEx.Unity.Mono.Preloader 6.0.0.0]
+[Info   : Preloader] 1 patcher plugin loaded
+[Debug  :AssemblyPatcher] Assembly loaded: netstandard.dll
+[Debug  :AssemblyPatcher] Assembly loaded: System.Core.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.CoreModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Assembly-CSharp-firstpass.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Assembly-CSharp.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Cinemachine.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Facepunch.Steamworks.Win64.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Mono.Security.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Newtonsoft.Json.dll
+[Debug  :AssemblyPatcher] Assembly loaded: nl.jeffreylanters.tweens.dll
+[Debug  :AssemblyPatcher] Assembly loaded: System.Configuration.dll
+[Debug  :AssemblyPatcher] Assembly loaded: System.Data.dll
+[Debug  :AssemblyPatcher] Assembly loaded: System.Drawing.dll
+[Debug  :AssemblyPatcher] Assembly loaded: System.Numerics.dll
+[Debug  :AssemblyPatcher] Assembly loaded: System.Runtime.Serialization.dll
+[Debug  :AssemblyPatcher] Assembly loaded: System.Xml.dll
+[Debug  :AssemblyPatcher] Assembly loaded: System.Xml.Linq.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Addressables.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Burst.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Burst.Unsafe.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Collections.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Collections.LowLevel.ILSupport.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.InputSystem.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.InputSystem.ForUI.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Localization.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Mathematics.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Multiplayer.Tools.Adapters.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Multiplayer.Tools.Adapters.Ngo1.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Multiplayer.Tools.Common.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Multiplayer.Tools.MetricEvents.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Multiplayer.Tools.MetricTypes.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Multiplayer.Tools.NetStats.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Multiplayer.Tools.NetStatsReporting.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Multiplayer.Tools.NetworkSolutionInterface.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Netcode.Components.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Netcode.Runtime.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Networking.Transport.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Profiling.Core.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.RenderPipeline.Universal.ShaderLibrary.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.RenderPipelines.Core.Runtime.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.RenderPipelines.Universal.Runtime.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.ResourceManager.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.TextMeshPro.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.Timeline.dll
+[Debug  :AssemblyPatcher] Assembly loaded: Unity.VisualScripting.Core.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.AIModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.AndroidJNIModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.AnimationModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.AssetBundleModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.AudioModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.DirectorModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.GridModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.ImageConversionModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.IMGUIModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.InputLegacyModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.InputModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.JSONSerializeModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.ParticleSystemModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.Physics2DModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.PhysicsModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.PropertiesModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.SharedInternalsModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.SpriteMaskModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.SpriteShapeModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.SubsystemsModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.TerrainModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.TextCoreFontEngineModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.TextCoreTextEngineModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.TextRenderingModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.TilemapModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.TLSModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.UI.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.UIElementsModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.UIModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.UnityAnalyticsModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.UnityWebRequestAssetBundleModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.UnityWebRequestModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.VFXModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.VideoModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.VRModule.dll
+[Debug  :AssemblyPatcher] Assembly loaded: UnityEngine.XRModule.dll
+[Info   : Preloader] 82 assemblies discovered
+[Message:AssemblyPatcher] Executing 1 patch(es)
+[Debug  :BepInEx Entrypoint] Hooking chainloader into Application::.cctor
+[Debug  :AssemblyPatcher] Loaded 'UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null' into memory
+[Message: Preloader] Preloader finished
+[Message:   BepInEx] Chainloader initialized
+[Debug  :   BepInEx] Exiting chainloader initialize
+[Info   :   BepInEx] 0 plugins to load
+[Message:   BepInEx] Chainloader startup complete
+[Debug  :   BepInEx] Exiting chainloader StaticStart
+[Info   : Unity Log] Command line arguments found:
+[Info   : Unity Log] 	 - C:\Program Files (x86)\Steam\steamapps\common\Slip & Skid\Slip & Skid.exe
+[Info   : Unity Log] 	 - --doorstop-enabled
+[Info   : Unity Log] 	 - true
+[Info   : Unity Log] 	 - --doorstop-target-assembly
+[Info   : Unity Log] [SteamNetworkingManager] Initialization
+[Info   : Unity Log] Cleaning up Steam callbacks
+[Info   : Unity Log] Initializing Steam callbacks
+[Info   : Unity Log] [SteamTimelineManager] Initialization
+[Info   : Unity Log] [SteamTimelineManager] start listening to game states
+[Info   : Unity Log] [SteamRichPresenceManager] Initialization
+[Info   : Unity Log] [SteamRichPresenceManager] start listening to game states
+[Info   : Unity Log] Scene load Initialization
+[Info   : Unity Log] ↓ New settings have been applied successfully ↓
+[Info   : Unity Log] ---------- NEW SETTINGS ----------
+	Version: 2
+	Screen type: FullScreenWindow
+	Screen resolution: 1920x1080
+	Quality level: 2
+	SSAO: True
+	Volume: 0.08793104
+	Volume (music): 0
+	Volume (effects): 1
+	Volume (ambiance): 1
+	Volume (menu): 1
+	Application refresh rate: 150fps
+	Use VSync: False
+	Dynamic FOV: True
+	UseBackground visual effects: True
+	Controller sensitivity horizontal: 1
+	Controller sensitivity vertical: 1
+	Mouse sensitivity horizontal: 1
+	Mouse sensitivity vertical: 1
+	Invert camera horizontal: False
+	Invert camera vertical: False
+	Use haptics: True
+	Language: en
+	GhostDisplay: Default
+
+[Info   : Unity Log] No custom bindings found.
+[Info   : Unity Log] No custom overrides found.
+[Info   : Unity Log] Adding CarSkin_Accessory_Bullbar to unlocked accessories
+[Info   : Unity Log] Adding CarSkin_Accessory_Mine to unlocked accessories
+[Info   : Unity Log] Check for unlocked content from save file stats...
+[Info   : Unity Log] Checking for ghosts...
+[Info   : Unity Log] [FacepunchTransport] - Initialized access to Steam Relay Network.
+[Info   : Unity Log] [FacepunchTransport] - Fetched user Steam ID.
+[Info   : Unity Log] Loading 'MainMenu' async...
+[Info   : Unity Log] [Started game] Version: v_1.0.30
+[Info   : Unity Log] [Started game] Platform: WindowsPlayer
+[Info   : Unity Log] [Started game] App Id: 2651350
+[Info   : Unity Log] [Started game] Build Id: 23858125
+[Info   : Unity Log] [Started game] Transport app Id: 2651350
+[Info   : Unity Log] Scene load MainMenu
+[Info   : Unity Log] No custom bindings found.
+[Info   : Unity Log] No custom overrides found.
+[Info   : Unity Log] async Scene 'MainMenu' loaded!
+[Info   : Unity Log] Scene load MainMenu_Preview_Rhino
+[Info   : Unity Log] No lobby to join.
+[Info   : Unity Log] [Netcode] ShutdownInternal
+[Info   : Unity Log] No lobby to join.
+[Info   : Unity Log] [SteamTimelineManager] stop listening to game states
+[Error  : Unity Log] NullReferenceException: Object reference not set to an instance of an object
+Stack trace:
+Steamworks.SteamTimeline.EndGamePhase () (at <91d52b88e32540e297d8be7c16ae203b>:0)
+SteamIntegration.SteamTimelineManager.EndGamePhase () (at <4ac202b4cd0d4ff28dcdd35e8620513a>:0)
+SteamIntegration.SteamTimelineManager.OnDisable () (at <4ac202b4cd0d4ff28dcdd35e8620513a>:0)
+
+[Info   : Unity Log] [SteamRichPresenceManager] stop listening to game states
+[Error  : Unity Log] NullReferenceException: Object reference not set to an instance of an object
+Stack trace:
+Steamworks.SteamFriends.SetRichPresence (System.String key, System.String value) (at <91d52b88e32540e297d8be7c16ae203b>:0)
+SteamIntegration.SteamRichPresenceManager.SetState (System.String key, System.String value) (at <4ac202b4cd0d4ff28dcdd35e8620513a>:0)
+SteamIntegration.SteamRichPresenceManager.ClearState (System.String key) (at <4ac202b4cd0d4ff28dcdd35e8620513a>:0)
+SteamIntegration.SteamRichPresenceManager.Clear (System.Boolean all) (at <4ac202b4cd0d4ff28dcdd35e8620513a>:0)
+SteamIntegration.SteamRichPresenceManager.OnDisable () (at <4ac202b4cd0d4ff28dcdd35e8620513a>:0)
+
+[Error  : Unity Log] NullReferenceException: Object reference not set to an instance of an object
+Stack trace:
+Steamworks.SteamTimeline.EndGamePhase () (at <91d52b88e32540e297d8be7c16ae203b>:0)
+SteamIntegration.SteamTimelineManager.EndGamePhase () (at <4ac202b4cd0d4ff28dcdd35e8620513a>:0)
+Game.GameMode.GameModeStateMachineClassic.CleanUp () (at <4ac202b4cd0d4ff28dcdd35e8620513a>:0)
+Game.GameMode.GameMode.CleanUp () (at <4ac202b4cd0d4ff28dcdd35e8620513a>:0)
+Game.GameManager.OnDestroy () (at <4ac202b4cd0d4ff28dcdd35e8620513a>:0)
+
+[Info   : Unity Log] Cleaning up Steam callbacks
