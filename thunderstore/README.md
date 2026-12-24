@@ -27,15 +27,29 @@ The config file is not watched while the game runs. To change the map mid-sessio
 
 The `ListMapsKey` setting (also in `[General]`, default **F8**) reloads the cfg file, rescans the map folders, re-applies `ActiveMap` and logs every map found to the BepInEx log as `id | name | host | file`.
 
+## Playing online
+
+Online play works when everyone in the session has MapEditor installed.
+
+- The host's `ActiveMap` decides the map for everyone. A client's own `ActiveMap` is ignored while it is in someone else's session.
+- If a friend already has the identical map file (same `id` and same file contents, checked with SHA-256), their own copy is used and nothing is sent.
+- Otherwise the host sends the file automatically when they join the lobby (and again whenever the host changes the map). It is checked, validated like any other map and saved in `BepInEx/config/MapEditor/maps/received/` as `<id>-<first 8 hash characters>.ssmap.json`, so it is not sent again next time. Received files are only used when a host announces exactly that map; they are not listed as your own maps.
+- Only the JSON map is ever sent or loaded. Maps over 5 MB are refused. A received file that fails validation is discarded, and that player plays the stock level.
+- If the race starts before a friend's download finishes, their game waits up to 10 seconds before reporting the level as loaded. If the file still is not there, they play the stock level for that round (with a warning in their log) and get the map from the next round.
+- A player who joins in the middle of a round gets the map from the next round.
+- Players without the mod get no map and play the stock level. Mixing players with and without the mod, or different MapEditor versions, is not supported (a version mismatch is logged and that player plays stock).
+
+Every step is logged with a `[MapSync]` prefix (announce sent/received, local copy found or requested, chunk progress, verified, saved, built), so both players' `LogOutput.log` files show what happened.
+
 ## Pieces come from your own install
 
 MapEditor ships no game assets. The piece catalog is built automatically from the levels in your own Slip & Skid installation, a couple of seconds after the main menu first loads. Map files only reference pieces by id, in the form `<sourceLevel>/<kind>/<stableKey>`, where kind is `tile` or `prop`. If a map references a piece that is not in your catalog, a warning is written to the log and that piece is skipped; the rest of the map is still built.
 
 ## Limitations
 
-- Solo / local play only; the map is ignored in online sessions (a log line says so). Other players would need the same map file, and multiplayer races with custom maps are not supported.
+- Online play needs the mod on every player's machine (see Playing online). Spectators are not handled.
 - Checkpoints are not supported yet. No stock level has `CheckPoint` objects to clone, so a map's checkpoint markers are ignored with a warning in the log.
-- No editor UI, test drive, lobby sync or publishing UI.
+- No editor UI, test drive or publishing UI.
 - Only stock pieces from the game's own levels: no custom meshes or spline roads.
 - Map format version 1 only. Files with a higher `formatVersion` are rejected; unknown fields are ignored. JSON parsing is lenient: trailing commas and content after the root object are accepted. If a map's `gameBuild` differs from the running game build, a warning is logged and the map is still built.
 

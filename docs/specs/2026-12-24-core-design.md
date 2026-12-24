@@ -43,10 +43,10 @@ In:
 - **Thunderstore packaging:** `manifest.json`, 256×256 `icon.png`, `README.md`, `CHANGELOG.md`, the plugin DLL under `plugins/`. Depends on `SlipSkid_Modding-BepInExPack_SlipSkid-6.0.697`. A `package.ps1` script produces the zip.
 
 Non-goals (Core):
-- Any editor UI, test drive, lobby sync, publishing UI.
+- Any editor UI, test drive, publishing UI. (Lobby map sync was pulled forward: see the online sync addendum.)
 - Custom meshes, spline roads, MapKitLoader compatibility.
 - Redistributing game assets: pieces are always harvested from the user's install.
-- Multiplayer races. In Core, clients would need the same file, and that is not supported until sub-project 4.
+- ~~Multiplayer races~~: now supported when everyone has the mod; see [the online sync addendum](2026-12-24-online-sync-addendum.md).
 
 ## Architecture
 
@@ -135,7 +135,7 @@ Each spawned tile gets `SerializableGuid` = `TileIdHasher(map.id, map.version, p
 | `host` level not found | Map is not listed; error logged. |
 | Harvest of one level throws | Skip that level, unload it, continue; log it. |
 | Missing start or finish marker | Validation error; map is not loadable. |
-| Online session (network listening and this peer is a client, or a host with more than one connected client, or `GameManager` `gameType` is Online (Steam lobby host, even alone)) | Map ignored, any earlier build undone, level stays stock; one log line per level init. Core supports solo/local play only. |
+| Online session | Superseded by [the online sync addendum](2026-12-24-online-sync-addendum.md): the host's map is used for everyone and sent to clients that lack the identical file. (The earlier rule, map ignored online, was removed.) |
 | Build throws midway | Destroy spawned pieces, restore host tiles and markers, log the error. The level stays playable as stock. |
 
 ## Testing

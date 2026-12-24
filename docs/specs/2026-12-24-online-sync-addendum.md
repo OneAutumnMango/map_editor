@@ -59,3 +59,10 @@ The online guard added in commits ec28013 and d2580ea, which skipped the build i
 - Spectators.
 - Late joiners mid-round. They get the map at the next `InitLevel`.
 - Mixed mod versions. `announce` carries a protocol version, and a mismatch is logged and leaves the client on stock.
+
+## Implementation decisions (2026-12-24)
+
+- **Delay mechanism: hold the client's map-loaded flag.** Decompiled flow: `SceneManager.LoadLevel`'s scene-loaded callback sets every local `PlayerData.loadedMap` (owner-written `NetworkVariable<bool>`) to true, then calls `ObstacleManager.InitLevel`, `LevelManager.InitLevel` and `SetState(WaitingForMapLoaded)` (server only). In `WaitingForMapLoaded` the server polls `GameManager.CheckIfPlayersLoadedMap` every `FixedUpdate`, with no timeout, and only moves on to `WaitingForPlayerToBeReady` (which spawns players) when every player's flag is true. `LevelManager.InitLevel` has no other caller. So when a client's transfer for the current level is unfinished, the `InitLevel` prefix returns false (skipping the original), sets the local flags back to false in the same frame (before Netcode's tick sends the true), waits in a coroutine up to 10 s, then re-runs `LevelManager.InitLevel` (with the build) and sets the flags true. On timeout the client plays stock for that round. The host keeps waiting meanwhile, so nobody spawns early.
+- **Received files are never listed by the scanner.** The scanner reads only the top level of the user folder, so `maps/received/` is ignored by `MapRepository`; files there are used only as exact id + SHA-256 matches for an announce. They never appear in the F8 list and never satisfy a local `ActiveMap`.
+- **Host determinism:** when hosting, the plugin snapshots the active map's file bytes and builds from a document parsed from exactly those bytes, so the bytes it announces and sends are the ones it builds.
+- **Transport:** every sync message uses `NetworkDelivery.ReliableFragmentedSequenced` (chunks exceed the 1296-byte non-fragmented limit); FacepunchTransport maps all reliable deliveries to Steam's reliable ordered send. The host paces 2 chunks per frame per transfer.

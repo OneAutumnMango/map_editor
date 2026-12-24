@@ -24,7 +24,6 @@ namespace MapEditor
 
         private bool _rescanWhenLevelsKnown;
         private bool _reloadingConfig;
-        private bool _warnedJoinWhileBuilt;
 
         private void Awake()
         {
@@ -57,7 +56,8 @@ namespace MapEditor
                     Rescan("level list now available");
                 }
 
-                WarnIfJoinedWhileBuilt();
+                // Online map sync; also warns when a player joins while a map is built.
+                Network.MapSync.Update();
 
                 if (ListMapsKey.Value.IsDown())
                 {
@@ -70,23 +70,6 @@ namespace MapEditor
             {
                 Log.LogError($"MapEditor update failed: {e}");
             }
-        }
-
-        /// <summary>
-        /// A player joining (or the session turning online) while a map is built cannot be handled live: there is
-        /// no rebuild. Warn once; the next InitLevel then ignores the map and restores the stock level.
-        /// </summary>
-        private void WarnIfJoinedWhileBuilt()
-        {
-            var built = InitLevelPatch.BuiltMapId;
-            if (built == null || !InitLevelPatch.IsOnlineSession())
-            {
-                _warnedJoinWhileBuilt = false;
-                return;
-            }
-            if (_warnedJoinWhileBuilt) return;
-            _warnedJoinWhileBuilt = true;
-            Log.LogWarning($"Online session while map '{built}' is built (another player joined): map stays until next round");
         }
 
         private static bool LevelsKnown() =>
@@ -168,6 +151,7 @@ namespace MapEditor
                 InitLevelPatch.PendingMap = null;
                 Log.LogWarning($"ActiveMap '{id}' not found");
             }
+            Network.MapSync.OnLocalMapChanged();
         }
     }
 }

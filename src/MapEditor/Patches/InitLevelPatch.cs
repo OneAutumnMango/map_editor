@@ -1,12 +1,11 @@
 using System;
 using System.IO;
-using Game;
 using Game.Levels;
 using HarmonyLib;
 using MapEditor.Building;
 using MapEditor.Catalog;
 using MapEditor.Format;
-using Unity.Netcode;
+using MapEditor.Network;
 using UnityEngine;
 
 namespace MapEditor.Patches
@@ -21,6 +20,10 @@ namespace MapEditor.Patches
     /// assigns <c>SurfaceInfo</c>) is invoked by the builder, so no frame wait or coroutine is needed.
     /// It is still before any player is placed: <c>SceneManager.LoadLevel</c> calls InitLevel and only then sets
     /// <c>GameState.WaitingForMapLoaded</c>; players are spawned/teleported by later states.
+    ///
+    /// Online (see <see cref="MapSync"/>): a host builds its own <see cref="PendingMap"/> and re-announces it first;
+    /// a client ignores its own ActiveMap and builds the host's map (<see cref="MapSync.ClientMap"/>). A client
+    /// whose transfer is still running skips this call and has it resumed by <see cref="ResumeInitLevel"/>.
     /// </summary>
     [HarmonyPatch(typeof(LevelManager), nameof(LevelManager.InitLevel))]
     public static class InitLevelPatch
@@ -37,85 +40,112 @@ namespace MapEditor.Patches
         private static LevelDefinition _builtDef;
         private static MapDocument _builtDoc;
 
+        // True while ResumeInitLevel re-enters InitLevel after a hold, so the prefix does not hold again.
+        private static bool _resuming;
+
+        /// <summary>Runs <c>LevelManager.InitLevel</c> (this prefix included) after <see cref="MapSync"/> held it.</summary>
+        public static void ResumeInitLevel()
+        {
+            _resuming = true;
+            try { LevelManager.InitLevel(); }
+            finally { _resuming = false; }
+        }
+
+        /// <returns>False only when <see cref="MapSync"/> holds InitLevel for an unfinished transfer.</returns>
         [HarmonyPrefix]
-        private static void Prefix()
+        private static bool Prefix()
         {
             try
             {
                 var def = UnityEngine.Object.FindObjectOfType<LevelDefinition>();
-                if (def == null) return;
-                var doc = PendingMap;
+                if (def == null) return true;
 
-                // Core builds locally only: other clients would not have the map. Treat an online session as "no
-                // map wanted" so the code below undoes any earlier build and leaves the level stock.
-                MapDocument ignoredOnline = null;
-                if (doc != null && IsOnlineSession())
+                if (!_resuming && MapSync.ShouldHoldInitLevel(def))
                 {
-                    ignoredOnline = doc;
-                    doc = null;
+                    MapSync.HoldInitLevel(def);
+                    return false;
                 }
-
-                // Same level instance as the last build: undo that build unless the same document is still wanted.
-                if (_builtDef != null && _builtDef == def)
-                {
-                    if (doc != null && ReferenceEquals(doc, _builtDoc) && MapBuilder.LastRoot)
-                    {
-                        Plugin.Log.LogInfo($"Map '{doc.Id}' is already built on this '{LevelNameForScene(def.gameObject.scene.name)}' instance");
-                        return;
-                    }
-                    Plugin.Log.LogInfo(doc == null
-                        ? $"Round start on the same level: map '{_builtDoc?.Id}' is no longer active; restoring the stock level"
-                        : $"Round start on the same level: switching from map '{_builtDoc?.Id}' to '{doc.Id}'; restoring the stock level first");
-                    MapBuilder.UndoLast();
-                    _builtDef = null;
-                    _builtDoc = null;
-                }
-                else
-                {
-                    // A different level instance: the old scene is gone along with its map root, so drop the stale
-                    // references (nothing to restore).
-                    _builtDef = null;
-                    _builtDoc = null;
-                    MapBuilder.Forget();
-                }
-
-                string scene = def.gameObject.scene.name;
-                string level = LevelNameForScene(scene);
-                if (ignoredOnline != null)
-                {
-                    if (HostMatches(ignoredOnline, scene, level))
-                        Plugin.Log.LogInfo($"ActiveMap '{ignoredOnline.Id}' ignored: online session (Core supports solo/local play only)");
-                    return;
-                }
-                if (doc == null) return;
-
-                if (!HostMatches(doc, scene, level))
-                {
-                    Plugin.Log.LogInfo($"ActiveMap '{doc.Id}' is for host '{doc.Host}', current level is '{level}' \u2014 playing stock");
-                    return;
-                }
-                var catalog = PieceCatalog.Instance;
-                if (!catalog.IsReady)
-                {
-                    Plugin.Log.LogError($"Piece catalog is not ready (harvest not finished); map '{doc.Id}' not built, '{level}' stays stock");
-                    return;
-                }
-
-                var report = MapBuilder.Build(doc, def, catalog, beforeInit: true);
-                LastReport = report;
-                if (report.Succeeded)
-                {
-                    _builtDef = def;
-                    _builtDoc = doc;
-                    Plugin.Log.LogInfo($"Built {doc.Id} on '{doc.Host}': {report.Spawned} pieces, {report.MissingPieces.Count} missing, {report.Warnings.Count} warnings");
-                }
-                else
-                    Plugin.Log.LogError($"Map '{doc.Id}' failed to build on '{doc.Host}'; level stays stock");
+                BuildForLevel(def);
             }
             catch (Exception e)
             {
                 Plugin.Log.LogError($"InitLevel map hook failed: {e}");
             }
+            return true;
+        }
+
+        private static void BuildForLevel(LevelDefinition def)
+        {
+            // The host decides online: a client builds the host's map and ignores its own ActiveMap.
+            var doc = PendingMap;
+            bool client = MapSync.IsClientSession;
+            if (client)
+            {
+                doc = MapSync.ClientMap;
+                Plugin.Log.LogInfo($"[MapSync] InitLevel as client: {MapSync.ClientStatus}" +
+                                   (PendingMap != null && !ReferenceEquals(PendingMap, doc) ? $"; own ActiveMap '{PendingMap.Id}' ignored (the host decides)" : ""));
+            }
+            else
+                MapSync.AnnounceBeforeBuild();
+
+            // Same level instance as the last build: undo that build unless the same document is still wanted.
+            if (_builtDef != null && _builtDef == def)
+            {
+                if (doc != null && ReferenceEquals(doc, _builtDoc) && MapBuilder.LastRoot)
+                {
+                    Plugin.Log.LogInfo($"Map '{doc.Id}' is already built on this '{LevelNameForScene(def.gameObject.scene.name)}' instance");
+                    return;
+                }
+                Plugin.Log.LogInfo(doc == null
+                    ? $"Round start on the same level: map '{_builtDoc?.Id}' is no longer active; restoring the stock level"
+                    : $"Round start on the same level: switching from map '{_builtDoc?.Id}' to '{doc.Id}'; restoring the stock level first");
+                MapBuilder.UndoLast();
+                _builtDef = null;
+                _builtDoc = null;
+            }
+            else
+            {
+                // A different level instance: the old scene is gone along with its map root, so drop the stale
+                // references (nothing to restore).
+                _builtDef = null;
+                _builtDoc = null;
+                MapBuilder.Forget();
+            }
+
+            string scene = def.gameObject.scene.name;
+            string level = LevelNameForScene(scene);
+            if (doc == null) return;
+
+            if (!HostMatches(doc, scene, level))
+            {
+                Plugin.Log.LogInfo($"{(client ? "Host map" : "ActiveMap")} '{doc.Id}' is for host '{doc.Host}', current level is '{level}' \u2014 playing stock");
+                return;
+            }
+            var catalog = PieceCatalog.Instance;
+            if (!catalog.IsReady)
+            {
+                Plugin.Log.LogError($"Piece catalog is not ready (harvest not finished); map '{doc.Id}' not built, '{level}' stays stock");
+                return;
+            }
+
+            var report = MapBuilder.Build(doc, def, catalog, beforeInit: true);
+            LastReport = report;
+            if (report.Succeeded)
+            {
+                _builtDef = def;
+                _builtDoc = doc;
+                Plugin.Log.LogInfo($"Built {doc.Id} on '{doc.Host}': {report.Spawned} pieces, {report.MissingPieces.Count} missing, {report.Warnings.Count} warnings");
+            }
+            else
+                Plugin.Log.LogError($"Map '{doc.Id}' failed to build on '{doc.Host}'; level stays stock");
+        }
+
+        /// <summary>True when <paramref name="host"/> (a map's host level name) names the level of <paramref name="def"/>.</summary>
+        public static bool IsHostLevel(string host, LevelDefinition def)
+        {
+            if (def == null || string.IsNullOrEmpty(host)) return false;
+            string scene = def.gameObject.scene.name;
+            return host == scene || host == LevelNameForScene(scene);
         }
 
         private static bool HostMatches(MapDocument doc, string scene, string level) =>
@@ -123,28 +153,6 @@ namespace MapEditor.Patches
 
         /// <summary>Id of the map currently built on the level, or null.</summary>
         public static string BuiltMapId => MapBuilder.LastRoot ? _builtDoc?.Id : null;
-
-        /// <summary>
-        /// True when other players may be involved: the network is listening and this peer is a client, or a host
-        /// that is in an online (Steam) session or has more than itself connected. Solo / time-trial / tutorial /
-        /// local play start a host on the local transport (<c>MainMenu.HostLocalGame</c> -> <c>StartHost</c>) whose
-        /// only connected client is the host itself (<c>NetworkConnectionManager.AddClient(0)</c>) and which sets
-        /// <c>GameManager.GameType.Local</c> on <c>OnServerStarted</c>, so none of those count as online. A Steam
-        /// lobby host sets <c>GameType.Online</c> there instead, even while still alone.
-        /// </summary>
-        public static bool IsOnlineSession()
-        {
-            var nm = NetworkManager.Singleton;
-            if (nm == null || !nm.IsListening) return false;
-            return !nm.IsServer || nm.ConnectedClientsIds.Count > 1 || IsOnlineGameType();
-        }
-
-        private static bool IsOnlineGameType()
-        {
-            var gm = GameManager.instance;
-            var vars = gm != null ? gm.networkVariables : null;
-            return vars != null && vars.gameType != null && vars.gameType.Value == GameManager.GameType.Online;
-        }
 
         private static string LevelNameForScene(string scene)
         {
