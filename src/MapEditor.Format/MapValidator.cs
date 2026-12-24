@@ -28,6 +28,9 @@ namespace MapEditor.Format
         private static readonly Regex PieceRegex = new Regex(@"\A[^/]+/(tile|prop)/.+\z", RegexOptions.CultureInvariant | RegexOptions.Singleline);
         private const float MinQuatSqrLen = 1e-6f;
 
+        /// <summary>True for an id the validator accepts: 3-64 characters of a-z, 0-9, '_', '.', '-'.</summary>
+        public static bool IsValidId(string id) => id != null && IdRegex.IsMatch(id);
+
         public static ValidationResult Validate(MapDocument doc, Func<string, bool> hostExists = null)
         {
             var r = new ValidationResult();

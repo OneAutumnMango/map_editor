@@ -13,6 +13,14 @@ namespace MapEditor.Format
         public bool FromUserFolder { get; set; }
     }
 
+    /// <summary>Map file paths found by <see cref="MapFileScanner.EnumerateMapFiles"/>, each list sorted ordinally.</summary>
+    public class MapFileList
+    {
+        public List<string> UserFiles { get; } = new List<string>();
+        public List<string> PluginFiles { get; } = new List<string>();
+        public List<string> Errors { get; } = new List<string>();
+    }
+
     public class ScanResult
     {
         public List<MapEntry> Maps { get; } = new List<MapEntry>();
@@ -55,6 +63,32 @@ namespace MapEditor.Format
                 result.Errors.Add("Map scan failed: " + ex.Message);
             }
             return result;
+        }
+
+        /// <summary>
+        /// The map files <see cref="Scan"/> would read, without parsing them: the top level of the user folder
+        /// (so subfolders such as <c>received/</c> are never included), then every <c>maps</c> folder under the
+        /// plugins folder. Never throws.
+        /// </summary>
+        public static MapFileList EnumerateMapFiles(string userDir, string pluginsDir)
+        {
+            var list = new MapFileList();
+            var result = new ScanResult();
+            try
+            {
+                if (!string.IsNullOrEmpty(userDir) && Directory.Exists(userDir))
+                    CollectMapFiles(userDir, list.UserFiles, result);
+                if (!string.IsNullOrEmpty(pluginsDir) && Directory.Exists(pluginsDir))
+                    Walk(pluginsDir, list.PluginFiles, result);
+            }
+            catch (Exception ex)
+            {
+                result.Errors.Add("Map file listing failed: " + ex.Message);
+            }
+            list.UserFiles.Sort(StringComparer.Ordinal);
+            list.PluginFiles.Sort(StringComparer.Ordinal);
+            list.Errors.AddRange(result.Errors);
+            return list;
         }
 
         private static bool IsMapFile(string path) =>
