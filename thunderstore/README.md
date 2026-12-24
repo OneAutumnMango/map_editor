@@ -12,7 +12,7 @@ Install through a mod manager (r2modman / Thunderstore), which also installs the
 
 Map files must end in `.ssmap.json`. They are discovered in two places:
 
-- `BepInEx/config/MapEditor/maps/` - your own maps. These survive mod updates.
+- `BepInEx/config/MapEditor/maps/` - your own maps. The folder is created on first start and survives mod updates.
 - `BepInEx/plugins/**/maps/` - maps shipped inside other Thunderstore packages (any `maps` folder under `plugins`).
 
 Example maps (a short straight on the Snake host, and a map that references a piece that does not exist) are in the `sample-maps/` folder of the source repository. They are not bundled in this package.
@@ -20,14 +20,14 @@ Example maps (a short straight on the Snake host, and a map that references a pi
 ## Choosing a map
 
 1. Start the game once so the config file `BepInEx/config/slipskid.mapeditor.cfg` is created.
-2. Set `ActiveMap` to the map's `id` (the `id` field inside the `.ssmap.json`, not the file name).
-3. Start the map's host level. If the active map's `host` matches the level, the map is built.
+2. In the `[General]` section, set `ActiveMap` to the map's `id` (the `id` field inside the `.ssmap.json`, not the file name). Leave it empty to play stock levels.
+3. Start the map's host level. If the active map's `host` matches the level, the map is built. A change to `ActiveMap` applies from the next race or round, not to a round already in progress.
 
-In game, press **F8** to list the discovered maps in the BepInEx log and cycle the active map.
+The `ListMapsKey` setting (also in `[General]`, default **F8**) rescans the map folders, re-applies the `ActiveMap` setting and logs every map found to the BepInEx log as `id | name | host | file`. It does not switch maps; use `ActiveMap` for that.
 
 ## Pieces come from your own install
 
-MapEditor ships no game assets. On first start it harvests the available tiles and props from every stock level in your own Slip & Skid installation and caches the list on disk (keyed by game build). Map files only reference pieces by id, in the form `<sourceLevel>/<kind>/<stableKey>`, where kind is `tile` or `prop`. A map that references a piece your install does not have is reported in the log.
+MapEditor ships no game assets. The piece catalog is built automatically from the levels in your own Slip & Skid installation, a couple of seconds after the main menu first loads. Map files only reference pieces by id, in the form `<sourceLevel>/<kind>/<stableKey>`, where kind is `tile` or `prop`. If a map references a piece that is not in your catalog, a warning is written to the log and that piece is skipped; the rest of the map is still built.
 
 ## Limitations
 

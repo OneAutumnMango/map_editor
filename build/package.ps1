@@ -16,6 +16,13 @@ if ($manifest.version_number -notmatch '^\d+\.\d+\.\d+$') { throw "version_numbe
 if ($manifest.description.Length -gt 250) { throw "description is $($manifest.description.Length) chars (max 250)" }
 if ($null -eq $manifest.website_url) { throw 'website_url must be present (may be empty)' }
 if ($null -eq $manifest.dependencies) { throw 'dependencies must be present' }
+foreach ($dep in @($manifest.dependencies)) {
+    if ($dep -notmatch '^[A-Za-z0-9_]+-[A-Za-z0-9_]+-\d+\.\d+\.\d+$') { throw "dependency '$dep' must look like Author-Name-1.2.3" }
+}
+
+# Warn (do not fail) when the DLLs would be built from uncommitted source.
+$dirty = git -C $root status --porcelain -- src
+if ($dirty) { Write-Warning "Uncommitted changes under src/; the package will not match a commit:`n$($dirty -join "`n")" }
 
 # Build (this also deploys to the r2modman profile, which is fine).
 Push-Location $root
