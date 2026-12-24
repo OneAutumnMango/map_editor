@@ -174,7 +174,7 @@ namespace MapEditor.Catalog
             Plugin.Log.LogInfo($"Harvest: {_dupCount} layer-16 collider copies, {_dupWithSurface} with SurfaceInfo, {_dupWithRenderer} with a MeshRenderer (expected 0)");
             LogIntegrity(into);
             int families = into.All.Select(p => p.Family).Distinct().Count();
-            Plugin.Log.LogInfo($"Harvest shapes: {_shapeCache.Count} (mesh, scale) profiles measured and classified in {TimeSpan.FromTicks(_classifyTicks).TotalMilliseconds:F0} ms; " +
+            Plugin.Log.LogInfo($"Harvest shapes: {_shapeCache.Count} (mesh, scale, layout) profiles measured and classified in {TimeSpan.FromTicks(_classifyTicks).TotalMilliseconds:F0} ms; " +
                                $"{_mixedSurfaceGroups} tile groups mix surfaces (the piece keeps its representative's, old ids keep their own); " +
                                $"{into.Aliases.Count} legacy id aliases ({_aliasRefused} refused, {into.Aliases.Conflicts.Count} conflicts); " +
                                $"{_nestedSurfaceMismatches} old-id instances have the representative's Border names but other Border surfaces");
@@ -584,9 +584,10 @@ namespace MapEditor.Catalog
             }
         }
 
-        // POC rule 2: the car only collides with layer 16. MeshCollider.sharedMesh is stripped, so copy the
-        // tile GameObject and strip it to Transform + MeshCollider (+ SurfaceInfo, which the car's floor
-        // raycast reads from the collider it hits). The original Default-layer collider stays.
+        // POC rule 2: the car only collides physically with layer 16. MeshCollider.sharedMesh is stripped, so copy
+        // the tile GameObject and strip it to Transform + MeshCollider (+ SurfaceInfo). The car's floor raycast uses
+        // floorLayerMask {0,1,2,8,9}: the surface comes from the root tile's original Default-layer collider, which
+        // stays; the layer-16 copy provides physical collision only (its SurfaceInfo is kept for consistency).
         private void AddDrivableColliders(GameObject proto, Transform scratchParent)
         {
             foreach (var tile in proto.GetComponentsInChildren<LevelTileObject>(true).ToList())

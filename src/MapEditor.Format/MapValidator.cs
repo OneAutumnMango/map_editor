@@ -28,7 +28,7 @@ namespace MapEditor.Format
         /// <summary>Longest accepted piece id.</summary>
         public const int MaxPieceIdLength = 256;
         // No control characters, at most MaxPieceIdLength chars (the lookahead), then one of the id forms.
-        private static readonly Regex PieceRegex = new Regex(@"\A(?=\P{Cc}{1,256}\z)(?:tile/[^/]+/[^/]+/[^/]+/[^/]+|biome/[^/]+/.+|[^/]+/(tile|prop)/.+)\z", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+        private static readonly Regex PieceRegex = new Regex(@"\A(?=\P{Cc}{1," + MaxPieceIdLength + @"}\z)(?:tile/[^/]+/[^/]+/[^/]+/[^/]+|biome/[^/]+/.+|[^/]+/(tile|prop)/.+)\z", RegexOptions.CultureInvariant | RegexOptions.Singleline);
         private const float MinQuatSqrLen = 1e-6f;
 
         /// <summary>True for an id the validator accepts: 3-64 characters of a-z, 0-9, '_', '.', '-'.</summary>
