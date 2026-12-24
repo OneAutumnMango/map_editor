@@ -6,7 +6,11 @@ using Newtonsoft.Json.Serialization;
 
 namespace MapEditor.Format
 {
-    /// <summary>Reads and writes <c>*.ssmap.json</c>. Treats input as untrusted.</summary>
+    /// <summary>
+    /// Reads and writes <c>*.ssmap.json</c>. Treats input as untrusted.
+    /// Parsing is lenient (Newtonsoft's reader): trailing commas, comments and any content after the root
+    /// object are accepted, so hand-edited files rarely fail on stray punctuation.
+    /// </summary>
     public static class MapSerializer
     {
         public const int SupportedFormatVersion = 1;

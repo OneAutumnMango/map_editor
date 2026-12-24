@@ -23,6 +23,7 @@ namespace MapEditor
         public static ConfigEntry<KeyboardShortcut> ListMapsKey;
 
         private bool _rescanWhenLevelsKnown;
+        private bool _reloadingConfig;
 
         private void Awake()
         {
@@ -30,13 +31,13 @@ namespace MapEditor
             Log = Logger;
 
             ActiveMap = Config.Bind("General", "ActiveMap", "",
-                "Id of the map to build when its host level loads (see the map scan in the log; press the list key to list them). Empty = stock levels. Changes apply from the next round.");
+                "Id of the map to build when its host level loads (see the map scan in the log; press the list key to list them). Empty = stock levels. After editing this file, press the list key in game to reload it; the change applies from the next race or round (or restart the game).");
             ListMapsKey = Config.Bind("General", "ListMapsKey", new KeyboardShortcut(KeyCode.F8),
-                "Rescans the map folders and logs every map found as: id | name | host | file.");
+                "Reloads this config file, rescans the map folders and logs every map found as: id | name | host | file.");
             ActiveMap.SettingChanged += (_, __) => OnActiveMapChanged();
 
             Harmony = new Harmony("slipskid.mapeditor");
-            Harmony.PatchAll();
+            Harmony.PatchAll(typeof(Plugin).Assembly);
             Catalog.LevelHarvester.Init(this);
 
             MapRepository.Instance = new MapRepository();
@@ -57,6 +58,7 @@ namespace MapEditor
 
                 if (ListMapsKey.Value.IsDown())
                 {
+                    ReloadConfig();
                     Rescan("list key");
                     LogMapList();
                 }
@@ -69,6 +71,26 @@ namespace MapEditor
 
         private static bool LevelsKnown() =>
             LevelManager.instance != null && LevelManager.instance.levels != null && LevelManager.instance.levels.Length > 0;
+
+        /// <summary>
+        /// BepInEx 6 has no config file watcher, so edits to the cfg are only seen after an explicit Reload. Reload
+        /// fires SettingChanged for changed entries; that handler is muted here because the Rescan that follows
+        /// re-applies ActiveMap (against the fresh map list) exactly once.
+        /// </summary>
+        private void ReloadConfig()
+        {
+            var before = NormalizedActiveMap();
+            _reloadingConfig = true;
+            try { Config.Reload(); }
+            catch (Exception e) { Log.LogError($"Config reload failed: {e}"); }
+            finally { _reloadingConfig = false; }
+            var after = NormalizedActiveMap();
+            if (before != after)
+                Log.LogInfo($"ActiveMap changed in the config: '{before}' -> '{after}'; applies from the next race or round");
+        }
+
+        /// <summary>ActiveMap trimmed and lower-cased (map ids are lowercase, see MapValidator); empty when unset.</summary>
+        private static string NormalizedActiveMap() => (ActiveMap.Value ?? "").Trim().ToLowerInvariant();
 
         private void Rescan(string why)
         {
@@ -84,7 +106,7 @@ namespace MapEditor
             Log.LogInfo($"{maps.Count} maps available:");
             foreach (var m in maps)
                 Log.LogInfo($"{m.Doc.Id} | {m.Doc.Name} | {m.Doc.Host} | {m.FilePath}");
-            var active = ActiveMap.Value?.Trim();
+            var active = NormalizedActiveMap();
             Log.LogInfo(string.IsNullOrEmpty(active)
                 ? "ActiveMap is not set"
                 : $"ActiveMap = '{active}' ({(InitLevelPatch.PendingMap != null ? "pending for the next round" : "not found")})");
@@ -92,6 +114,7 @@ namespace MapEditor
 
         private void OnActiveMapChanged()
         {
+            if (_reloadingConfig) return;
             try
             {
                 ApplyActiveMap();
@@ -109,7 +132,7 @@ namespace MapEditor
         /// <summary>Sets <see cref="InitLevelPatch.PendingMap"/> from the ActiveMap config and the repository.</summary>
         private static void ApplyActiveMap()
         {
-            var id = ActiveMap.Value?.Trim();
+            var id = NormalizedActiveMap();
             if (string.IsNullOrEmpty(id))
             {
                 InitLevelPatch.PendingMap = null;

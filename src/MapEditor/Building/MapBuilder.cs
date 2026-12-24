@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using BepInEx.Logging;
 using Game.Levels;
 using HarmonyLib;
 using MapEditor.Catalog;
@@ -25,6 +26,9 @@ namespace MapEditor.Building
         /// </summary>
         public const int NestedStride = 1000;
 
+        /// <summary>Spawn lines are logged at Info for this many pieces, then at Debug.</summary>
+        private const int InfoSpawnLogs = 20;
+
         private static readonly MethodInfo TileStart = AccessTools.Method(typeof(LevelTileObject), "Start");
         private static readonly FieldInfo TileLookUp = AccessTools.Field(typeof(LevelDefinition), "_tileLookUp");
 
@@ -47,6 +51,16 @@ namespace MapEditor.Building
             try { adapter?.Restore(); }
             catch (Exception e) { Plugin.Log.LogError($"Restoring host level failed: {e}"); }
             if (root) { root.SetActive(false); UObject.Destroy(root); }
+        }
+
+        /// <summary>
+        /// Drops the references to the last build without restoring anything. For when its level instance is gone
+        /// (the scene unloaded together with the map root and the adapter's host objects).
+        /// </summary>
+        public static void Forget()
+        {
+            LastAdapter = null;
+            LastRoot = null;
         }
 
         /// <summary>Builds on an already initialised level: also rebuilds the tile id lookup and calls RefreshScene.</summary>
@@ -75,6 +89,8 @@ namespace MapEditor.Building
             {
                 if (doc.Pieces.Count > MapSerializer.MaxPieces)
                     throw new InvalidOperationException($"Map has {doc.Pieces.Count} pieces; the limit is {MapSerializer.MaxPieces}.");
+
+                CheckGameBuild(doc);
 
                 adapter.Capture();
                 adapter.HideHostTiles();
@@ -135,7 +151,8 @@ namespace MapEditor.Building
                     var b = WorldBounds(go);
                     if (b.HasValue) lowest = lowest.HasValue ? Mathf.Min(lowest.Value, b.Value.min.y) : b.Value.min.y;
                     report.Spawned++;
-                    Plugin.Log.LogInfo($"Spawned [{i}] {info.Id} pos={HostLevelAdapter.V(t.position)} rot={HostLevelAdapter.V(t.rotation.eulerAngles)} " +
+                    var spawnLog = report.Spawned <= InfoSpawnLogs ? LogLevel.Info : LogLevel.Debug;
+                    Plugin.Log.Log(spawnLog, $"Spawned [{i}] {info.Id} pos={HostLevelAdapter.V(t.position)} rot={HostLevelAdapter.V(t.rotation.eulerAngles)} " +
                                        $"tiles={tiles.Length} (nested {tiles.Length - (rootTile ? 1 : 0)}) " +
                                        $"bounds={(b.HasValue ? HostLevelAdapter.V(b.Value.min) + ".." + HostLevelAdapter.V(b.Value.max) : "none")}" +
                                        (string.IsNullOrEmpty(piece.Surface) ? "" : $" surface={piece.Surface}"));
@@ -143,6 +160,9 @@ namespace MapEditor.Building
 
                 if (report.Spawned == 0 && doc.Pieces.Count > 0)
                     throw new InvalidOperationException($"None of the {doc.Pieces.Count} pieces could be spawned.");
+
+                Plugin.Log.LogInfo($"Spawned {report.Spawned} of {doc.Pieces.Count} pieces ({report.MissingPieces.Count} missing)" +
+                                   (report.Spawned > InfoSpawnLogs ? $"; only the first {InfoSpawnLogs} per-piece lines are at Info, the rest at Debug" : ""));
 
                 adapter.LowestPieceY = lowest;
                 adapter.ApplyMarkers(doc.Markers, doc.DeathDepth);
@@ -177,6 +197,18 @@ namespace MapEditor.Building
                 catch (Exception e2) { Plugin.Log.LogError($"Restoring host level failed: {e2}"); }
             }
             return report;
+        }
+
+        /// <summary>
+        /// Warns (never fails) when the map was made for another game build. The spec's running build is the
+        /// <c>Application.buildGUID</c> (the same 32-hex form as the <c>gameBuild</c> field).
+        /// </summary>
+        private static void CheckGameBuild(MapDocument doc)
+        {
+            if (string.IsNullOrEmpty(doc.GameBuild)) return;
+            string running = Application.buildGUID;
+            if (!string.Equals(doc.GameBuild, running, StringComparison.OrdinalIgnoreCase))
+                Plugin.Log.LogWarning($"Map '{doc.Id}' was made for game build {doc.GameBuild}, running {running}");
         }
 
         // Same steps as LevelManager.SwapSurfaceLocal (private), applied to the piece's root tile.

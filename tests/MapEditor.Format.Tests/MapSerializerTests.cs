@@ -14,6 +14,17 @@ namespace MapEditor.Format.Tests
         private static string Minimal => ReadData("minimal.ssmap.json");
 
         [Fact]
+        public void Load_TrailingCommaAndContentAfterRoot_AreAccepted()
+        {
+            // Documented leniency: Newtonsoft's reader accepts both. Pinned so a change is deliberate.
+            var json = Minimal.TrimEnd();
+            Assert.EndsWith("}", json);
+            json = json.Substring(0, json.Length - 1).TrimEnd() + ",}" + " trailing garbage";
+            var doc = MapSerializer.Load(json);
+            Assert.Equal("author.mapname", doc.Id);
+        }
+
+        [Fact]
         public void Load_Minimal_ReadsAllFields()
         {
             var doc = MapSerializer.Load(Minimal);

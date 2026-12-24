@@ -129,12 +129,13 @@ Each spawned tile gets `SerializableGuid` = `TileIdHasher(map.id, map.version, p
 
 | Case | Behaviour |
 |---|---|
-| Missing piece id (game updated, different build) | Skip the piece, add it to `BuildReport`, show a warning toast, log the id. |
-| `gameBuild` differs from the running build | Warning only; build anyway. |
+| Missing piece id (game updated, different build) | Skip the piece, add it to `BuildReport`, log a warning with the id. Logged warning in Core; in-game toast deferred to sub-project 2 (editor UI). |
+| `gameBuild` differs from the running build | Warning only (logged: `Map '<id>' was made for game build X, running Y`); build anyway. The running build is `Application.buildGUID`, the same 32-hex form as the `gameBuild` field. |
 | Invalid JSON or schema | Map is not listed; error logged with file and JSON path. |
 | `host` level not found | Map is not listed; error logged. |
 | Harvest of one level throws | Skip that level, unload it, continue; log it. |
 | Missing start or finish marker | Validation error; map is not loadable. |
+| Online session (network listening and this peer is a client, or a host with more than one connected client) | Map ignored, any earlier build undone, level stays stock; one log line per level init. Core supports solo/local play only. |
 | Build throws midway | Destroy spawned pieces, restore host tiles and markers, log the error. The level stays playable as stock. |
 
 ## Testing

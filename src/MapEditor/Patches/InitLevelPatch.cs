@@ -5,6 +5,7 @@ using HarmonyLib;
 using MapEditor.Building;
 using MapEditor.Catalog;
 using MapEditor.Format;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace MapEditor.Patches
@@ -44,6 +45,15 @@ namespace MapEditor.Patches
                 if (def == null) return;
                 var doc = PendingMap;
 
+                // Core builds locally only: other clients would not have the map. Treat an online session as "no
+                // map wanted" so the code below undoes any earlier build and leaves the level stock.
+                MapDocument ignoredOnline = null;
+                if (doc != null && IsOnlineSession())
+                {
+                    ignoredOnline = doc;
+                    doc = null;
+                }
+
                 // Same level instance as the last build: undo that build unless the same document is still wanted.
                 if (_builtDef != null && _builtDef == def)
                 {
@@ -59,17 +69,26 @@ namespace MapEditor.Patches
                     _builtDef = null;
                     _builtDoc = null;
                 }
-                else if (_builtDef != null || _builtDoc != null)
+                else
                 {
-                    // A different level instance: the old scene is gone along with its map root.
+                    // A different level instance: the old scene is gone along with its map root, so drop the stale
+                    // references (nothing to restore).
                     _builtDef = null;
                     _builtDoc = null;
+                    MapBuilder.Forget();
                 }
-                if (doc == null) return;
 
                 string scene = def.gameObject.scene.name;
                 string level = LevelNameForScene(scene);
-                if (!string.Equals(doc.Host, level, StringComparison.Ordinal) && !string.Equals(doc.Host, scene, StringComparison.Ordinal))
+                if (ignoredOnline != null)
+                {
+                    if (HostMatches(ignoredOnline, scene, level))
+                        Plugin.Log.LogInfo($"ActiveMap '{ignoredOnline.Id}' ignored: online session (Core supports solo/local play only)");
+                    return;
+                }
+                if (doc == null) return;
+
+                if (!HostMatches(doc, scene, level))
                 {
                     Plugin.Log.LogInfo($"ActiveMap '{doc.Id}' is for host '{doc.Host}', current level is '{level}' \u2014 playing stock");
                     return;
@@ -96,6 +115,21 @@ namespace MapEditor.Patches
             {
                 Plugin.Log.LogError($"InitLevel map hook failed: {e}");
             }
+        }
+
+        private static bool HostMatches(MapDocument doc, string scene, string level) =>
+            string.Equals(doc.Host, level, StringComparison.Ordinal) || string.Equals(doc.Host, scene, StringComparison.Ordinal);
+
+        /// <summary>
+        /// True when other players may be involved: the network is listening and this peer is a client, or a host
+        /// with more than itself connected. Solo / time-trial / tutorial / local play start a host on the local
+        /// transport (<c>MainMenu.HostLocalGame</c> -> <c>StartHost</c>) whose only connected client is the host
+        /// itself (<c>NetworkConnectionManager.AddClient(0)</c>), so that counts as 1 and is not online.
+        /// </summary>
+        private static bool IsOnlineSession()
+        {
+            var nm = NetworkManager.Singleton;
+            return nm != null && nm.IsListening && (!nm.IsServer || nm.ConnectedClientsIds.Count > 1);
         }
 
         private static string LevelNameForScene(string scene)
