@@ -45,7 +45,7 @@ Every step is logged with a `[MapSync]` prefix (announce sent/received, local co
 
 ## Pieces come from your own install
 
-MapEditor ships no game assets. The piece catalog is built automatically from the levels in your own Slip & Skid installation, a couple of seconds after the main menu first loads. Map files only reference pieces by id, in the form `<sourceLevel>/<kind>/<stableKey>`, where kind is `tile` or `prop`. If a map references a piece that is not in your catalog, a warning is written to the log and that piece is skipped; the rest of the map is still built.
+MapEditor ships no game assets. The piece catalog is built automatically from the levels in your own Slip & Skid installation, a couple of seconds after the main menu first loads. The catalog includes every road section and stage structure (bridges, arches, walls, pyramids, sand mounds, pipes, rails) from all tracks, plus the biome scenery, grouped by shape. Map files only reference pieces by id: `tile/<mesh>/<scale>/<usage>/<sourceLevel>` for track pieces (for example `tile/R001B101/100x100x100/road/Snake`) or `biome/<prefab>/<path>` for scenery. Ids from older maps (`<sourceLevel>/tile/<guid>`, `<sourceLevel>/prop/<path>`) still work. If a map references a piece that is not in your catalog, a warning is written to the log and that piece is skipped; the rest of the map is still built.
 
 ## Limitations
 

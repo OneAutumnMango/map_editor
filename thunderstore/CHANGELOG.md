@@ -10,6 +10,7 @@
 - Online play when everyone has the mod: the host's map is used for everyone, and it is sent automatically to friends who don't have the identical file (saved under `maps/received/`). Clients' own `ActiveMap` is ignored while in someone else's session.
 - Checkpoints are not supported yet; a map's checkpoint markers are ignored with a warning.
 - A warning is logged when a map's `gameBuild` differs from the running build.
+- The catalog includes every road section and stage structure from all tracks (bridges, arches, walls, pyramids, sand mounds, pipes, rails), one entry per shape, usage (road, upside-down, vertical), scale and source track. Entries are grouped in a tree by shape family, then code, then variant, then track. Ids no longer depend on level order (`tile/<mesh>/<scale>/<usage>/<level>`, `biome/<prefab>/<path>`). The older `<level>/tile/<guid>` and `<level>/prop/<path>` ids keep working.
 - Pieces missing from the catalog are logged and skipped.
 - Maps are discovered in `BepInEx/config/MapEditor/maps/` and `BepInEx/plugins/**/maps/`.
 - No editor UI yet.
