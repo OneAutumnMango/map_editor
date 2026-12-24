@@ -25,17 +25,18 @@ namespace MapEditor.Format.Tests.Catalog
                 new PieceTreeItem { Id = "biome/SandEnvironmentBiomeVisuals/Cactus", Family = PieceFamilies.Scenery, ShapeCode = "Sand", ShapeLabel = "Cactus", IsScenery = true },
             });
             Assert.Equal(5, root.Count);
-            Assert.Equal(new[] { PieceFamilies.Straight, PieceFamilies.Curve, PieceFamilies.Scenery }, root.Children.Select(c => c.Name));
+            Assert.Equal(new[] { PieceFamilies.Straight, PieceFamilies.Curve, PieceFamilies.Structure, PieceFamilies.Scenery }, root.Children.Select(c => c.Name));
             var straight = root.Children[0];
             Assert.Equal("R001 · Flat", straight.Children.Single().Name);
-            Assert.Equal(new[] { "road · B101 · 100x100x100", "vertical · B101 · 100x100x100" }, straight.Children[0].Children.Select(c => c.Name));
+            Assert.Equal(new[] { "road · B101 · 100x100x100" }, straight.Children[0].Children.Select(c => c.Name));
+            Assert.Equal("Structure > R001 · Flat > vertical · B101 · 100x100x100", root.Children[2].Children[0].Children[0].Path);
             var curveCode = root.Children[1].Children.Single();
             Assert.Equal(2, curveCode.Count);
             var variant = curveCode.Children.Single();
             Assert.Equal(new[] { "Aqueduc", "Snake" }, variant.Children.Select(c => c.Name));
             Assert.Equal("tile/R017B101/100x100x100/road/Aqueduc", variant.Children[0].PieceIds.Single());
             Assert.Equal("Curve > R017 · R10 flat > road · B101 · 100x100x100 > Aqueduc", variant.Children[0].Path);
-            var scenery = root.Children[2];
+            var scenery = root.Children[3];
             Assert.Equal("Scenery > Sand > Cactus", scenery.Children[0].Children[0].Path);
         }
 
@@ -62,6 +63,25 @@ namespace MapEditor.Format.Tests.Catalog
             var variant = PieceTreeLayout.Build(new[] { a, b }).Children[0].Children[0].Children[0];
             Assert.Equal(new[] { "Aqueduc", "Aqueduc ~2" }, variant.Children.Select(c => c.Name));
             Assert.All(variant.Children, c => Assert.Single(c.PieceIds));
+        }
+
+        [Fact]
+        public void NonRoadUsage_IsFiledUnderStructure_KeepingShapeAndVariant_AndIds()
+        {
+            var support = Tile("Bridge", "R163", "Pipe outer (convex) straight", PieceFamilies.Pipe, PieceUsage.Vertical);
+            var arch = Tile("Aqueduc", "R016", "Banked straight", PieceFamilies.Bank, PieceUsage.UpsideDown);
+            var tilted = Tile("Taiga", "R001", "Flat", PieceFamilies.Straight, PieceUsage.Other);
+            var pipeRoad = Tile("Bridge", "R163", "Pipe outer (convex) straight", PieceFamilies.Pipe);
+            var mound = Tile("Sand storm", "R060", "Mound quarter", PieceFamilies.Obstacle, PieceUsage.UpsideDown);
+            var root = PieceTreeLayout.Build(new[] { support, arch, tilted, pipeRoad, mound });
+            Assert.Equal(new[] { PieceFamilies.Pipe, PieceFamilies.Structure, PieceFamilies.Obstacle }, root.Children.Select(c => c.Name));
+            var structure = root.Children.Single(c => c.Name == PieceFamilies.Structure);
+            Assert.Equal(3, structure.Count);
+            var leaf = PieceTreeBuilder.Walk(structure).Single(n => n.PieceIds.Contains(support.Id));
+            Assert.Equal("Structure > R163 · Pipe outer (convex) straight > vertical · B101 · 100x100x100 > Bridge", leaf.Path);
+            Assert.Equal("tile/R163B101/100x100x100/vertical/Bridge", support.Id);
+            Assert.Single(root.Children.Single(c => c.Name == PieceFamilies.Pipe).Children.Single().Children); // only the road variant
+            Assert.Equal(PieceFamilies.Obstacle, PieceTreeLayout.TreeFamily(mound));
         }
 
         [Fact]

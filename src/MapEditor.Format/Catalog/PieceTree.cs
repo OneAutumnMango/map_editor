@@ -131,6 +131,8 @@ namespace MapEditor.Format.Catalog
     /// The catalog's tree layout:
     /// tiles <c>Family &gt; "code · label" &gt; "usage · border · scale[ · label]" &gt; source track[ ~n]</c>;
     /// scenery <c>Scenery &gt; biome &gt; group</c> (ids on the group node).
+    /// Tiles placed vertical, upside-down or tilted are stage structures (bridge supports, walls, arches): they are
+    /// filed under Structure unless their shape family is already Obstacle or Structure. Ids are unaffected.
     /// </summary>
     public static class PieceTreeLayout
     {
@@ -141,9 +143,9 @@ namespace MapEditor.Format.Catalog
         public static PieceTreeNode Build(IEnumerable<PieceTreeItem> items)
         {
             var list = items.Where(i => i != null && !string.IsNullOrEmpty(i.Id)).ToList();
-            // Code label per (family, code): the label with the most instances; ties -> ordinal smallest.
+            // Code label per (tree family, code): the label with the most instances; ties -> ordinal smallest.
             var codeLabel = list.Where(i => !i.IsScenery)
-                .GroupBy(i => (i.Family, i.ShapeCode))
+                .GroupBy(i => (TreeFamily(i), i.ShapeCode))
                 .ToDictionary(g => g.Key, g => g.GroupBy(i => i.ShapeLabel ?? "")
                     .Select(lg => (label: lg.Key, n: lg.Sum(i => i.Instances)))
                     .OrderByDescending(t => t.n).ThenBy(t => t.label, StringComparer.Ordinal).First().label);
@@ -151,7 +153,7 @@ namespace MapEditor.Format.Catalog
             var entries = new List<PieceTreeEntry>();
             foreach (var i in list)
             {
-                string fam = string.IsNullOrEmpty(i.Family) ? PieceFamilies.Special : i.Family;
+                string fam = TreeFamily(i);
                 string famKey = PieceFamilies.Rank(fam).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
                 if (i.IsScenery)
                 {
@@ -163,7 +165,7 @@ namespace MapEditor.Format.Catalog
                     });
                     continue;
                 }
-                string label = codeLabel[(i.Family, i.ShapeCode)];
+                string label = codeLabel[(fam, i.ShapeCode)];
                 string codeNode = string.IsNullOrEmpty(label) ? i.ShapeCode : i.ShapeCode + Dot + label;
                 string border = !string.IsNullOrEmpty(i.Mesh) && i.Mesh.StartsWith(i.ShapeCode ?? "", StringComparison.Ordinal)
                     ? i.Mesh.Substring((i.ShapeCode ?? "").Length) : "";
@@ -179,6 +181,15 @@ namespace MapEditor.Format.Catalog
                 });
             }
             return PieceTreeBuilder.Build(entries);
+        }
+
+        /// <summary>Family node a piece is filed under (see the class summary).</summary>
+        public static string TreeFamily(PieceTreeItem i)
+        {
+            string fam = string.IsNullOrEmpty(i.Family) ? PieceFamilies.Special : i.Family;
+            if (i.IsScenery || fam == PieceFamilies.Obstacle || fam == PieceFamilies.Structure) return fam;
+            bool structural = i.Usage == PieceUsage.Vertical || i.Usage == PieceUsage.UpsideDown || i.Usage == PieceUsage.Other;
+            return structural ? PieceFamilies.Structure : fam;
         }
 
         // "tile/.../Aqueduc~2" (a second nested-tile layout of the same mesh) -> " ~2".

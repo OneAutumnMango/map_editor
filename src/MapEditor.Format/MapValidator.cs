@@ -25,7 +25,10 @@ namespace MapEditor.Format
     public static class MapValidator
     {
         private static readonly Regex IdRegex = new Regex(@"\A[a-z0-9_.\-]{3,64}\z", RegexOptions.CultureInvariant);
-        private static readonly Regex PieceRegex = new Regex(@"\A(?:tile/[^/]+/[^/]+/[^/]+/[^/]+|biome/[^/]+/.+|[^/]+/(tile|prop)/.+)\z", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+        /// <summary>Longest accepted piece id.</summary>
+        public const int MaxPieceIdLength = 256;
+        // No control characters, at most MaxPieceIdLength chars (the lookahead), then one of the id forms.
+        private static readonly Regex PieceRegex = new Regex(@"\A(?=\P{Cc}{1,256}\z)(?:tile/[^/]+/[^/]+/[^/]+/[^/]+|biome/[^/]+/.+|[^/]+/(tile|prop)/.+)\z", RegexOptions.CultureInvariant | RegexOptions.Singleline);
         private const float MinQuatSqrLen = 1e-6f;
 
         /// <summary>True for an id the validator accepts: 3-64 characters of a-z, 0-9, '_', '.', '-'.</summary>
@@ -102,7 +105,7 @@ namespace MapEditor.Format
                 return;
             }
             if (string.IsNullOrEmpty(piece.Piece) || !PieceRegex.IsMatch(piece.Piece))
-                Add(r, path + ".piece", "Piece id must look like tile/<mesh>/<scale>/<usage>/<level>, biome/<prefab>/<path> or (legacy) <level>/(tile|prop)/<key>.", true);
+                Add(r, path + ".piece", "Piece id must look like tile/<mesh>/<scale>/<usage>/<level>, biome/<prefab>/<path> or (legacy) <level>/(tile|prop)/<key>, at most 256 characters, no control characters.", true);
 
             CheckPos(r, piece.Pos, path + ".pos");
             CheckRot(r, piece.Rot, path + ".rot");

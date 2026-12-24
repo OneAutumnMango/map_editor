@@ -237,6 +237,11 @@ namespace MapEditor.Building
                     mr.materials = mats;
                 }
             }
+            // Keep the root tile's own layer-16 copy (RoadCombined_<tile>, a direct child) consistent. The car reads the
+            // surface from the Default-layer collider above, not from this copy; nested Border tiles are left alone.
+            foreach (Transform child in tile.transform)
+                if (child.name.StartsWith("RoadCombined_", StringComparison.Ordinal))
+                    foreach (var copyInfo in child.GetComponents<SurfaceInfo>()) copyInfo.surface = surface;
             tile.FreeMaterialInstances();
             tile.AddToMaterialInstances(material);
         }

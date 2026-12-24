@@ -59,12 +59,12 @@ namespace MapEditor.Catalog
         private UScene _loadedScene;
         private readonly HashSet<int> _seenBiomePrefabs = new HashSet<int>();
         private int _dupCount, _dupWithSurface, _dupWithRenderer;
-        // Per run: shape classification cache (mesh|scaleKey, in memory only) and counters.
+        // Per run: shape classification cache (mesh|scaleKey|nested layout, in memory only) and counters.
         private readonly Dictionary<string, ShapeResult> _shapeCache = new Dictionary<string, ShapeResult>(StringComparer.Ordinal);
         private readonly HashSet<string> _groupKeys = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> _propSignatures = new HashSet<string>(StringComparer.Ordinal);
         private long _classifyTicks;
-        private int _mixedSurfaceGroups, _aliasRefused;
+        private int _mixedSurfaceGroups, _aliasRefused, _nestedSurfaceMismatches;
 
         internal static void Init(Plugin plugin)
         {
@@ -135,7 +135,7 @@ namespace MapEditor.Catalog
             _groupKeys.Clear();
             _propSignatures.Clear();
             _classifyTicks = 0;
-            _mixedSurfaceGroups = _aliasRefused = 0;
+            _mixedSurfaceGroups = _aliasRefused = _nestedSurfaceMismatches = 0;
             var sw = Stopwatch.StartNew();
             int levelCount = 0;
             string abortReason = null;
@@ -176,7 +176,8 @@ namespace MapEditor.Catalog
             int families = into.All.Select(p => p.Family).Distinct().Count();
             Plugin.Log.LogInfo($"Harvest shapes: {_shapeCache.Count} (mesh, scale) profiles measured and classified in {TimeSpan.FromTicks(_classifyTicks).TotalMilliseconds:F0} ms; " +
                                $"{_mixedSurfaceGroups} tile groups mix surfaces (the piece keeps its representative's, old ids keep their own); " +
-                               $"{into.Aliases.Count} legacy id aliases ({_aliasRefused} refused, {into.Aliases.Conflicts.Count} conflicts)");
+                               $"{into.Aliases.Count} legacy id aliases ({_aliasRefused} refused, {into.Aliases.Conflicts.Count} conflicts); " +
+                               $"{_nestedSurfaceMismatches} old-id instances have the representative's Border names but other Border surfaces");
             Plugin.Log.LogInfo($"Harvested {into.Count} pieces ({_groupKeys.Count} groups, {families} families) from {levelCount} levels in {sw.Elapsed.TotalSeconds:F1}s");
             if (_dumpCatalog != null && _dumpCatalog.Value) WriteDump(into);
             try { Completed?.Invoke(); }
@@ -258,7 +259,7 @@ namespace MapEditor.Catalog
         private sealed class TileInstance
         {
             public LevelTileObject Tile;
-            public string Mesh, ScaleKey, Usage, NestedSig, SortKey, LegacyId, RotKey, Surface;
+            public string Mesh, ScaleKey, Usage, NestedSig, NestedSurfaces, SortKey, LegacyId, RotKey, Surface;
             public Quaternion Rotation;
             public Vector3 Scale;
         }
@@ -297,6 +298,8 @@ namespace MapEditor.Catalog
                     ScaleKey = PieceIds.ScaleKey(scale.x, scale.y, scale.z),
                     Usage = PieceUsage.FromUpY((rot * Vector3.forward).y),
                     NestedSig = string.Join(",", tile.GetComponentsInChildren<LevelTileObject>(true).Where(t => t != tile).Select(t => t.name)),
+                    NestedSurfaces = string.Join(",", tile.GetComponentsInChildren<LevelTileObject>(true).Where(t => t != tile)
+                        .Select(t => t.GetComponent<SurfaceInfo>()?.surface?.name ?? "")),
                     SortKey = key,
                     LegacyId = PieceIds.LegacyDuplicate(legacyBase, n),
                     RotKey = $"{Mathf.RoundToInt(e.x) % 360:D3},{Mathf.RoundToInt(e.z) % 360:D3}",
@@ -330,7 +333,7 @@ namespace MapEditor.Catalog
                         Usage = g.Key.Usage, ScaleKey = g.Key.ScaleKey, Mesh = g.Key.Mesh, ShapeCode = PieceIds.ShapeCode(g.Key.Mesh),
                         InstanceCount = members.Count,
                     };
-                    var shape = Classify(rep, g.Key.Mesh, g.Key.ScaleKey);
+                    var shape = Classify(rep, g.Key.Mesh, g.Key.ScaleKey, bySig[si].Key);
                     info.Family = shape.Family;
                     info.ShapeLabel = shape.Label;
                     var proto = Clone(rep.Tile.gameObject, info, into.Root);
@@ -342,6 +345,10 @@ namespace MapEditor.Catalog
                     nestedTotal += info.NestedTileCount;
                     pending.Add(new PieceTemplate { Info = info, Prototype = proto });
                     // An old id whose instance had another surface than the representative keeps it (applied at build).
+                    // Known gap (deferred): an old id gets the representative's nested Border tiles; count those whose
+                    // Border names match but whose Border surfaces differ.
+                    foreach (var m in members)
+                        if (m != rep && m.NestedSurfaces != rep.NestedSurfaces) _nestedSurfaceMismatches++;
                     foreach (var m in members) aliases.Add((m.LegacyId, id, m.Rotation, m.Scale, m.Surface == rep.Surface ? null : m.Surface));
                     tileCount++;
                 }
@@ -393,9 +400,11 @@ namespace MapEditor.Catalog
         }
 
         // Shape per (mesh, scale), measured once across all levels (in memory only).
-        private ShapeResult Classify(TileInstance rep, string mesh, string scaleKey)
+        // The nested-layout signature is part of the key: the probe measures Border colliders too, so a layout
+        // without borders must not reuse a result measured on one with borders (level order would decide).
+        private ShapeResult Classify(TileInstance rep, string mesh, string scaleKey, string nestedSig)
         {
-            string key = mesh + "|" + scaleKey;
+            string key = mesh + "|" + scaleKey + "|" + nestedSig;
             if (_shapeCache.TryGetValue(key, out var r)) return r;
             var sw = Stopwatch.StartNew();
             try { r = ShapeClassifier.Classify(ShapeProbe.Measure(rep.Tile, mesh, rep.Scale)); }

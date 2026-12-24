@@ -168,6 +168,29 @@ namespace MapEditor.Format.Tests
             Assert.False(MapValidator.Validate(d).IsValid);
         }
 
+        [Theory]
+        [InlineData("tile/R001B101/100x100x100/road/Sna\u0000ke")]
+        [InlineData("tile/R001B101/100x100x100/road/Snake\n")]
+        [InlineData("biome/Sand/Cac\ttus")]
+        [InlineData("Snake/tile/abc\u007f")]
+        [InlineData("Snake/prop/a\u0085b")]
+        public void PieceIdWithControlChars_Error(string piece)
+        {
+            var d = Good(); d.Pieces[0].Piece = piece;
+            Assert.False(MapValidator.Validate(d).IsValid);
+        }
+
+        [Fact]
+        public void PieceIdLength_CappedAt256()
+        {
+            var d = Good();
+            string prefix = "biome/Sand/";
+            d.Pieces[0].Piece = prefix + new string('a', MapValidator.MaxPieceIdLength - prefix.Length);
+            Assert.True(MapValidator.Validate(d).IsValid);
+            d.Pieces[0].Piece += "a";
+            Assert.False(MapValidator.Validate(d).IsValid);
+        }
+
         [Fact]
         public void PropPieceId_Ok()
         {
