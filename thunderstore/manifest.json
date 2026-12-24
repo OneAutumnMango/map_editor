@@ -1,0 +1,7 @@
+{
+  "name": "MapEditor",
+  "version_number": "0.1.0",
+  "website_url": "",
+  "description": "In-game map editor for Slip & Skid (Core: loads .ssmap.json maps built from stock road pieces).",
+  "dependencies": ["SlipSkid_Modding-BepInExPack_SlipSkid-6.0.697"]
+}

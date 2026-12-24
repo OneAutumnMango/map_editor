@@ -1,0 +1,85 @@
+#requires -Version 7
+# Builds Release and produces dist/MapEditor-<version>.zip for Thunderstore.
+$ErrorActionPreference = 'Stop'
+
+$root = Split-Path -Parent $PSScriptRoot
+$ts = Join-Path $root 'thunderstore'
+$dist = Join-Path $root 'dist'
+$stage = Join-Path $dist 'stage'
+
+$manifest = Get-Content (Join-Path $ts 'manifest.json') -Raw | ConvertFrom-Json
+$zipPath = Join-Path $dist "$($manifest.name)-$($manifest.version_number).zip"
+
+# Thunderstore manifest rules.
+if ($manifest.name -notmatch '^[a-zA-Z0-9_]+$') { throw "manifest name '$($manifest.name)' must match ^[a-zA-Z0-9_]+$" }
+if ($manifest.version_number -notmatch '^\d+\.\d+\.\d+$') { throw "version_number '$($manifest.version_number)' must be Major.Minor.Patch" }
+if ($manifest.description.Length -gt 250) { throw "description is $($manifest.description.Length) chars (max 250)" }
+if ($null -eq $manifest.website_url) { throw 'website_url must be present (may be empty)' }
+if ($null -eq $manifest.dependencies) { throw 'dependencies must be present' }
+
+# Build (this also deploys to the r2modman profile, which is fine).
+Push-Location $root
+try {
+    dotnet build (Join-Path $root 'src/MapEditor/MapEditor.csproj') -c Release --nologo
+    if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
+}
+finally { Pop-Location }
+
+$out = Join-Path $root 'src/MapEditor/bin/Release/netstandard2.1'
+$dlls = 'MapEditor.dll', 'MapEditor.Format.dll'
+foreach ($d in $dlls) {
+    if (-not (Test-Path (Join-Path $out $d))) { throw "Missing build output: $out/$d" }
+}
+
+# Stage.
+if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
+$plugin = Join-Path $stage 'plugins/MapEditor'
+New-Item -ItemType Directory -Force (Join-Path $plugin 'maps') | Out-Null
+foreach ($f in 'manifest.json', 'icon.png', 'README.md', 'CHANGELOG.md') {
+    Copy-Item (Join-Path $ts $f) $stage
+}
+foreach ($d in $dlls) { Copy-Item (Join-Path $out $d) $plugin }
+New-Item -ItemType File (Join-Path $plugin 'maps/.keep') | Out-Null
+
+# Refuse to package game or loader assemblies.
+$forbidden = 'Assembly-CSharp*', 'UnityEngine*', 'Unity.*', 'Newtonsoft.Json*', '0Harmony*', 'BepInEx*'
+$bad = Get-ChildItem $stage -Recurse -File | Where-Object {
+    $n = $_.Name
+    foreach ($p in $forbidden) { if ($n -like $p) { return $true } }
+    return $false
+}
+if ($bad) { throw "Forbidden files in staging: $($bad.Name -join ', ')" }
+
+# Icon must be a 256x256 PNG.
+$hdr = [System.IO.File]::ReadAllBytes((Join-Path $stage 'icon.png'))[0..23]
+$sig = [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+if (Compare-Object $hdr[0..7] $sig) { throw 'icon.png is not a PNG' }
+$w = [System.Buffers.Binary.BinaryPrimitives]::ReadInt32BigEndian([byte[]]$hdr[16..19])
+$h = [System.Buffers.Binary.BinaryPrimitives]::ReadInt32BigEndian([byte[]]$hdr[20..23])
+if ($w -ne 256 -or $h -ne 256) { throw "icon.png is ${w}x${h}, must be 256x256" }
+
+# Zip with forward-slash entry names and verify the layout.
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
+try {
+    $stageFull = (Resolve-Path $stage).Path
+    foreach ($f in Get-ChildItem $stage -Recurse -File) {
+        $entry = $f.FullName.Substring($stageFull.Length).TrimStart('\', '/') -replace '\\', '/'
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $entry, 'Optimal')
+    }
+}
+finally { $zip.Dispose() }
+
+$expected = @(
+    'CHANGELOG.md', 'README.md', 'icon.png', 'manifest.json',
+    'plugins/MapEditor/MapEditor.Format.dll', 'plugins/MapEditor/MapEditor.dll', 'plugins/MapEditor/maps/.keep'
+) | Sort-Object
+$read = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+try { $actual = $read.Entries | ForEach-Object FullName | Sort-Object }
+finally { $read.Dispose() }
+if (Compare-Object $expected $actual) { throw "Zip layout mismatch. Actual: $($actual -join ', ')" }
+
+Remove-Item $stage -Recurse -Force
+Write-Host "Created $zipPath"
+$actual | ForEach-Object { Write-Host "  $_" }
