@@ -63,6 +63,7 @@ namespace MapEditor.Catalog
         {
             _dumpCatalog = plugin.Config.Bind("Debug", "DumpCatalog", false,
                 "After the harvest, write BepInEx/config/MapEditor/catalog-dump.txt (one line per piece).");
+            SceneDumper.Init(plugin.Config);
             HarvestGuardPatches.Apply(Plugin.Harmony);
             var asm = typeof(LevelManager).Assembly;
             _guardTypes = HarvestGuardPatches.GuardTypes.Select(n => asm.GetType(n)).Where(t => t != null).ToList();
@@ -242,6 +243,7 @@ namespace MapEditor.Catalog
         {
             var roots = scene.GetRootGameObjects();
             LogCensus(levelName, roots);
+            if (SceneDumper.Enabled) SceneDumper.DumpScene(levelName, scene, roots);
             var pending = new List<PieceTemplate>();
             var ids = new HashSet<string>();
 
