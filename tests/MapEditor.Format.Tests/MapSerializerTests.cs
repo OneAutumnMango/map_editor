@@ -268,6 +268,18 @@ namespace MapEditor.Format.Tests
             Assert.Equal(-50f, doc.DeathDepth);
         }
 
+        [Fact]
+        public void Load_HugeFormatVersion_ThrowsMapFormatException()
+        {
+            Assert.Throws<MapFormatException>(() => MapSerializer.Load("{\"formatVersion\":99999999999999999999999}"));
+        }
+
+        [Fact]
+        public void Load_OverflowingDifficulty_ThrowsMapFormatException()
+        {
+            Assert.Throws<MapFormatException>(() => MapSerializer.Load("{\"formatVersion\":1,\"difficulty\":99999999999999999999}"));
+        }
+
         private static void AssertPose(Pose expected, Pose actual)
         {
             if (expected == null) { Assert.Null(actual); return; }

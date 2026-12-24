@@ -43,8 +43,13 @@ namespace MapEditor.Format
                 // Version first: a newer file may have a shape we cannot deserialize.
                 int version = 0;
                 JToken versionToken = root["formatVersion"];
-                if (versionToken != null && versionToken.Type == JTokenType.Integer)
-                    version = (int)Math.Min(Math.Max(versionToken.Value<long>(), int.MinValue), int.MaxValue);
+                if (versionToken is JValue v && versionToken.Type == JTokenType.Integer)
+                {
+                    if (v.Value is long l)
+                        version = (int)Math.Min(Math.Max(l, int.MinValue), int.MaxValue);
+                    else
+                        version = int.MaxValue; // too big for long (BigInteger): treat as unsupported future version
+                }
                 if (version > SupportedFormatVersion)
                     throw new MapFormatException(
                         "Unsupported formatVersion " + version + " (this build supports up to " + SupportedFormatVersion + "). Update the map editor.",
@@ -77,6 +82,10 @@ namespace MapEditor.Format
                 throw new MapFormatException("Invalid map data: " + ex.Message, ex.Path, ex);
             }
             catch (JsonException ex)
+            {
+                throw new MapFormatException("Invalid map file: " + ex.Message, null, ex);
+            }
+            catch (Exception ex) when (!(ex is MapFormatException))
             {
                 throw new MapFormatException("Invalid map file: " + ex.Message, null, ex);
             }
