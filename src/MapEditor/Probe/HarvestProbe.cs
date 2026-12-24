@@ -109,7 +109,8 @@ namespace MapEditor.Probe
             var kb = Keyboard.current;
             if (kb == null) return;
             if (kb.f9Key.wasPressedThisFrame) TryStartHarvest();
-            if (kb.f10Key.wasPressedThisFrame) SpawnClone();
+            if (kb.f10Key.wasPressedThisFrame) SpawnClone(false);
+            if (kb.f12Key.wasPressedThisFrame) SpawnClone(true);
             if (kb.f11Key.wasPressedThisFrame) DestroyClone();
         }
 
@@ -268,7 +269,8 @@ namespace MapEditor.Probe
                           .OrderBy(p => p.LocalIndex).FirstOrDefault();
         }
 
-        private void SpawnClone()
+        // underCar=false (F10): bounds near edge 8 m ahead, centred on the car line. underCar=true (F12): bounds centre under the car.
+        private void SpawnClone(bool underCar)
         {
             if (_template == null) { Plugin.Log.LogWarning("[Probe] F10: no template (press F9 in the main menu first)"); return; }
             var player = FindLocalPlayer();
@@ -280,7 +282,7 @@ namespace MapEditor.Probe
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
             fwd.Normalize();
             var carPos = car.position;
-            var pos = carPos + fwd * 25f + Vector3.down * 0.5f;
+            var pos = carPos + fwd * 25f;
             var rot = Quaternion.LookRotation(fwd, Vector3.up);
             // Keep the template's own tilt (FBX import rotation) and add the car's yaw.
             rot = Quaternion.Euler(0f, rot.eulerAngles.y, 0f) * _template.transform.rotation;
@@ -301,10 +303,64 @@ namespace MapEditor.Probe
             _clone.name = "ProbeClone";
             foreach (var tr in _clone.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = layer;
             _clone.SetActive(true);
+
+            // Pivot is at the mesh's far corner, so place by world bounds instead of by pivot.
+            var b0 = WorldBounds(_clone);
+            var right = Vector3.Cross(Vector3.up, fwd);
+            Vector3 delta;
+            if (underCar)
+            {
+                delta = new Vector3(carPos.x - b0.center.x, 0f, carPos.z - b0.center.z);
+            }
+            else
+            {
+                float nearAlong = Vector3.Dot(b0.center, fwd) - (Mathf.Abs(fwd.x) * b0.extents.x + Mathf.Abs(fwd.z) * b0.extents.z);
+                float wantNear = Vector3.Dot(carPos, fwd) + 8f;
+                float lateral = Vector3.Dot(carPos - b0.center, right);
+                delta = fwd * (wantNear - nearAlong) + right * lateral;
+                delta.y = 0f;
+            }
+            delta.y = (carPos.y - 0.6f) - b0.min.y;
+            _clone.transform.position += delta;
+            pos = _clone.transform.position;
+            var b1 = WorldBounds(_clone);
             Plugin.Log.LogInfo($"[Probe] F10 local player '{player.gameObject.name}' LocalIndex={player.LocalIndex} carPos={carPos} fwd={fwd}");
             Plugin.Log.LogInfo($"[Probe] F10 layer={LayerMask.LayerToName(layer)}({layer}) from {layerWhy}; roadTileLayer mask=0x{roadMask:X} includesLayer={(roadMask & (1 << layer)) != 0}");
-            Plugin.Log.LogInfo($"[Probe] F10 spawned clone at {pos} yaw={rot.eulerAngles.y:F1} in scene '{_clone.scene.name}': " + Describe(_clone));
+            Plugin.Log.LogInfo($"[Probe] {(underCar ? "F12" : "F10")} final bounds center={b1.center} size={b1.size} min={b1.min} max={b1.max} (carY-0.6={carPos.y - 0.6f:F2})");
+            Plugin.Log.LogInfo($"[Probe] {(underCar ? "F12" : "F10")} spawned clone at {pos} yaw={rot.eulerAngles.y:F1} in scene '{_clone.scene.name}': " + Describe(_clone));
             StartCoroutine(LogStateLoop(_clone));
+            StartCoroutine(GroundRaycastLoop(_clone, player));
+        }
+
+        private static Bounds WorldBounds(GameObject go)
+        {
+            var rs = go.GetComponentsInChildren<MeshRenderer>(true);
+            if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.zero);
+            var b = rs[0].bounds;
+            for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+            return b;
+        }
+
+        private IEnumerator GroundRaycastLoop(GameObject clone, Player.PlayerData player)
+        {
+            float end = Time.time + 60f;
+            while (clone && clone == _clone && Time.time < end)
+            {
+                if (player && player.controller && player.controller.car)
+                {
+                    var carPos = player.controller.car.position;
+                    string hitInfo;
+                    if (Physics.Raycast(carPos + Vector3.up * 2f, Vector3.down, out var hit, 10f, ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        bool onClone = hit.transform == clone.transform || hit.transform.IsChildOf(clone.transform);
+                        hitInfo = $"hit='{hit.collider.name}' root='{hit.transform.root.name}' dist={hit.distance:F2} onClone={onClone}";
+                    }
+                    else hitInfo = "hit=none onClone=false";
+                    Plugin.Log.LogInfo($"[Probe] ground car={carPos} {hitInfo}");
+                }
+                yield return new WaitForSeconds(0.5f);
+            }
+            Plugin.Log.LogInfo("[Probe] ground raycast logging stopped");
         }
 
         private void DestroyClone()
