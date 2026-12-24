@@ -1,0 +1,63 @@
+using System;
+using System.Collections.Generic;
+
+namespace MapEditor.Format
+{
+    /// <summary>In-memory form of a <c>*.ssmap.json</c> file (formatVersion 1).</summary>
+    public class MapDocument
+    {
+        public int FormatVersion { get; set; } = 1;
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Author { get; set; }
+        public string Version { get; set; }
+        public string Host { get; set; }
+        public string GameBuild { get; set; }
+        public int Difficulty { get; set; }
+        public bool IsReversible { get; set; }
+        public List<PieceRef> Pieces { get; set; } = new List<PieceRef>();
+        public Markers Markers { get; set; } = new Markers();
+        public float DeathDepth { get; set; } = -50f;
+    }
+
+    /// <summary>One placed piece. Piece id is <c>&lt;sourceLevel&gt;/&lt;kind&gt;/&lt;stableKey&gt;</c>.</summary>
+    public class PieceRef
+    {
+        public string Piece { get; set; }
+        /// <summary>Position, 3 elements (x, y, z).</summary>
+        public float[] Pos { get; set; } = new float[] { 0f, 0f, 0f };
+        /// <summary>Rotation quaternion, 4 elements (x, y, z, w).</summary>
+        public float[] Rot { get; set; } = new float[] { 0f, 0f, 0f, 1f };
+        /// <summary>Scale, 3 elements.</summary>
+        public float[] Scale { get; set; } = new float[] { 1f, 1f, 1f };
+        /// <summary>Optional Surface asset name; null means the piece's own.</summary>
+        public string Surface { get; set; }
+    }
+
+    public class Pose
+    {
+        public float[] Pos { get; set; } = new float[] { 0f, 0f, 0f };
+        public float[] Rot { get; set; } = new float[] { 0f, 0f, 0f, 1f };
+    }
+
+    public class Markers
+    {
+        public Pose Start { get; set; }
+        public Pose Finish { get; set; }
+        public Pose Podium { get; set; }
+        public List<Pose> Checkpoints { get; set; } = new List<Pose>();
+    }
+
+    /// <summary>Thrown when a map file cannot be parsed or fails structural checks.</summary>
+    public class MapFormatException : Exception
+    {
+        /// <summary>JSON path of the offending value (e.g. <c>pieces[0].pos</c>), or null if unknown.</summary>
+        public string JsonPath { get; }
+
+        public MapFormatException(string message, string jsonPath = null, Exception inner = null)
+            : base(string.IsNullOrEmpty(jsonPath) ? message : message + " (at " + jsonPath + ")", inner)
+        {
+            JsonPath = jsonPath;
+        }
+    }
+}

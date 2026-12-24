@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "id": "author.mapname",
+  "name": "Map Name",
+  "author": "Author",
+  "version": "1.0.0",
+  "host": "LevelName",
+  "gameBuild": "e64592a2e50e4642ac641c4eb3106496",
+  "difficulty": 3,
+  "isReversible": false,
+  "pieces": [
+    { "piece": "LevelName/tile/0a1b2c3d-0000-4000-8000-000000000001", "pos": [0,0,0], "rot": [0,0,0,1], "scale": [1,1,1], "surface": "Asphalt" }
+  ],
+  "markers": {
+    "start":  { "pos": [0,0,0], "rot": [0,0,0,1] },
+    "finish": { "pos": [10,0,0], "rot": [0,0,0,1] },
+    "podium": { "pos": [12,0,0], "rot": [0,0,0,1] },
+    "checkpoints": [ { "pos": [5,0,0], "rot": [0,0,0,1] } ]
+  },
+  "deathDepth": -50
+}
