@@ -59,7 +59,7 @@ namespace MapEditor
                 // Online map sync; also warns when a player joins while a map is built.
                 Network.MapSync.Update();
 
-                if (ListMapsKey.Value.IsDown())
+                if (Input.Keys.WasPressed(ListMapsKey.Value))
                 {
                     ReloadConfig();
                     Rescan("list key");
