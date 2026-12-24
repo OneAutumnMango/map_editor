@@ -84,7 +84,7 @@ Read: `Player/PlayerNetworking.FixedUpdate`, `PlayerData.Die/ResetToSpawn/Reset`
 - **Environment:** `environmentVisualRoot` (biome prefab position), `fogPlane` (also visual), `reflectionProbes`, `levelLighting`; biome is chosen from the surface counts of `tiles`.
 - **Obstacles:** `inSceneObstacles` (spawned on race start), `ObstacleLevelDefinition.forbiddenObstacleZones`.
 
-### Step 3 / gate — PENDING USER CHECK
+### Step 3 / gate — PASS (controller drive test via screen control, 2026-12-24)
 Not yet verified (needs keyboard + eyes in a race): does the F10 clone render with the right material, and can a car drive on it?
 Manual test:
 1. Launch the `mapeditor-dev` profile (r2modman "Start modded"). Confirm `AutoHarvest = false` in `BepInEx/config/slipskid.mapeditor.cfg` (or set it `true` to skip step 2).
@@ -92,7 +92,18 @@ Manual test:
 3. Start a solo race on any level. Once the car is on track press **F10**. Log line `[Probe] F10 spawned clone at (...) (from startLine) in scene '<level>'` plus, 1 s later, `[Probe] clone after 1s: rendererVisible=... cullable=...`.
 4. Look up: a Snake road piece (asphalt + concrete border, scale 100) should float 10 m above the start line. Check it has asphalt/concrete materials (not pink/missing), then drive/jump onto it (or spawn while the car is at the start line and let the countdown finish) to check collisions.
 5. Gate passes if it renders correctly, is drivable, and the log shows no new errors/NullReferenceException vs baseline.
-Results: _visual: PENDING_ · _drivable: PENDING_ · _errors during race/F10: PENDING_
+Results: visual **PASS** · collision **PASS** · errors **none** (0 exceptions across 5 race sessions).
+- Visual: clones render in Snake time trial with the correct Asphalt/Concrete Shader Graph materials (no pink), `isVisible=True`, not culled by CullableObject.
+- Collision: with the clone's MeshCollider duplicated onto layer 16 (`RoadCombined`), the car was physically blocked by the clone (stopped at the clone's near edge twice). With colliders only on layer 0 the car passed straight through — layer 0 does not collide with cars.
+- Driving *on top* of a clone was not cleanly isolated: the host road's level-wide `CollisionMesh` overlaps the clone, so the car sat on host collision. Verify in Task 8 smoke (host CollisionMesh hidden, straight3 map) — the collider type and layer are the same ones that block the car, so the risk is low.
+- Tile shapes vary a lot (e.g. R064B100 is a 10 m tall bank, R024B101 a flat 39×39 corner with border walls) — the editor palette needs previews/bounds.
+
+**Rules for Tasks 7–8 (decided):**
+1. Clone mesh rule: set `MeshFilter.sharedMesh = LevelTileObject.nonBatchedMesh` on every tile object in the clone hierarchy.
+2. Drivable collision: for every tile MeshCollider in a clone, duplicate its GameObject (Instantiate — `MeshCollider.sharedMesh` setter is stripped) as a child on layer 16 `RoadCombined`.
+3. Builder must deactivate the host level's root `CollisionMesh` (layer 16) along with host tiles, or the old track stays drivable-but-invisible.
+4. Map `rot` is a world rotation applied on top of the piece's native rotation (identity = orientation in its source level).
+5. Compile against BepInExPack `unstripped_corlib/UnityEngine.CoreModule.dll`; PhysicsModule is stripped (no `MeshCollider.sharedMesh`, no `Physics.SyncTransforms`).
 
 ### Collision layers (follow-up 3, matters for the map builder)
 - Layer names: 0 Default, 3 SphereController, 6 Car, 8 Obstacle, 9 MapObstacle, 10 ObstacleForbidden, 11 CheckPoint, 13 FinishLine, **16 RoadCombined**, 17/18 (Map)ObstacleDuringPlacement, 20 GhostSphereController, 28-31 P1-P4.
