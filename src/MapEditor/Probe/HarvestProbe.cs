@@ -110,6 +110,7 @@ namespace MapEditor.Probe
             if (kb == null) return;
             if (kb.f9Key.wasPressedThisFrame) TryStartHarvest();
             if (kb.f10Key.wasPressedThisFrame) SpawnClone();
+            if (kb.f11Key.wasPressedThisFrame) DestroyClone();
         }
 
         private void TryStartHarvest()
@@ -256,31 +257,86 @@ namespace MapEditor.Probe
             Plugin.Log.LogInfo($"[Probe] template after clone: " + Describe(_template));
         }
 
+        private GameObject _clone;
+
+        private static Player.PlayerData FindLocalPlayer()
+        {
+            var players = Game.GameManager.Players;
+            if (players == null) return null;
+            // Local players are owned by this client; LocalIndex 0 is the first split-screen player.
+            return players.Where(p => p && p.type == Player.PlayerData.PlayerType.Local && p.controller && p.controller.car)
+                          .OrderBy(p => p.LocalIndex).FirstOrDefault();
+        }
+
         private void SpawnClone()
         {
             if (_template == null) { Plugin.Log.LogWarning("[Probe] F10: no template (press F9 in the main menu first)"); return; }
-            var ld = LevelManager.instance ? LevelManager.instance.levelDefinition : null;
-            Vector3 basePos;
-            string from;
-            if (ld && ld.startLine) { basePos = ld.startLine.transform.position; from = "startLine"; }
-            else if (Camera.main) { basePos = Camera.main.transform.position + Camera.main.transform.forward * 15f; from = "camera (no levelDefinition/startLine)"; }
-            else { Plugin.Log.LogWarning("[Probe] F10: no start line and no camera"); return; }
+            var player = FindLocalPlayer();
+            if (player == null) { Plugin.Log.LogWarning("[Probe] F10: no local player car found (start a race first)"); return; }
+            if (_clone) Destroy(_clone);
 
-            var pos = basePos + Vector3.up * 10f;
-            var clone = Instantiate(_template, pos, _template.transform.rotation);
-            clone.name = "ProbeClone";
-            clone.SetActive(true);
-            Plugin.Log.LogInfo($"[Probe] F10 spawned clone at {pos} (from {from}) in scene '{clone.scene.name}': " + Describe(clone));
-            StartCoroutine(LogVisibilityLater(clone));
+            var car = player.controller.car;
+            var fwd = Vector3.ProjectOnPlane(car.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+            fwd.Normalize();
+            var carPos = car.position;
+            var pos = carPos + fwd * 25f + Vector3.down * 0.5f;
+            var rot = Quaternion.LookRotation(fwd, Vector3.up);
+            // Keep the template's own tilt (FBX import rotation) and add the car's yaw.
+            rot = Quaternion.Euler(0f, rot.eulerAngles.y, 0f) * _template.transform.rotation;
+
+            int layer = _template.layer;
+            string layerWhy = "template layer";
+            var ld = LevelManager.instance ? LevelManager.instance.levelDefinition : null;
+            var hostTile = ld ? ld.tiles.FirstOrDefault(t => t) : null;
+            if (hostTile)
+            {
+                var hostCol = hostTile.GetComponentInChildren<Collider>(true);
+                layer = hostCol ? hostCol.gameObject.layer : hostTile.gameObject.layer;
+                layerWhy = $"host tile '{hostTile.name}' collider layer";
+            }
+            int roadMask = LevelManager.instance ? LevelManager.instance.roadTileLayer.value : 0;
+
+            _clone = Instantiate(_template, pos, rot);
+            _clone.name = "ProbeClone";
+            foreach (var tr in _clone.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = layer;
+            _clone.SetActive(true);
+            Plugin.Log.LogInfo($"[Probe] F10 local player '{player.gameObject.name}' LocalIndex={player.LocalIndex} carPos={carPos} fwd={fwd}");
+            Plugin.Log.LogInfo($"[Probe] F10 layer={LayerMask.LayerToName(layer)}({layer}) from {layerWhy}; roadTileLayer mask=0x{roadMask:X} includesLayer={(roadMask & (1 << layer)) != 0}");
+            Plugin.Log.LogInfo($"[Probe] F10 spawned clone at {pos} yaw={rot.eulerAngles.y:F1} in scene '{_clone.scene.name}': " + Describe(_clone));
+            StartCoroutine(LogStateLoop(_clone));
         }
 
-        private IEnumerator LogVisibilityLater(GameObject clone)
+        private void DestroyClone()
         {
-            yield return new WaitForSeconds(1f);
-            if (!clone) yield break;
-            var mr = clone.GetComponent<MeshRenderer>();
-            Plugin.Log.LogInfo($"[Probe] clone after 1s: rendererVisible={(mr ? mr.isVisible.ToString() : "no MR")} bounds={(mr ? mr.bounds.ToString() : "-")} " +
-                               $"cullable={(clone.GetComponent<Effects.Culling.CullableObject>() != null)}");
+            if (_clone) { Destroy(_clone); Plugin.Log.LogInfo("[Probe] F11 destroyed clone"); }
+            else Plugin.Log.LogInfo("[Probe] F11: no clone to destroy");
+            _clone = null;
+        }
+
+        private static readonly int CullingAlphaId = Shader.PropertyToID("_CullingAlpha");
+
+        private IEnumerator LogStateLoop(GameObject clone)
+        {
+            for (int s = 1; s <= 5; s++)
+            {
+                yield return new WaitForSeconds(1f);
+                if (!clone) yield break;
+                var cam = Camera.main;
+                var sb = new StringBuilder($"[Probe] clone t={s}s camDist={(cam ? Vector3.Distance(cam.transform.position, clone.transform.position).ToString("F1") : "no Camera.main")}");
+                foreach (var mr in clone.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var mat = mr.sharedMaterial;
+                    string alpha = mat && mat.HasProperty(CullingAlphaId) ? mat.GetFloat(CullingAlphaId).ToString("F2") : "n/a";
+                    sb.Append($" | MR '{mr.name}' visible={mr.isVisible} enabled={mr.enabled} forceRenderingOff={mr.forceRenderingOff} active={mr.gameObject.activeInHierarchy} bounds={mr.bounds.center}/{mr.bounds.size} _CullingAlpha={alpha}");
+                    var co = mr.GetComponent<Effects.Culling.CullableObject>();
+                    if (co) sb.Append($" cullable(Culled={co.Culled} currentAlpha={Traverse.Create(co).Field("_currentAlpha").GetValue<float>():F2})");
+                    else sb.Append(" cullable=none");
+                }
+                foreach (var col in clone.GetComponentsInChildren<Collider>(true))
+                    sb.Append($" | COL '{col.name}' enabled={col.enabled} layer={col.gameObject.layer} bounds={col.bounds.size}");
+                Plugin.Log.LogInfo(sb.ToString());
+            }
         }
     }
 }
