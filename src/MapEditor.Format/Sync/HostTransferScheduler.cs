@@ -19,7 +19,9 @@ namespace MapEditor.Format.Sync
     /// <summary>
     /// Host side: decides who gets chunks. Pure (no Netcode, no clock). Limits: only the current map's hash is
     /// served, one transfer per client, at most <see cref="SyncLimits.MaxConcurrentTransfers"/> sending at once,
-    /// the rest queued in request order.
+    /// the rest queued in request order. Chunks are handed out within a byte budget (the caller refills it at
+    /// <see cref="SyncLimits.HostSendBytesPerSecond"/>), one chunk per transfer per round-robin turn, re-requested
+    /// chunks first.
     /// </summary>
     public class HostTransferScheduler
     {
@@ -27,11 +29,13 @@ namespace MapEditor.Format.Sync
         {
             public ulong Client;
             public int NextIndex;
+            public readonly List<int> Resend = new List<int>();
         }
 
         private readonly List<Transfer> _active = new List<Transfer>();
         private readonly List<ulong> _queue = new List<ulong>();
         private byte[] _bytes;
+        private int _turn;
 
         public string CurrentSha256 { get; private set; }
         public int ActiveCount => _active.Count;
@@ -67,26 +71,66 @@ namespace MapEditor.Format.Sync
         public bool IsBusy(ulong client) => _active.Any(t => t.Client == client) || _queue.Contains(client);
 
         /// <summary>
-        /// Up to <paramref name="perTransfer"/> next chunks for every active transfer. A transfer whose last chunk
-        /// was handed out stays active (awaiting the client's ack) until <see cref="Finish"/>.
+        /// Next chunks to send, round-robin over active transfers, until no transfer has a chunk left or the next one
+        /// would exceed <paramref name="budgetBytes"/> (counting chunk data bytes). <paramref name="usedBytes"/> is
+        /// what the returned chunks cost. A transfer whose chunks were all handed out stays active (awaiting the
+        /// client's ack or a resend) until <see cref="Finish"/>.
         /// </summary>
-        public List<KeyValuePair<ulong, ChunkMessage>> NextChunks(int perTransfer)
+        public List<KeyValuePair<ulong, ChunkMessage>> NextChunks(long budgetBytes, out long usedBytes)
         {
+            usedBytes = 0;
             var result = new List<KeyValuePair<ulong, ChunkMessage>>();
-            if (_bytes == null) return result;
+            if (_bytes == null || _active.Count == 0) return result;
             int count = ChunkSplitter.ChunkCount(_bytes.Length);
-            foreach (var t in _active)
-                for (int n = 0; n < perTransfer && t.NextIndex < count; n++)
-                    result.Add(new KeyValuePair<ulong, ChunkMessage>(t.Client, ChunkSplitter.Chunk(_bytes, CurrentSha256, t.NextIndex++)));
+            int idle = 0; // consecutive transfers with nothing to send
+            while (idle < _active.Count)
+            {
+                var t = _active[_turn % _active.Count];
+                int index = t.Resend.Count > 0 ? t.Resend[0] : (t.NextIndex < count ? t.NextIndex : -1);
+                if (index < 0)
+                {
+                    idle++;
+                    _turn = (_turn + 1) % _active.Count;
+                    continue;
+                }
+                var chunk = ChunkSplitter.Chunk(_bytes, CurrentSha256, index);
+                if (usedBytes + chunk.Data.Length > budgetBytes) break; // this transfer keeps its turn
+                if (t.Resend.Count > 0) t.Resend.RemoveAt(0); else t.NextIndex++;
+                usedBytes += chunk.Data.Length;
+                result.Add(new KeyValuePair<ulong, ChunkMessage>(t.Client, chunk));
+                idle = 0;
+                _turn = (_turn + 1) % _active.Count;
+            }
             return result;
         }
 
-        /// <summary>True when every chunk of the client's active transfer was handed out.</summary>
+        /// <summary>
+        /// Queues chunks a client says it is missing. Ignored for another hash or a client without an active
+        /// transfer; out-of-range and duplicate indexes are dropped. Returns how many were queued.
+        /// </summary>
+        public int Resend(ulong client, string sha256, IEnumerable<int> indexes)
+        {
+            if (_bytes == null || indexes == null || !string.Equals(sha256, CurrentSha256, StringComparison.Ordinal)) return 0;
+            var t = _active.FirstOrDefault(x => x.Client == client);
+            if (t == null) return 0;
+            int count = ChunkSplitter.ChunkCount(_bytes.Length);
+            int added = 0;
+            foreach (var i in indexes.Take(SyncLimits.MaxResendIndexes))
+            {
+                // Not handed out yet (i >= NextIndex): it is coming anyway.
+                if (i < 0 || i >= count || i >= t.NextIndex || t.Resend.Contains(i)) continue;
+                t.Resend.Add(i);
+                added++;
+            }
+            return added;
+        }
+
+        /// <summary>True when every chunk of the client's active transfer was handed out and no resend is queued.</summary>
         public bool AllChunksSent(ulong client)
         {
             if (_bytes == null) return false;
             var t = _active.FirstOrDefault(x => x.Client == client);
-            return t != null && t.NextIndex >= ChunkSplitter.ChunkCount(_bytes.Length);
+            return t != null && t.Resend.Count == 0 && t.NextIndex >= ChunkSplitter.ChunkCount(_bytes.Length);
         }
 
         /// <summary>Ends the client's transfer (ack received, or disconnect) and promotes the next queued client.</summary>

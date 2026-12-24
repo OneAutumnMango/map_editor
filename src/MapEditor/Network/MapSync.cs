@@ -35,7 +35,6 @@ namespace MapEditor.Network
     public static class MapSync
     {
         private const string Tag = "[MapSync] ";
-        private const int ChunksPerFramePerTransfer = 2;
         private const float HostAckTimeoutSeconds = 60f;
 
         private static NetworkManager _subscribedNm;
@@ -45,6 +44,8 @@ namespace MapEditor.Network
         private static AnnounceMessage _hostAnnounce = new AnnounceMessage();
         private static readonly HostTransferScheduler Scheduler = new HostTransferScheduler();
         private static readonly Dictionary<ulong, float> AllSentAt = new Dictionary<ulong, float>();
+        private static float _sendBudget;
+        private static float _lastPumpAt;
 
         // Client state.
         private enum ClientState { NoAnnounce, Stock, Resolved, Fetching, Failed }
@@ -52,9 +53,15 @@ namespace MapEditor.Network
         private static AnnounceMessage _clientAnnounce;
         private static MapDocument _clientDoc;
         private static TransferAssembler _assembler;
+        private static ResendPolicy _resend;
         private static float _lastChunkAt;
         private static int _lastLoggedQuarter;
         private static bool _holding;
+        // (id|sha) of maps rejected for their content this session: never requested again until the session ends.
+        // Transport failures (hash mismatch, timeout) are not listed, so the next announce retries them.
+        private static readonly HashSet<string> RejectedMaps = new HashSet<string>(StringComparer.Ordinal);
+        // Bumped on every register / unregister, so a held InitLevel can tell that its session ended or changed.
+        private static int _session;
 
         /// <summary>True while the named message handlers are registered (a server or client is running).</summary>
         public static bool HandlersRegistered => _registeredOn != null;
@@ -163,7 +170,10 @@ namespace MapEditor.Network
             cmm.RegisterNamedMessageHandler(MapSyncTransport.Request, OnRequest);
             cmm.RegisterNamedMessageHandler(MapSyncTransport.Chunk, OnChunk);
             cmm.RegisterNamedMessageHandler(MapSyncTransport.Ack, OnAck);
+            cmm.RegisterNamedMessageHandler(MapSyncTransport.Resend, OnResend);
             _registeredOn = cmm;
+            _session++;
+            RejectedMaps.Clear();
             Plugin.Log.LogInfo(Tag + $"handlers registered ({why}; {(nm.IsServer ? "host" : "client")})");
             if (nm.IsServer) RefreshHostMap(announceIfChanged: false);
         }
@@ -172,6 +182,7 @@ namespace MapEditor.Network
         {
             var cmm = _registeredOn;
             _registeredOn = null;
+            _session++;
             if (cmm != null)
             {
                 try
@@ -180,6 +191,7 @@ namespace MapEditor.Network
                     cmm.UnregisterNamedMessageHandler(MapSyncTransport.Request);
                     cmm.UnregisterNamedMessageHandler(MapSyncTransport.Chunk);
                     cmm.UnregisterNamedMessageHandler(MapSyncTransport.Ack);
+                    cmm.UnregisterNamedMessageHandler(MapSyncTransport.Resend);
                 }
                 catch (Exception e) { Plugin.Log.LogDebug(Tag + "unregister: " + e.Message); }
                 Plugin.Log.LogInfo(Tag + $"handlers unregistered ({why})");
@@ -191,6 +203,8 @@ namespace MapEditor.Network
         {
             Scheduler.SetCurrent(null, null);
             AllSentAt.Clear();
+            _sendBudget = 0f;
+            _resend = null;
             _hostAnnounce = new AnnounceMessage();
             _clientState = ClientState.NoAnnounce;
             _clientAnnounce = null;
@@ -333,6 +347,16 @@ namespace MapEditor.Network
             if (ack.Sha256 == Scheduler.CurrentSha256) FinishTransfer(nm, sender);
         });
 
+        private static void OnResend(ulong sender, FastBufferReader reader) => Guard("resend", () =>
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsServer || sender == nm.LocalClientId) return;
+            var msg = SyncMessages.DecodeResend(MapSyncTransport.Read(reader));
+            int queued = Scheduler.Resend(sender, msg.Sha256, msg.Indexes);
+            if (queued > 0) AllSentAt.Remove(sender); // ack timer restarts once the resent chunks are out
+            Plugin.Log.LogInfo(Tag + $"client {sender} is missing {msg.Indexes.Length} chunk(s) of sha {MapHash.Short(msg.Sha256)}: {queued} re-queued");
+        });
+
         private static void FinishTransfer(NetworkManager nm, ulong clientId)
         {
             AllSentAt.Remove(clientId);
@@ -342,9 +366,20 @@ namespace MapEditor.Network
 
         private static void PumpHost(NetworkManager nm)
         {
-            if (Scheduler.ActiveCount == 0) return;
+            float now = Time.realtimeSinceStartup;
+            float dt = Mathf.Clamp(now - _lastPumpAt, 0f, 1f);
+            _lastPumpAt = now;
+            if (Scheduler.ActiveCount == 0)
+            {
+                _sendBudget = 0f;
+                return;
+            }
+            // Byte-rate pacing shared by all transfers (see SyncLimits.HostSendBytesPerSecond).
+            _sendBudget = Mathf.Min(_sendBudget + SyncLimits.HostSendBytesPerSecond * dt, SyncLimits.HostSendBurstBytes);
             int total = ChunkSplitter.ChunkCount(_hostAnnounce.Length);
-            foreach (var kv in Scheduler.NextChunks(ChunksPerFramePerTransfer))
+            var chunks = Scheduler.NextChunks((long)_sendBudget, out long used);
+            _sendBudget -= used;
+            foreach (var kv in chunks)
             {
                 if (!nm.ConnectedClientsIds.Contains(kv.Key)) continue;
                 MapSyncTransport.Send(nm, MapSyncTransport.Chunk, kv.Key, SyncMessages.Encode(kv.Value));
@@ -353,7 +388,6 @@ namespace MapEditor.Network
                     Plugin.Log.LogInfo(Tag + $"chunk {i}/{total} sent to client {kv.Key}");
             }
 
-            float now = Time.realtimeSinceStartup;
             foreach (var id in new List<ulong>(nm.ConnectedClientsIds))
                 if (Scheduler.AllChunksSent(id) && !AllSentAt.ContainsKey(id)) AllSentAt[id] = now;
             foreach (var kv in new List<KeyValuePair<ulong, float>>(AllSentAt))
@@ -409,6 +443,13 @@ namespace MapEditor.Network
             _clientAnnounce = a;
             _clientDoc = null;
 
+            if (RejectedMaps.Contains(RejectKey(a.MapId, a.Sha256)))
+            {
+                _clientState = ClientState.Failed;
+                Plugin.Log.LogWarning(Tag + $"'{a.MapId}' sha {MapHash.Short(a.Sha256)} was rejected earlier this session (invalid content); not requesting it again, playing stock");
+                return;
+            }
+
             var notes = new List<string>();
             var found = MapResolver.FindLocal(a, MapRepository.UserMapsDir, Paths.PluginPath, HostExists, notes);
             foreach (var n in notes) Plugin.Log.LogWarning(Tag + n);
@@ -417,10 +458,16 @@ namespace MapEditor.Network
                 _clientDoc = found.Doc;
                 _clientState = ClientState.Resolved;
                 Plugin.Log.LogInfo(Tag + $"local hit ({found.Source}): {found.FilePath}; no transfer needed");
+                if (found.Source == "received")
+                {
+                    // Keep recently used received maps out of the pruning.
+                    try { File.SetLastWriteTimeUtc(found.FilePath, DateTime.UtcNow); } catch (Exception) { }
+                }
                 return;
             }
 
             _assembler = new TransferAssembler(a.Sha256, a.Length);
+            _resend = new ResendPolicy(Time.realtimeSinceStartup);
             _lastChunkAt = Time.realtimeSinceStartup;
             _lastLoggedQuarter = 0;
             _clientState = ClientState.Fetching;
@@ -448,19 +495,32 @@ namespace MapEditor.Network
                 _lastLoggedQuarter = quarter;
                 Plugin.Log.LogInfo(Tag + $"chunk progress {got}/{total}");
             }
+            // Bad chunks or a hash mismatch are transport failures: not remembered, so the next announce retries.
             if (state == AssemblyState.Failed) { FailTransfer(nm, AckStatus.Rejected, _assembler.Error); return; }
-            if (state != AssemblyState.Complete) return;
+            if (state != AssemblyState.Complete)
+            {
+                _resend?.OnChunk(_assembler, _lastChunkAt);
+                RequestMissingChunks(nm);
+                return;
+            }
 
             var a = _clientAnnounce;
             var bytes = _assembler.Bytes;
             Plugin.Log.LogInfo(Tag + $"transfer complete: {bytes.Length} bytes, SHA-256 verified ({MapHash.Short(a.Sha256)})");
             var doc = MapResolver.ParseAndValidate(bytes, a, HostExists, out var error);
-            if (doc == null) { FailTransfer(nm, AckStatus.Rejected, error); return; }
+            if (doc == null)
+            {
+                RejectedMaps.Add(RejectKey(a.MapId, a.Sha256)); // content problem: never request it again this session
+                FailTransfer(nm, AckStatus.Rejected, error);
+                return;
+            }
 
             try
             {
                 var path = MapResolver.SaveReceived(MapRepository.UserMapsDir, a, bytes);
                 Plugin.Log.LogInfo(Tag + $"saved received map to {path}");
+                foreach (var old in MapResolver.PruneReceived(MapRepository.UserMapsDir, SyncLimits.MaxReceivedFiles))
+                    Plugin.Log.LogInfo(Tag + $"pruned old received map {old} (keeping the newest {SyncLimits.MaxReceivedFiles})");
             }
             catch (Exception e)
             {
@@ -478,9 +538,23 @@ namespace MapEditor.Network
             var sha = _assembler?.Sha256 ?? _clientAnnounce?.Sha256 ?? "";
             Plugin.Log.LogError(Tag + $"map transfer failed: {error}; playing stock");
             _assembler = null;
+            _resend = null;
             _clientDoc = null;
             _clientState = ClientState.Failed;
             if (nm != null) SendAck(nm, sha, status, error);
+        }
+
+        private static string RejectKey(string id, string sha) => id + "|" + sha;
+
+        /// <summary>Sends a <c>resend</c> for missing chunks when <see cref="ResendPolicy"/> says one is due.</summary>
+        private static void RequestMissingChunks(NetworkManager nm)
+        {
+            if (_assembler == null || _resend == null) return;
+            var missing = _resend.Poll(_assembler, Time.realtimeSinceStartup);
+            if (missing == null) return;
+            Plugin.Log.LogWarning(Tag + $"{missing.Length} chunk(s) missing ({_assembler.ReceivedChunks}/{_assembler.ChunkCount} received, first {missing[0]}): asking the host to resend");
+            MapSyncTransport.Send(nm, MapSyncTransport.Resend, NetworkManager.ServerClientId,
+                SyncMessages.Encode(new ResendMessage { Sha256 = _assembler.Sha256, Indexes = missing }));
         }
 
         private static void CancelTransfer(string why)
@@ -488,6 +562,7 @@ namespace MapEditor.Network
             if (_assembler == null) return;
             if (why != null) Plugin.Log.LogInfo(Tag + $"transfer cancelled: {why}");
             _assembler = null;
+            _resend = null;
         }
 
         private static void SendAck(NetworkManager nm, string sha, AckStatus status, string message)
@@ -502,8 +577,11 @@ namespace MapEditor.Network
 
         private static void PumpClient(NetworkManager nm)
         {
-            if (_clientState == ClientState.Fetching && Time.realtimeSinceStartup - _lastChunkAt > SyncLimits.TransferIdleTimeoutSeconds)
+            if (_clientState != ClientState.Fetching) return;
+            if (Time.realtimeSinceStartup - _lastChunkAt > SyncLimits.TransferIdleTimeoutSeconds)
                 FailTransfer(nm, AckStatus.Error, $"no chunk for {SyncLimits.TransferIdleTimeoutSeconds} s (timed out)");
+            else
+                RequestMissingChunks(nm);
         }
 
         // ---------------------------------------------------------------- InitLevel hold (client)
@@ -521,21 +599,45 @@ namespace MapEditor.Network
         /// <c>SceneManager.LoadLevel</c> set just before, and resumes InitLevel when the transfer ends or after
         /// <see cref="SyncLimits.InitLevelHoldSeconds"/>.
         /// </summary>
-        public static void HoldInitLevel(LevelDefinition def)
+        /// <returns>
+        /// False when the hold could not be set up; the caller then runs InitLevel normally. A failed hold never
+        /// leaves <c>loadedMap</c> false (that would keep the host waiting forever).
+        /// </returns>
+        public static bool HoldInitLevel(LevelDefinition def)
         {
-            _holding = true;
-            SetLocalLoadedMap(false);
-            Plugin.Log.LogWarning(Tag + $"InitLevel reached while the map transfer is incomplete ({_assembler?.ReceivedChunks}/{_assembler?.ChunkCount} chunks): holding level-ready up to {SyncLimits.InitLevelHoldSeconds} s");
-            Plugin.Instance.StartCoroutine(HoldRoutine(def));
+            Coroutine routine = null;
+            try
+            {
+                // Start the coroutine first: if that fails, nothing has been changed yet.
+                routine = Plugin.Instance.StartCoroutine(HoldRoutine(def, _session));
+                _holding = true;
+                SetLocalLoadedMap(false);
+                Plugin.Log.LogWarning(Tag + $"InitLevel reached while the map transfer is incomplete ({_assembler?.ReceivedChunks}/{_assembler?.ChunkCount} chunks): holding level-ready up to {SyncLimits.InitLevelHoldSeconds} s");
+                return true;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError(Tag + "could not hold InitLevel, running it now: " + e);
+                try { if (routine != null) Plugin.Instance.StopCoroutine(routine); } catch (Exception) { }
+                _holding = false;
+                SetLocalLoadedMap(true);
+                return false;
+            }
         }
 
-        private static IEnumerator HoldRoutine(LevelDefinition def)
+        private static IEnumerator HoldRoutine(LevelDefinition def, int session)
         {
             float start = Time.realtimeSinceStartup;
-            while (_clientState == ClientState.Fetching && def && Time.realtimeSinceStartup - start < SyncLimits.InitLevelHoldSeconds)
+            while (_clientState == ClientState.Fetching && def && session == _session
+                   && Time.realtimeSinceStartup - start < SyncLimits.InitLevelHoldSeconds)
                 yield return null;
             _holding = false;
             float waited = Time.realtimeSinceStartup - start;
+            if (session != _session || !IsClientSession)
+            {
+                Plugin.Log.LogWarning(Tag + "the session ended or changed while InitLevel was held; not resuming it");
+                yield break;
+            }
             if (!def)
             {
                 Plugin.Log.LogWarning(Tag + "the level unloaded while InitLevel was held; not resuming it");

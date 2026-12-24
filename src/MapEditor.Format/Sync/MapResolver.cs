@@ -159,5 +159,29 @@ namespace MapEditor.Format.Sync
             File.Move(tmp, path);
             return path;
         }
+
+        /// <summary>
+        /// Deletes all but the <paramref name="keep"/> newest (by last write time) map files in <c>received/</c>.
+        /// Returns the deleted paths. Never throws; files that cannot be deleted are skipped.
+        /// </summary>
+        public static List<string> PruneReceived(string userMapsDir, int keep)
+        {
+            var deleted = new List<string>();
+            try
+            {
+                var dir = ReceivedDir(userMapsDir);
+                if (!Directory.Exists(dir)) return deleted;
+                var old = new DirectoryInfo(dir).GetFiles("*" + MapFileScanner.Extension)
+                    .OrderByDescending(f => f.LastWriteTimeUtc).ThenBy(f => f.Name, StringComparer.Ordinal)
+                    .Skip(Math.Max(0, keep));
+                foreach (var f in old)
+                {
+                    try { f.Delete(); deleted.Add(f.FullName); }
+                    catch (Exception) { }
+                }
+            }
+            catch (Exception) { }
+            return deleted;
+        }
     }
 }

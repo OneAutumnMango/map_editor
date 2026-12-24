@@ -116,6 +116,19 @@ namespace MapEditor.Format.Sync
             return State;
         }
 
+        /// <summary>True once the last chunk index has been received (it is sent last, so earlier gaps are losses).</summary>
+        public bool LastChunkReceived => State == AssemblyState.Complete || (_chunks != null && _chunks.Length > 0 && _chunks[_chunks.Length - 1] != null);
+
+        /// <summary>Indexes not received yet, ascending, at most <paramref name="max"/>; empty when finished.</summary>
+        public int[] MissingIndexes(int max)
+        {
+            var result = new List<int>();
+            if (State != AssemblyState.InProgress || _chunks == null) return result.ToArray();
+            for (int i = 0; i < _chunks.Length && result.Count < max; i++)
+                if (_chunks[i] == null) result.Add(i);
+            return result.ToArray();
+        }
+
         /// <summary>Marks the transfer failed (timeout, cancel); no effect once it is finished.</summary>
         public AssemblyState Fail(string error)
         {
@@ -131,6 +144,49 @@ namespace MapEditor.Format.Sync
             for (int i = 0; i < a.Length; i++)
                 if (a[i] != b[i]) return false;
             return true;
+        }
+    }
+}
+
+namespace MapEditor.Format.Sync
+{
+    /// <summary>
+    /// Client side: decides when to ask the host for missing chunks. Pure; the caller passes the clock.
+    /// A resend is due right after the last chunk index first arrives with gaps before it (Steam delivers
+    /// reliable messages in order, so a gap means the host's send was dropped), or after
+    /// <see cref="SyncLimits.ResendIdleSeconds"/> without a new chunk while chunks are missing. Each resend lists
+    /// at most <see cref="SyncLimits.MaxResendIndexes"/> indexes and restarts the idle timer.
+    /// </summary>
+    public class ResendPolicy
+    {
+        private float _lastActivity;
+        private bool _tailPending;
+        private bool _tailSeen;
+
+        public ResendPolicy(float now) { _lastActivity = now; }
+
+        /// <summary>Call after the assembler accepted a chunk.</summary>
+        public void OnChunk(TransferAssembler asm, float now)
+        {
+            _lastActivity = now;
+            if (!_tailSeen && asm.LastChunkReceived)
+            {
+                _tailSeen = true;
+                _tailPending = true;
+            }
+        }
+
+        /// <summary>The indexes to request now, or null when no resend is due.</summary>
+        public int[] Poll(TransferAssembler asm, float now)
+        {
+            if (asm == null || asm.State != AssemblyState.InProgress) return null;
+            bool due = _tailPending || now - _lastActivity >= SyncLimits.ResendIdleSeconds;
+            if (!due) return null;
+            var missing = asm.MissingIndexes(SyncLimits.MaxResendIndexes);
+            if (missing.Length == 0) return null;
+            _tailPending = false;
+            _lastActivity = now;
+            return missing;
         }
     }
 }

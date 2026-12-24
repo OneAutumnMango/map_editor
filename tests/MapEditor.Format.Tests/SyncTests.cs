@@ -253,8 +253,9 @@ namespace MapEditor.Format.Tests
             Assert.Equal(RequestResult.AlreadyActive, s.Request(5, Sha));
             Assert.Equal(4, s.ActiveCount);
 
-            var batch = s.NextChunks(1);
+            var batch = s.NextChunks(4 * SyncLimits.ChunkSize, out var used);
             Assert.Equal(new ulong[] { 1, 2, 3, 4 }, batch.Select(kv => kv.Key).ToArray());
+            Assert.Equal(4 * SyncLimits.ChunkSize, used);
 
             Assert.Equal(new ulong[] { 5 }, s.Finish(3).ToArray());
             Assert.Empty(s.Finish(100)); // unknown client: nothing changes
@@ -269,12 +270,69 @@ namespace MapEditor.Format.Tests
             s.SetCurrent(Data, Sha);
             s.Request(7, Sha);
             var got = new List<int>();
-            for (int frame = 0; frame < 10; frame++) got.AddRange(s.NextChunks(2).Select(kv => kv.Value.Index));
+            for (int frame = 0; frame < 10; frame++) got.AddRange(s.NextChunks(2 * SyncLimits.ChunkSize, out _).Select(kv => kv.Value.Index));
             Assert.Equal(new[] { 0, 1, 2, 3 }, got.ToArray());
             Assert.True(s.AllChunksSent(7));
             Assert.True(s.IsBusy(7));
             s.Finish(7);
             Assert.False(s.IsBusy(7));
+        }
+
+        [Fact]
+        public void BudgetLimitsBytesAndIsSharedRoundRobin()
+        {
+            var s = new HostTransferScheduler();
+            s.SetCurrent(Data, Sha);
+            s.Request(1, Sha);
+            s.Request(2, Sha);
+            Assert.Empty(s.NextChunks(SyncLimits.ChunkSize - 1, out var none));
+            Assert.Equal(0, none);
+
+            var order = new List<ulong>();
+            for (int frame = 0; frame < 3; frame++)
+            {
+                var b = s.NextChunks(SyncLimits.ChunkSize, out var used); // one chunk per call
+                Assert.Single(b);
+                Assert.Equal(SyncLimits.ChunkSize, used);
+                order.Add(b[0].Key);
+            }
+            Assert.Equal(new ulong[] { 1, 2, 1 }, order.ToArray());
+        }
+
+        [Fact]
+        public void PacingAt160KbPerSecondSendsAFiveMbMapInAboutThirtySeconds()
+        {
+            var big = new byte[(int)SyncLimits.MaxMapBytes];
+            var s = new HostTransferScheduler();
+            s.SetCurrent(big, MapHash.Sha256Hex(big));
+            s.Request(1, s.CurrentSha256);
+            float budget = 0, t = 0, dt = 1f / 60f;
+            while (!s.AllChunksSent(1) && t < 120)
+            {
+                budget = Math.Min(budget + SyncLimits.HostSendBytesPerSecond * dt, SyncLimits.HostSendBurstBytes);
+                s.NextChunks((long)budget, out var used);
+                budget -= used;
+                t += dt;
+            }
+            Assert.InRange(t, 30f, 34f);
+        }
+
+        [Fact]
+        public void ResendRequeuesOnlySentValidIndexesOnce()
+        {
+            var s = new HostTransferScheduler();
+            s.SetCurrent(Data, Sha);
+            s.Request(1, Sha);
+            s.NextChunks(2 * SyncLimits.ChunkSize, out _); // chunks 0 and 1 sent
+            Assert.Equal(0, s.Resend(1, new string('b', 64), new[] { 0 })); // other hash
+            Assert.Equal(0, s.Resend(9, Sha, new[] { 0 }));                  // no transfer
+            Assert.Equal(1, s.Resend(1, Sha, new[] { 1, 1, -1, 2, 99 }));    // 1 only: dup, range, not sent yet
+            Assert.Equal(1, s.Resend(1, Sha, new[] { 0, 1 }));               // 1 already queued
+            var next = s.NextChunks(10 * SyncLimits.ChunkSize, out _).Select(kv => kv.Value.Index).ToArray();
+            Assert.Equal(new[] { 1, 0, 2, 3 }, next); // resends first
+            Assert.True(s.AllChunksSent(1));
+            s.Resend(1, Sha, new[] { 3 });
+            Assert.False(s.AllChunksSent(1));
         }
 
         [Fact]
@@ -287,6 +345,100 @@ namespace MapEditor.Format.Tests
             s.SetCurrent(other, MapHash.Sha256Hex(other));
             Assert.Equal(0, s.ActiveCount);
             Assert.Equal(RequestResult.WrongHash, s.Request(1, Sha));
+        }
+    }
+
+    public class ResendTests
+    {
+        private static readonly byte[] Data = new byte[10 * SyncLimits.ChunkSize];
+        private static readonly string Sha = MapHash.Sha256Hex(Data);
+
+        [Fact]
+        public void MissingIndexesAreAscendingAndCapped()
+        {
+            var big = new byte[100 * SyncLimits.ChunkSize];
+            var sha = MapHash.Sha256Hex(big);
+            var asm = new TransferAssembler(sha, big.Length);
+            asm.Accept(ChunkSplitter.Chunk(big, sha, 0));
+            asm.Accept(ChunkSplitter.Chunk(big, sha, 2));
+            var missing = asm.MissingIndexes(SyncLimits.MaxResendIndexes);
+            Assert.Equal(SyncLimits.MaxResendIndexes, missing.Length);
+            Assert.Equal(new[] { 1, 3, 4 }, missing.Take(3).ToArray());
+        }
+
+        [Fact]
+        public void ResendMessageRoundTripsAndEnforcesCap()
+        {
+            var m = SyncMessages.DecodeResend(SyncMessages.Encode(new ResendMessage { Sha256 = Sha, Indexes = new[] { 4, 7 } }));
+            Assert.Equal(new[] { 4, 7 }, m.Indexes);
+            Assert.Throws<SyncProtocolException>(() => SyncMessages.Encode(new ResendMessage { Sha256 = Sha, Indexes = new int[SyncLimits.MaxResendIndexes + 1] }));
+            var forged = SyncMessages.Encode(new ResendMessage { Sha256 = Sha, Indexes = new int[0] });
+            BitConverter.GetBytes((ushort)(SyncLimits.MaxResendIndexes + 1)).CopyTo(forged, forged.Length - 2);
+            Assert.Throws<SyncProtocolException>(() => SyncMessages.DecodeResend(forged));
+        }
+
+        [Fact]
+        public void ResendIsDueWhenTheLastChunkArrivesWithGaps()
+        {
+            var asm = new TransferAssembler(Sha, Data.Length);
+            var p = new ResendPolicy(0f);
+            foreach (var i in new[] { 0, 1, 4, 9 }) // 2, 3, 5..8 were dropped by the sender
+            {
+                asm.Accept(ChunkSplitter.Chunk(Data, Sha, i));
+                p.OnChunk(asm, 0.1f);
+            }
+            Assert.Equal(new[] { 2, 3, 5, 6, 7, 8 }, p.Poll(asm, 0.1f));
+            Assert.Null(p.Poll(asm, 0.2f));            // not again right away
+            asm.Accept(ChunkSplitter.Chunk(Data, Sha, 9)); // duplicate of the last chunk: ignored, no new tail trigger
+            p.OnChunk(asm, 0.3f);
+            Assert.Null(p.Poll(asm, 0.3f));
+            Assert.Equal(new[] { 2, 3, 5, 6, 7, 8 }, p.Poll(asm, 0.3f + SyncLimits.ResendIdleSeconds)); // idle again
+        }
+
+        [Fact]
+        public void ResendIsDueAfterIdleOnlyWhenChunksAreMissing()
+        {
+            var asm = new TransferAssembler(Sha, Data.Length);
+            var p = new ResendPolicy(0f);
+            asm.Accept(ChunkSplitter.Chunk(Data, Sha, 0));
+            p.OnChunk(asm, 1f);
+            Assert.Null(p.Poll(asm, 1f + SyncLimits.ResendIdleSeconds - 0.1f));
+            Assert.Equal(9, p.Poll(asm, 1f + SyncLimits.ResendIdleSeconds).Length);
+            for (int i = 1; i < 10; i++) asm.Accept(ChunkSplitter.Chunk(Data, Sha, i));
+            Assert.Equal(AssemblyState.Complete, asm.State);
+            Assert.Null(p.Poll(asm, 100f));
+        }
+
+        [Fact]
+        public void LoopbackWithDroppedChunksRecoversThroughResend()
+        {
+            var data = new byte[20 * SyncLimits.ChunkSize + 77];
+            new Random(5).NextBytes(data);
+            var sha = MapHash.Sha256Hex(data);
+            var host = new HostTransferScheduler();
+            host.SetCurrent(data, sha);
+            host.Request(1, sha);
+            var asm = new TransferAssembler(sha, data.Length);
+            var policy = new ResendPolicy(0f);
+            var rnd = new Random(9);
+            float t = 0;
+            for (int frame = 0; frame < 5000 && asm.State == AssemblyState.InProgress; frame++, t += 0.1f)
+            {
+                foreach (var kv in host.NextChunks(SyncLimits.HostSendBurstBytes, out _))
+                {
+                    if (rnd.NextDouble() < 0.3) continue; // sender buffer overflow: dropped
+                    asm.Accept(SyncMessages.DecodeChunk(SyncMessages.Encode(kv.Value)));
+                    policy.OnChunk(asm, t);
+                }
+                var missing = policy.Poll(asm, t);
+                if (missing != null)
+                {
+                    var msg = SyncMessages.DecodeResend(SyncMessages.Encode(new ResendMessage { Sha256 = sha, Indexes = missing }));
+                    host.Resend(1, msg.Sha256, msg.Indexes);
+                }
+            }
+            Assert.Equal(AssemblyState.Complete, asm.State);
+            Assert.Equal(data, asm.Bytes);
         }
     }
 
@@ -325,7 +477,7 @@ namespace MapEditor.Format.Tests
 
             var sent = new List<byte[]>();
             for (int frame = 0; frame < 1000 && !host.AllChunksSent(42); frame++)
-                sent.AddRange(host.NextChunks(2).Select(kv => SyncMessages.Encode(kv.Value)));
+                sent.AddRange(host.NextChunks(SyncLimits.HostSendBurstBytes, out _).Select(kv => SyncMessages.Encode(kv.Value)));
             foreach (var msg in wire != null ? wire(sent) : sent)
                 if (asm.Accept(SyncMessages.DecodeChunk(msg)) != AssemblyState.InProgress) break;
             if (asm.State != AssemblyState.Complete) return (asm, null, asm.Error ?? "incomplete");
@@ -521,6 +673,26 @@ namespace MapEditor.Format.Tests
             var scan = MapFileScanner.Scan(_user, _plugins, Host);
             Assert.Empty(scan.Maps);
             Assert.Empty(MapFileScanner.EnumerateMapFiles(_user, _plugins).UserFiles);
+        }
+
+        [Fact]
+        public void PruneKeepsTheNewestReceivedFiles()
+        {
+            var dir = MapResolver.ReceivedDir(_user);
+            Directory.CreateDirectory(dir);
+            var now = DateTime.UtcNow;
+            for (int i = 0; i < 25; i++)
+            {
+                var p = Put(dir, $"m{i:00}-aaaaaaaa.ssmap.json", new byte[] { 1 });
+                File.SetLastWriteTimeUtc(p, now.AddMinutes(i));
+            }
+            Put(dir, "keep.txt", new byte[] { 1 });
+            var deleted = MapResolver.PruneReceived(_user, 20);
+            Assert.Equal(5, deleted.Count);
+            Assert.All(deleted, d => Assert.Matches(@"m0[0-4]-", Path.GetFileName(d)));
+            Assert.Equal(20, Directory.GetFiles(dir, "*.ssmap.json").Length);
+            Assert.True(File.Exists(Path.Combine(dir, "keep.txt")));
+            Assert.Empty(MapResolver.PruneReceived(Path.Combine(_root, "none"), 20));
         }
 
         [Fact]

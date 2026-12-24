@@ -24,6 +24,7 @@ namespace MapEditor.Network
         public const string Request = Prefix + "request";
         public const string Chunk = Prefix + "chunk";
         public const string Ack = Prefix + "ack";
+        public const string Resend = Prefix + "resend";
 
         public static void Send(NetworkManager nm, string name, ulong clientId, byte[] payload)
         {

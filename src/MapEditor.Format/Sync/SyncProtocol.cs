@@ -22,6 +22,24 @@ namespace MapEditor.Format.Sync
         /// <summary>Host side: transfers that send chunks at the same time; further requests queue.</summary>
         public const int MaxConcurrentTransfers = 4;
 
+        /// <summary>
+        /// Host side: total chunk bytes per second across all transfers (shared round-robin). Keeps well under
+        /// Steam's ~512 KB reliable send buffer, whose overflow FacepunchTransport drops silently.
+        /// </summary>
+        public const int HostSendBytesPerSecond = 160 * 1024;
+
+        /// <summary>Host side: most budget that can build up while idle (two chunks).</summary>
+        public const int HostSendBurstBytes = 2 * ChunkSize;
+
+        /// <summary>Client side: missing chunks are re-requested after this long without a new chunk.</summary>
+        public const float ResendIdleSeconds = 3f;
+
+        /// <summary>Most chunk indexes in one <c>resend</c> message.</summary>
+        public const int MaxResendIndexes = 64;
+
+        /// <summary>Received maps kept in <c>received/</c>; older ones are deleted.</summary>
+        public const int MaxReceivedFiles = 20;
+
         /// <summary>Client side: how long InitLevel is held for an unfinished transfer before playing stock.</summary>
         public const float InitLevelHoldSeconds = 10f;
 
@@ -71,6 +89,13 @@ namespace MapEditor.Format.Sync
         public int Index;
         public int Count;
         public byte[] Data = new byte[0];
+    }
+
+    /// <summary>client -&gt; host: send these chunks again (they never arrived).</summary>
+    public class ResendMessage
+    {
+        public string Sha256 = "";
+        public int[] Indexes = new int[0];
     }
 
     public enum AckStatus : byte
@@ -154,6 +179,27 @@ namespace MapEditor.Format.Sync
             if (len < 0 || len > SyncLimits.ChunkSize)
                 throw new SyncProtocolException($"Chunk data length {len} is out of range (0..{SyncLimits.ChunkSize}).");
             m.Data = ReadExactly(r, len);
+            return m;
+        });
+
+        public static byte[] Encode(ResendMessage m) => Write(w =>
+        {
+            WriteString(w, m.Sha256);
+            var idx = m.Indexes ?? new int[0];
+            if (idx.Length > SyncLimits.MaxResendIndexes)
+                throw new SyncProtocolException($"Resend lists {idx.Length} chunks; the limit is {SyncLimits.MaxResendIndexes}.");
+            w.Write((ushort)idx.Length);
+            foreach (var i in idx) w.Write(i);
+        });
+
+        public static ResendMessage DecodeResend(byte[] bytes) => Read(bytes, r =>
+        {
+            var m = new ResendMessage { Sha256 = ReadString(r) };
+            int n = r.ReadUInt16();
+            if (n > SyncLimits.MaxResendIndexes)
+                throw new SyncProtocolException($"Resend lists {n} chunks; the limit is {SyncLimits.MaxResendIndexes}.");
+            m.Indexes = new int[n];
+            for (int i = 0; i < n; i++) m.Indexes[i] = r.ReadInt32();
             return m;
         });
 

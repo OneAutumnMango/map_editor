@@ -60,11 +60,8 @@ namespace MapEditor.Patches
                 var def = UnityEngine.Object.FindObjectOfType<LevelDefinition>();
                 if (def == null) return true;
 
-                if (!_resuming && MapSync.ShouldHoldInitLevel(def))
-                {
-                    MapSync.HoldInitLevel(def);
+                if (!_resuming && MapSync.ShouldHoldInitLevel(def) && MapSync.HoldInitLevel(def))
                     return false;
-                }
                 BuildForLevel(def);
             }
             catch (Exception e)
