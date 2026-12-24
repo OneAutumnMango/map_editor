@@ -11,7 +11,7 @@
 ## Task 2: harvest probe (2026-12-24)
 
 Probe code: `src/MapEditor/Probe/HarvestProbe.cs` (throwaway). F9 in main menu = harvest, F10 in a race = spawn clone.
-Config `[Probe] AutoHarvest` (default false) runs the harvest ~3 s after `MainMenu` loads; used for the automated runs below, left `false` afterwards.
+Config `[Probe] AutoHarvest` (default false) runs the harvest ~3 s after `MainMenu` loads. It was used for the automated runs below and is currently `false` in the profile config (reset by the controller).
 
 ### Automated harvest result (3 launches, last one clean)
 - `LevelManager.instance` **exists in the main menu**: it lives in the `DontDestroyOnLoad` scene (with GameManager). `levels.Length = 16`, `levelDefinition = null` in menu. All 16 `sceneName`s are loadable (= `Level.name`).
@@ -43,7 +43,7 @@ Config `[Probe] AutoHarvest` (default false) runs the harvest ~3 s after `MainMe
 - Road tile `R###B###` (85 in Snake) has one child Border tile `Border###B###I###` (114). **Border children are LevelTileObjects themselves**, each with its own `nonBatchedMesh`, MeshFilter, MeshRenderer, SurfaceInfo, MeshCollider.
 - Layer `Default (0)`; `LevelManager.roadTileLayer` includes it. Scale 100 (FBX import scale), lightmapIndex -1 (not lightmapped).
 - Materials are scene material instances (`Asphalt (Instance)`, `Concrete (Instance)`, shader `Shader Graphs/Surface`). They survive the scene unload because the clone references them (verified: template still has meshes and materials after all 16 unloads).
-- Colliders: `MeshCollider` on every tile (non-trigger). Snake census: 213 MeshCollider, 220 MeshFilter, 219 MeshRenderer, 212 SurfaceInfo.
+- Colliders: `MeshCollider` on every tile (non-trigger). The component census was run on **Snake only**; other levels may contain other component types. Snake census: 213 MeshCollider, 220 MeshFilter, 219 MeshRenderer, 212 SurfaceInfo.
 
 ### Mesh rule
 - Virtually every tile renderer is **static-batched** (`isPartOfStaticBatch = true`); `MeshFilter.sharedMesh` is `Combined Mesh (root: scene) N` (thousands of verts), which is destroyed with the scene. `filterMesh == nonBatchedMesh` only for the ~1 unbatched tile in a few levels.
@@ -55,7 +55,9 @@ Config `[Probe] AutoHarvest` (default false) runs the harvest ~3 s after `MainMe
 - `UnityEngine.PhysicsModule.dll` is stripped and *not* replaced: `MeshCollider.sharedMesh` does not exist. We cannot read or assign collider meshes; clones must keep the serialized MeshCollider from the source (which cloning does). Check any other Physics API with a compile before relying on it.
 
 ### Guard list (final, for Task 7)
-Harmony prefix returning `false` while `IsHarvesting` and `__instance.gameObject.scene.name == probeScene`, on the methods each type actually declares:
+Harmony prefix returning `false` while `IsHarvesting` and `__instance.gameObject.scene.name == probeScene`, on the methods each type actually declares.
+- The guard compares **scene names**. It is only safe while no other scene of the same name is loaded. Keep harvesting menu-only (as the probe does), or compare scene handles (`scene.handle`) instead of names.
+- Timing: Unity runs `Awake`/`OnEnable` of active objects *during* the additive load, before `sceneLoaded` fires. `Start` runs later, on the next frame. So deactivating the roots in `sceneLoaded` prevents `Start` and every later callback, but it cannot prevent `Awake`/`OnEnable`. That is why those need the Harmony guards.
 | Type | Patched methods | Why |
 |---|---|---|
 | `Game.Levels.LevelManager` | Awake, OnDestroy | singleton; Awake would `Destroy` the duplicate's GameObject (none found in level scenes, kept as safety) |
@@ -79,19 +81,13 @@ Also present in level scenes, judged harmless with roots deactivated in the same
 Read: `Player/PlayerNetworking.FixedUpdate`, `PlayerData.Die/ResetToSpawn/Reset`, `GameManager.PlacePlayerAtSpawn/Spawner`, `RandomPositionPlayerSpawner`, `SphereCarController.Revive`, `LevelDefinition`, `ObstacleLevelDefinition`, `AirRotationLockCameraExtension`.
 - **Fall / death plane:** there is no `CheckForFallFromTrack` in the car controller; `PlayerNetworking.FixedUpdate` kills the owner when `sphereRigidbody.position.y <= levelDefinition.fogPlane.transform.position.y - 3.5` (then `UnlockableContentUtils.CheckForFallFromTrack` is just an achievement). So **death depth = `fogPlane` Y - 3.5** -> move `LevelDefinition.fogPlane` transform so its Y = `deathDepth + 3.5`. The same fogPlane Y also: clamps the air camera (`AirRotationLockCameraExtension`, `fogPlane.y + offset`) and invalidates obstacle placement below `fogPlane.y - 3.5` (`ObstacleLevelDefinition.ValidateObstaclePosition`).
 - **Spawn and respawn:** both use the spawn points — there is no checkpoint respawn. `PlayerData.Die` with lives left -> `ResetToSpawn` -> `GameManager.PlacePlayerAtSpawn` -> `Spawner.GetSpawnPoint((playerIndex + roundIndex) % SpawnCount)` (or `timeTrialSpawn` in time trial). `Spawner` = the scene's `RandomPositionPlayerSpawner` (cached in static `GameManager._spawner`, found via `FindObjectOfType`). -> override its `spawnPositions` transforms (private serialized list; move the existing transforms) and `timeTrialSpawn`. Ghost replays also use `timeTrialSpawn`.
+- **Spawn orientation:** the spawn transforms' rotation matters as well as their position. `PlacePlayerAtSpawn` calls `controller.Teleport(t.position, t.rotation, t.forward, 0, 0)`, which sets `sphereRigidbody.rotation` and `car.forward`. So override `position` and `rotation` of every `spawnPositions` entry and of `timeTrialSpawn`.
 - **Race objects in `LevelDefinition`:** `startLine` (countdown lights; F10 places relative to it), `finishLine`, `checkpoints` (list order = index; `CheckPoint.index` + trigger), `endGamePlatform` (has `playerSpawnsInFinishOrder` and its own camera — can stay where it is), `scorePointZones`, `speedCameras`.
 - **Tiles:** `LevelDefinition.tiles` + `_tileLookUp` (built in `Init()` from `tiles`; surface swaps over the network resolve tiles by `id` string). Custom tiles must be added before `Init()` (or the lookup rebuilt), and host tiles removed/disabled.
 - **Environment:** `environmentVisualRoot` (biome prefab position), `fogPlane` (also visual), `reflectionProbes`, `levelLighting`; biome is chosen from the surface counts of `tiles`.
 - **Obstacles:** `inSceneObstacles` (spawned on race start), `ObstacleLevelDefinition.forbiddenObstacleZones`.
 
 ### Step 3 / gate — PASS (controller drive test via screen control, 2026-12-24)
-Not yet verified (needs keyboard + eyes in a race): does the F10 clone render with the right material, and can a car drive on it?
-Manual test:
-1. Launch the `mapeditor-dev` profile (r2modman "Start modded"). Confirm `AutoHarvest = false` in `BepInEx/config/slipskid.mapeditor.cfg` (or set it `true` to skip step 2).
-2. In the main menu press **F9**; wait for `[Probe] harvest done. template=ProbeTemplate_R064B100` in `BepInEx/LogOutput.log` (~2 s).
-3. Start a solo race on any level. Once the car is on track press **F10**. Log line `[Probe] F10 spawned clone at (...) (from startLine) in scene '<level>'` plus, 1 s later, `[Probe] clone after 1s: rendererVisible=... cullable=...`.
-4. Look up: a Snake road piece (asphalt + concrete border, scale 100) should float 10 m above the start line. Check it has asphalt/concrete materials (not pink/missing), then drive/jump onto it (or spawn while the car is at the start line and let the countdown finish) to check collisions.
-5. Gate passes if it renders correctly, is drivable, and the log shows no new errors/NullReferenceException vs baseline.
 Results: visual **PASS** · collision **PASS** · errors **none** (0 exceptions across 5 race sessions).
 - Visual: clones render in Snake time trial with the correct Asphalt/Concrete Shader Graph materials (no pink), `isVisible=True`, not culled by CullableObject.
 - Collision: with the clone's MeshCollider duplicated onto layer 16 (`RoadCombined`), the car was physically blocked by the clone (stopped at the clone's near edge twice). With colliders only on layer 0 the car passed straight through — layer 0 does not collide with cars.
@@ -119,10 +115,33 @@ Results: visual **PASS** · collision **PASS** · errors **none** (0 exceptions 
   - (b) Every placed piece needs a collider on layer 16. `MeshCollider.sharedMesh` is stripped, so make it by duplicating the tile's own MeshCollider GameObject and setting its layer to 16. The probe does this as `RoadCombined_<tile>` children: Instantiate the tile, DestroyImmediate the children and every component except Transform + MeshCollider, parent it under the tile with an identity local transform, layer 16.
 - Also stripped in PhysicsModule: `Collider.includeLayers`, `Physics.GetIgnoreLayerCollision`, `Physics.SyncTransforms`. The collision matrix cannot be read from code.
 - `SphereCarController.car` does not follow the driving car; use `sphereRigidbody.position` for the car position.
-- Still to confirm in the drive test: the probe now logs the car's `floorLayerMask`, `roadCombinedLayer`, sphere layer and `excludeLayers` on F10, and whether the duplicated layer-16 colliders make the clone drivable (ground raycast `onClone=true`).
+
+### Car surface lookup and floor layers (from the drive-test log)
+- Logged in the Snake race: `floorLayerMask = [0 Default, 1 TransparentFX, 2 Ignore Raycast, 8 Obstacle, 9 MapObstacle]`, `roadCombinedLayer = [16 RoadCombined]`, car sphere `Sphere` on layer 3 `SphereController`, `excludeLayers = []`.
+- `SphereCarController.Simulate` (decompiled lines ~753-775) does this:
+  - It raycasts down from `sphereRigidbody.position`, falling back to `-car.up`, with `floorLayerMask`. The result sets `OnGround`, `FloorNormal` and `FloorPos`.
+  - It then calls `hitInfo.collider.TryGetComponent<SurfaceInfo>` on the hit collider. `CurrentSurface = SurfaceInfo.surface`, or `SurfaceManager.DefaultSurface` if the collider has no SurfaceInfo.
+- So the two layers have different jobs:
+  - **Ground detection and surface come from the Default-layer tile colliders.** Each of those has a SurfaceInfo on the same GameObject. Layer 16 is not in `floorLayerMask`.
+  - **Physical blocking comes from layer 16.** The car drove through a clone that had only Default colliders, and was blocked once the layer-16 copies were added.
+- **Rule:** keep the original Default-layer tile colliders (with their SurfaceInfo) on clones, and add the layer-16 duplicates as well. Because `floorLayerMask` does not include layer 16, the layer-16 duplicate does not need a SurfaceInfo. If a future game version adds 16 to `floorLayerMask`, copy SurfaceInfo onto the duplicate too.
+- Whether Snake's `CollisionMesh` has a SurfaceInfo is **unknown**. The census shows 212 SurfaceInfo for 199 tiles, so 13 sit on non-tile objects, but they were not attributed. It does not matter for surfaces because layer 16 is not raycast by `floorLayerMask`.
+- Probe raycast results: `onClone=true` was **never** observed. All ground hits were `CollisionMesh` (layer 16) plus a host `R00xB101` tile (layer 0), at the same distance, because the clone overlapped the host road.
+- **Open:** with the flat `R024B101` template, F12's downward raycast restricted to layer 16 found **no clone surface** under the car. A possible cause is that physics had not yet picked up the moved layer-16 copies (`Physics.SyncTransforms` is stripped). Re-check in the Task 8 smoke test with the host `CollisionMesh` hidden.
+
+### Hard constraints for the builder from `LevelDefinition.Init()` (decompiled)
+1. **Unique tile ids.**
+   - `Init()` rebuilds `_tileLookUp = new Dictionary<string, LevelTileObject>()` and calls `_tileLookUp.Add(tile.id.ToString(), tile)` for every entry of `tiles`. A duplicate id throws `ArgumentException`.
+   - Clones copy the source's serialized `id`, so ids collide when a piece is placed twice or a host tile with the same id is still in `tiles`.
+   - Every LevelTileObject that goes into `tiles` needs a unique id, and that includes nested Border tiles: Snake's 199 tiles are 85 roads + 114 borders. Re-assign ids on clones (deterministically, for network surface swaps).
+2. **Start must have run first.**
+   - `LevelTileObject.SurfaceInfo` (and `Renderers`) are only assigned in `LevelTileObject.Start()`.
+   - `Init()` -> `RefreshScene()` -> `UpdateEnvironments()` -> `CountTilesSurfaces()` reads `tile.SurfaceInfo.surface` for every tile in `tiles`, and throws NullReferenceException if `Start` has not run.
+   - So activate the clones and wait at least one frame for `Start` before `Init`, `RefreshScene` or anything else that counts surfaces. `Start` only runs on active, enabled objects.
+3. **Final `tiles` before `Init()`.** `_tileLookUp` is built only in `Init()`, and network surface swaps resolve tiles through `GetTileFromId`. Call `Init()` (normally via `LevelManager.InitLevel()`) only after `tiles` holds exactly the custom pieces, with host tiles removed. Otherwise rebuild the lookup.
 
 ### Rotation (follow-up 4)
 - Tiles are **root objects** in their level scene; Snake has no rotated parents. Their native world rotation comes from the FBX import: for example `R064B100` is (270, 270, 0) and `R024B101` is (270, 90, 0), both at scale 100. The probe already kept this rotation.
 - The earlier "vertical wall" was the piece's real shape. `R064B100` has native world-mesh bounds of 9 x 10 x 20, so it is a 10 m tall bank/wall piece even at its native rotation. The probe now uses the flattest road tile as its template, chosen by the world AABB of `nonBatchedMesh.bounds`. In Snake that is `R024B101`: 39 x 1 x 39, a flat square.
-- **Proposed decision for the map builder:** a map piece's `rot` is a world-space rotation applied ON TOP of the piece's native rotation: `world = Quaternion(rot) * nativeWorldRotation`. Identity means the piece's natural orientation as in its source level. The catalog stores `nativeWorldRotation` and `lossyScale` per piece.
+- **Decided (map builder rule):** a map piece's `rot` is a world-space rotation applied ON TOP of the piece's native rotation: `world = Quaternion(rot) * nativeWorldRotation`. Identity means the piece's natural orientation as in its source level. The catalog stores `nativeWorldRotation` and `lossyScale` per piece.
 - Place pieces by their world bounds, not their pivot: the pivot is at a mesh corner/end. The editor will need a bounds-based or snap-point-based anchor.
