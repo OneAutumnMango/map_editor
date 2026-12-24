@@ -90,7 +90,7 @@ namespace MapEditor.Building
                 if (doc.Pieces.Count > MapSerializer.MaxPieces)
                     throw new InvalidOperationException($"Map has {doc.Pieces.Count} pieces; the limit is {MapSerializer.MaxPieces}.");
 
-                CheckGameBuild(doc);
+                CheckGameBuild(doc, report);
 
                 adapter.Capture();
                 adapter.HideHostTiles();
@@ -203,12 +203,14 @@ namespace MapEditor.Building
         /// Warns (never fails) when the map was made for another game build. The spec's running build is the
         /// <c>Application.buildGUID</c> (the same 32-hex form as the <c>gameBuild</c> field).
         /// </summary>
-        private static void CheckGameBuild(MapDocument doc)
+        private static void CheckGameBuild(MapDocument doc, BuildReport report)
         {
             if (string.IsNullOrEmpty(doc.GameBuild)) return;
             string running = Application.buildGUID;
-            if (!string.Equals(doc.GameBuild, running, StringComparison.OrdinalIgnoreCase))
-                Plugin.Log.LogWarning($"Map '{doc.Id}' was made for game build {doc.GameBuild}, running {running}");
+            if (string.Equals(doc.GameBuild, running, StringComparison.OrdinalIgnoreCase)) return;
+            string w = $"Map '{doc.Id}' was made for game build {doc.GameBuild}, running {running}";
+            report.Warnings.Add(w);
+            Plugin.Log.LogWarning(w);
         }
 
         // Same steps as LevelManager.SwapSurfaceLocal (private), applied to the piece's root tile.

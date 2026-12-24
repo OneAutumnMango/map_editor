@@ -135,7 +135,7 @@ Each spawned tile gets `SerializableGuid` = `TileIdHasher(map.id, map.version, p
 | `host` level not found | Map is not listed; error logged. |
 | Harvest of one level throws | Skip that level, unload it, continue; log it. |
 | Missing start or finish marker | Validation error; map is not loadable. |
-| Online session (network listening and this peer is a client, or a host with more than one connected client) | Map ignored, any earlier build undone, level stays stock; one log line per level init. Core supports solo/local play only. |
+| Online session (network listening and this peer is a client, or a host with more than one connected client, or `GameManager` `gameType` is Online (Steam lobby host, even alone)) | Map ignored, any earlier build undone, level stays stock; one log line per level init. Core supports solo/local play only. |
 | Build throws midway | Destroy spawned pieces, restore host tiles and markers, log the error. The level stays playable as stock. |
 
 ## Testing
