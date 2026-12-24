@@ -34,6 +34,21 @@ namespace MapEditor.Building
         /// <summary>Adapter of the last successful build, so a caller can <see cref="HostLevelAdapter.Restore"/> it.</summary>
         public static HostLevelAdapter LastAdapter { get; private set; }
 
+        /// <summary>
+        /// Undoes the last successful build: restores the host level and destroys the map root. No-op when there
+        /// is none. Call before <c>LevelDefinition.Init()</c> (or rebuild) when the map for this level changes.
+        /// </summary>
+        public static void UndoLast()
+        {
+            var adapter = LastAdapter;
+            var root = LastRoot;
+            LastAdapter = null;
+            LastRoot = null;
+            try { adapter?.Restore(); }
+            catch (Exception e) { Plugin.Log.LogError($"Restoring host level failed: {e}"); }
+            if (root) { root.SetActive(false); UObject.Destroy(root); }
+        }
+
         /// <summary>Builds on an already initialised level: also rebuilds the tile id lookup and calls RefreshScene.</summary>
         public static BuildReport Build(MapDocument doc, LevelDefinition def, IPieceCatalog catalog) =>
             Build(doc, def, catalog, beforeInit: false);
@@ -106,6 +121,13 @@ namespace MapEditor.Building
                     // LevelTileObject.Start assigns SurfaceInfo/Renderers; Unity runs it next frame, but
                     // Init/RefreshScene (CountTilesSurfaces) read tile.SurfaceInfo now. Start is idempotent.
                     foreach (var tile in tiles) TileStart.Invoke(tile, null);
+                    // Defensive: Start leaves SurfaceInfo null when the tile has no SurfaceInfo component, and
+                    // LevelDefinition.CountTilesSurfaces would then NRE inside Init, after the prefix reported
+                    // success. Throwing here (rather than skipping the tile) fails the whole build, so the existing
+                    // failure path restores the stock level and the problem is loud, not a half-built map.
+                    foreach (var tile in tiles)
+                        if (tile.SurfaceInfo == null)
+                            throw new InvalidOperationException($"Piece [{i}] '{info.Id}': tile '{tile.name}' has no SurfaceInfo after Start.");
 
                     if (!string.IsNullOrEmpty(piece.Surface))
                         ApplySurface(rootTile, piece.Surface, i, report);

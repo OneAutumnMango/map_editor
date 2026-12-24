@@ -23,35 +23,55 @@ namespace MapEditor.Patches
     [HarmonyPatch(typeof(LevelManager), nameof(LevelManager.InitLevel))]
     public static class InitLevelPatch
     {
-        /// <summary>Map to build when its host level loads (set by Task 9's ActiveMap config).</summary>
+        /// <summary>Map to build when its host level loads (set from the ActiveMap config by <see cref="Plugin"/>).</summary>
         public static MapDocument PendingMap;
 
         /// <summary>Report of the last build attempt, or null.</summary>
         public static BuildReport LastReport;
 
-        // InitLevel runs again without a reload when the next round is on the same scene.
+        // InitLevel runs again without a scene reload when the next round is on the same level, and PendingMap can
+        // change between rounds (F8 rescan, ActiveMap edit). So remember which level instance AND which document
+        // (by reference: a rescan loads a fresh object, which also picks up edits to the file) is built.
         private static LevelDefinition _builtDef;
+        private static MapDocument _builtDoc;
 
         [HarmonyPrefix]
         private static void Prefix()
         {
             try
             {
-                var doc = PendingMap;
-                if (doc == null) return;
                 var def = UnityEngine.Object.FindObjectOfType<LevelDefinition>();
                 if (def == null) return;
+                var doc = PendingMap;
+
+                // Same level instance as the last build: undo that build unless the same document is still wanted.
+                if (_builtDef != null && _builtDef == def)
+                {
+                    if (doc != null && ReferenceEquals(doc, _builtDoc) && MapBuilder.LastRoot)
+                    {
+                        Plugin.Log.LogInfo($"Map '{doc.Id}' is already built on this '{LevelNameForScene(def.gameObject.scene.name)}' instance");
+                        return;
+                    }
+                    Plugin.Log.LogInfo(doc == null
+                        ? $"Round start on the same level: map '{_builtDoc?.Id}' is no longer active; restoring the stock level"
+                        : $"Round start on the same level: switching from map '{_builtDoc?.Id}' to '{doc.Id}'; restoring the stock level first");
+                    MapBuilder.UndoLast();
+                    _builtDef = null;
+                    _builtDoc = null;
+                }
+                else if (_builtDef != null || _builtDoc != null)
+                {
+                    // A different level instance: the old scene is gone along with its map root.
+                    _builtDef = null;
+                    _builtDoc = null;
+                }
+                if (doc == null) return;
 
                 string scene = def.gameObject.scene.name;
                 string level = LevelNameForScene(scene);
                 if (!string.Equals(doc.Host, level, StringComparison.Ordinal) && !string.Equals(doc.Host, scene, StringComparison.Ordinal))
                 {
-                    Plugin.Log.LogInfo($"Pending map '{doc.Id}' is for host '{doc.Host}'; level '{level}' stays stock");
-                    return;
-                }
-                if (_builtDef != null && _builtDef == def)
-                {
-                    Plugin.Log.LogInfo($"Map '{doc.Id}' is already built on this '{level}' instance");
+                    Plugin.Log.LogInfo($"ActiveMap '{doc.Id}' is for host '{doc.Host}', current level is '{level}' \u2014 playing stock");
                     return;
                 }
                 var catalog = PieceCatalog.Instance;
@@ -66,6 +86,7 @@ namespace MapEditor.Patches
                 if (report.Succeeded)
                 {
                     _builtDef = def;
+                    _builtDoc = doc;
                     Plugin.Log.LogInfo($"Built {doc.Id} on '{doc.Host}': {report.Spawned} pieces, {report.MissingPieces.Count} missing, {report.Warnings.Count} warnings");
                 }
                 else

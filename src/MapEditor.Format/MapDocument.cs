@@ -17,6 +17,11 @@ namespace MapEditor.Format
         public bool IsReversible { get; set; }
         public List<PieceRef> Pieces { get; set; } = new List<PieceRef>();
         public Markers Markers { get; set; } = new Markers();
+        /// <summary>
+        /// Metres below the lowest placed piece at which players die; the sign is ignored (-50 and 50 both mean
+        /// 50 m below) and values under 5 m are raised to 5 m. Falls back to the start marker's height when no
+        /// piece bounds are known.
+        /// </summary>
         public float DeathDepth { get; set; } = -50f;
     }
 

@@ -106,6 +106,7 @@ The proof-of-concept task verifies this before anything else builds on it.
   "deathDepth": -50
 }
 ```
+- `deathDepth` is the distance in metres below the lowest placed piece at which players die; the sign is ignored (-50 and 50 mean the same) and values under 5 are raised to 5.
 - Piece id is `<sourceLevel>/<kind>/<stableKey>`. Kinds:
   - `tile`: the key is the `LevelTileObject.id` guid.
   - `prop`: the key is the object's transform path within its scene.
