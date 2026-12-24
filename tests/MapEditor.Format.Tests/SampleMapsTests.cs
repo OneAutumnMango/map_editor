@@ -28,7 +28,9 @@ namespace MapEditor.Format.Tests
         public void Straight3_UsesPiecesFromAnotherLevelThanHost()
         {
             var doc = LoadSample("straight3.ssmap.json");
-            Assert.Contains(doc.Pieces, p => !p.Piece.StartsWith(doc.Host + "/", StringComparison.Ordinal));
+            // Canonical tile ids end with the source level: tile/<mesh>/<scale>/<usage>/<level>.
+            Assert.All(doc.Pieces, p => Assert.StartsWith("tile/", p.Piece));
+            Assert.Contains(doc.Pieces, p => p.Piece.Substring(p.Piece.LastIndexOf('/') + 1) != doc.Host);
         }
 
         [Fact]
@@ -37,7 +39,7 @@ namespace MapEditor.Format.Tests
             var a = LoadSample("straight3.ssmap.json");
             var b = LoadSample("missing-piece.ssmap.json");
             Assert.Equal(a.Pieces.Select(p => p.Piece), b.Pieces.Take(3).Select(p => p.Piece));
-            Assert.Equal("Nope/tile/00000000-0000-0000-0000-000000000000", b.Pieces[3].Piece);
+            Assert.Equal("tile/R999B000/100x100x100/road/Nope", b.Pieces[3].Piece);
         }
     }
 }

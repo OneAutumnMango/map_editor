@@ -95,7 +95,7 @@ The proof-of-concept task verifies this before anything else builds on it.
   "difficulty": 3,
   "isReversible": false,
   "pieces": [
-    { "piece": "LevelName/tile/<guid>", "pos": [0,0,0], "rot": [0,0,0,1], "scale": [1,1,1], "surface": "Asphalt" }
+    { "piece": "tile/R001B101/100x100x100/road/LevelName", "pos": [0,0,0], "rot": [0,0,0,1], "scale": [1,1,1], "surface": "Asphalt" }
   ],
   "markers": {
     "start":  { "pos": [0,0,0], "rot": [0,0,0,1] },
@@ -107,12 +107,32 @@ The proof-of-concept task verifies this before anything else builds on it.
 }
 ```
 - `deathDepth` is the distance in metres below the lowest placed piece at which players die; the sign is ignored (-50 and 50 mean the same) and values under 5 are raised to 5.
-- Piece id is `<sourceLevel>/<kind>/<stableKey>`. Kinds:
-  - `tile`: the key is the `LevelTileObject.id` guid.
-  - `prop`: the key is the object's transform path within its scene.
+- Piece ids are described in [Piece catalog and ids](#piece-catalog-and-ids): `tile/<mesh>/<scaleKey>/<usage>/<level>` or `biome/<prefab>/<path>`. The 0.1 ids `<sourceLevel>/tile/<guid>` and `<sourceLevel>/prop/<transformPath>` are still accepted and resolve through aliases.
 - `surface` is optional (default: the piece's own) and names a `Surface` asset.
 - Unknown JSON fields are ignored, so later sub-projects can add fields without breaking older readers.
 - `formatVersion` greater than the supported version is rejected with a clear message.
+
+### Piece catalog and ids
+
+Analysis behind this: `docs/notes/level-contents.md`. Nearly every stage part (bridges, arches, walls, pyramids, sand mounds, pipes, rails) is a road tile (`LevelTileObject`) placed upright, upside down, on its side or stretched. So the catalog offers every tile type of every stock level, plus the biome scenery.
+
+- **Tile entries.** Root tiles are grouped per level by (mesh, scaleKey, usage). Usage comes from the tile's rotation: `road` (road normal up), `upside-down`, `vertical` (normal horizontal) or `other` (tilted). Each group becomes one entry per source track, because materials and surfaces differ per track. The entry's prototype is a clone of one representative instance: the one with the most common yaw-free rotation, then the smallest tile guid. Its native rotation has the world yaw removed (`road` = exactly Euler(270,0,0), `upside-down` = Euler(90,0,0)). Prototype preparation is unchanged: nonBatchedMesh, layer-16 drivable duplicates, SurfaceInfo. The 3695 stock root tiles give about 500 tile entries in 304 (mesh, scale, usage) groups.
+- **Families.** At harvest each distinct (mesh, scale) is measured once: a collider-only copy is raycast on a grid of cells up to 1 m at the canonical rotation, taking about 0.1 s for all 257. The deterministic rule set (`ShapeClassifier`, pure code in Format) reads the openings and height profiles and assigns a family plus a readable label:
+  - Straight, Curve, Slope, Bank/Wall-ride, Junction, Tunnel/Pipe, Structure, Obstacle, Special;
+  - Scenery holds the biome props;
+  - stretched instances (scale ratio > 1.5) and standalone `Border###` walls are Structure;
+  - an 8-entry override table fixes known misreads. For example, `R060` (Sand storm mounds) and `R109`/`R110` (pyramid faces) are Obstacle.
+- **Tree** (`IPieceCatalog.Tree`, a `PieceTreeNode`). Tiles: `Family > "code · label" > "usage · border · scale" > source track`. Scenery: `Scenery > biome > top-level group`. Node `Path`s join names with ` > `, because family names contain `/`. Children are sorted deterministically, and every node knows its piece count.
+- **Ids** never depend on level order:
+  - tiles: `tile/<mesh>/<scaleKey>/<usage>/<level>`. The scaleKey is the lossyScale rounded to integers, e.g. `100x100x1000`. A second nested-tile layout of the same mesh (some instances lack border pieces) gets `~2`;
+  - biome props: `biome/<prefab>/<path>`, where a path segment whose name a sibling shares gets `~<siblingIndex>`;
+  - scene props under `environmentVisualRoot` keep `<level>/prop/<path>`. All stock levels leave that root empty.
+- **Aliases.** `PieceCatalog.TryGet` also resolves the 0.1 ids:
+  - `<level>/tile/<guid>[#n]` maps to its group's entry, keeping that instance's own native rotation, scale and (if it differs from the representative's) surface. Old maps therefore build exactly as before.
+  - `<anyLevel>/prop/<path>[#n]` maps to the `biome/...` entry.
+
+  Each alias has exactly one target; a conflicting registration is refused and logged. `PieceInfo.Aliases` lists them.
+- **Debug.** `[Debug] DumpCatalog` writes `catalog-dump.txt` (one line per piece with family, code, usage, scale and instance count) and `catalog-tree.txt` (the indented tree with counts, the alias table with the `rot` that reproduces an old placement under the new id, and an alias self-check).
 
 ### Tile ids
 Each spawned tile gets `SerializableGuid` = `TileIdHasher(map.id, map.version, pieceIndex)`, a deterministic UUIDv5-style hash. Every client building the same file then produces the same ids, so networked surface swaps resolve.
@@ -120,8 +140,9 @@ Each spawned tile gets `SerializableGuid` = `TileIdHasher(map.id, map.version, p
 ### Code contracts
 - `IPieceCatalog`
   - `bool TryGet(string pieceId, out PieceTemplate t)`
-  - `IReadOnlyList<PieceInfo> All`
-  - `PieceInfo` carries id, display name, source level, kind and bounds.
+  - `IReadOnlyList<PieceInfo> All`, `bool IsReady`, `PieceTreeNode Tree`
+  - `PieceInfo` carries id, display name, source level, kind, bounds, native rotation/scale, `Family`, `ShapeCode`, `ShapeLabel`, `Usage`, `ScaleKey` and `Aliases`.
+  - `PieceTreeNode { Name, Path, Children, PieceIds, Count }`.
 - `MapValidator.Validate(MapDocument) -> ValidationResult` (errors and warnings, each with a JSON path).
 - `MapBuilder.Build(MapDocument, LevelDefinition) -> BuildReport` (spawned count, missing pieces, warnings).
 

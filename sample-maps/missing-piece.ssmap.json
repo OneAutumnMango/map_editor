@@ -9,10 +9,10 @@
   "difficulty": 1,
   "isReversible": false,
   "pieces": [
-    { "piece": "Snake/tile/937aee88-8809-43ac-b997-2bdf09025a51", "pos": [0,30,0], "rot": [0,0,0,1], "scale": [1,1,1] },
-    { "piece": "Bridge/tile/4fffba57-0725-45ed-8f2d-386c3859335b", "pos": [10,30,0], "rot": [0,0,0,1], "scale": [1,1,1] },
-    { "piece": "Bridge/tile/3b996356-d376-43c1-9df4-71091f5358b0", "pos": [20,30,0], "rot": [0,0,0,1], "scale": [1,1,1] },
-    { "piece": "Nope/tile/00000000-0000-0000-0000-000000000000", "pos": [30,30,0], "rot": [0,0,0,1], "scale": [1,1,1] }
+    { "piece": "tile/R001B101/100x100x100/road/Snake", "pos": [0,30,0], "rot": [0,0,0,1], "scale": [1,1,1] },
+    { "piece": "tile/R001B101/100x100x100/road/Bridge", "pos": [10,30,0], "rot": [0,0,0,1], "scale": [1,1,1] },
+    { "piece": "tile/R001B101/100x100x100/road/Bridge", "pos": [20,30,0], "rot": [0,0,0,1], "scale": [1,1,1] },
+    { "piece": "tile/R999B000/100x100x100/road/Nope", "pos": [30,30,0], "rot": [0,0,0,1], "scale": [1,1,1] }
   ],
   "markers": {
     "start":  { "pos": [-4,30.65,-5], "rot": [0,0.70710678,0,0.70710678] },

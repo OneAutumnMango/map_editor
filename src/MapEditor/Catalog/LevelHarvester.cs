@@ -8,6 +8,7 @@ using System.Text;
 using BepInEx;
 using BepInEx.Configuration;
 using Game.Levels;
+using MapEditor.Format.Catalog;
 using MapEditor.Patches;
 using UnityEngine;
 using World;
@@ -38,7 +39,7 @@ namespace MapEditor.Catalog
         private const float StartDelaySeconds = 2f;
         private const int RoadCombinedLayer = 16;
         private const float MaxPropSize = 500f;
-        private const int MaxPropsPerLevel = 2000;
+        private const int MaxPropsPerSource = 2000;
 
         private static readonly HashSet<string> NonPropComponentNames = new HashSet<string>
         {
@@ -58,11 +59,17 @@ namespace MapEditor.Catalog
         private UScene _loadedScene;
         private readonly HashSet<int> _seenBiomePrefabs = new HashSet<int>();
         private int _dupCount, _dupWithSurface, _dupWithRenderer;
+        // Per run: shape classification cache (mesh|scaleKey, in memory only) and counters.
+        private readonly Dictionary<string, ShapeResult> _shapeCache = new Dictionary<string, ShapeResult>(StringComparer.Ordinal);
+        private readonly HashSet<string> _groupKeys = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _propSignatures = new HashSet<string>(StringComparer.Ordinal);
+        private long _classifyTicks;
+        private int _mixedSurfaceGroups, _aliasRefused;
 
         internal static void Init(Plugin plugin)
         {
             _dumpCatalog = plugin.Config.Bind("Debug", "DumpCatalog", false,
-                "After the harvest, write BepInEx/config/MapEditor/catalog-dump.txt (one line per piece).");
+                "After the harvest, write BepInEx/config/MapEditor/catalog-dump.txt (one line per piece) and catalog-tree.txt (palette tree with counts, plus the legacy id alias table).");
             SceneDumper.Init(plugin.Config);
             HarvestGuardPatches.Apply(Plugin.Harmony);
             var asm = typeof(LevelManager).Assembly;
@@ -124,6 +131,11 @@ namespace MapEditor.Catalog
             _running = true;
             _dupCount = _dupWithSurface = _dupWithRenderer = 0;
             _seenBiomePrefabs.Clear();
+            _shapeCache.Clear();
+            _groupKeys.Clear();
+            _propSignatures.Clear();
+            _classifyTicks = 0;
+            _mixedSurfaceGroups = _aliasRefused = 0;
             var sw = Stopwatch.StartNew();
             int levelCount = 0;
             string abortReason = null;
@@ -161,7 +173,11 @@ namespace MapEditor.Catalog
             if (abortReason != null) yield break;
             Plugin.Log.LogInfo($"Harvest: {_dupCount} layer-16 collider copies, {_dupWithSurface} with SurfaceInfo, {_dupWithRenderer} with a MeshRenderer (expected 0)");
             LogIntegrity(into);
-            Plugin.Log.LogInfo($"Harvested {into.Count} pieces from {levelCount} levels in {sw.Elapsed.TotalSeconds:F1}s");
+            int families = into.All.Select(p => p.Family).Distinct().Count();
+            Plugin.Log.LogInfo($"Harvest shapes: {_shapeCache.Count} (mesh, scale) profiles measured and classified in {TimeSpan.FromTicks(_classifyTicks).TotalMilliseconds:F0} ms; " +
+                               $"{_mixedSurfaceGroups} tile groups mix surfaces (the piece keeps its representative's, old ids keep their own); " +
+                               $"{into.Aliases.Count} legacy id aliases ({_aliasRefused} refused, {into.Aliases.Conflicts.Count} conflicts)");
+            Plugin.Log.LogInfo($"Harvested {into.Count} pieces ({_groupKeys.Count} groups, {families} families) from {levelCount} levels in {sw.Elapsed.TotalSeconds:F1}s");
             if (_dumpCatalog != null && _dumpCatalog.Value) WriteDump(into);
             try { Completed?.Invoke(); }
             catch (Exception e) { Plugin.Log.LogError($"Harvest Completed handler threw: {e}"); }
@@ -239,91 +255,260 @@ namespace MapEditor.Catalog
             done(ok);
         }
 
+        private sealed class TileInstance
+        {
+            public LevelTileObject Tile;
+            public string Mesh, ScaleKey, Usage, NestedSig, SortKey, LegacyId, RotKey, Surface;
+            public Quaternion Rotation;
+            public Vector3 Scale;
+        }
+
         private void HarvestScene(string levelName, UScene scene, PieceCatalog into)
         {
             var roots = scene.GetRootGameObjects();
             LogCensus(levelName, roots);
             if (SceneDumper.Enabled) SceneDumper.DumpScene(levelName, scene, roots);
             var pending = new List<PieceTemplate>();
-            var ids = new HashSet<string>();
+            var aliases = new List<(string alias, string target, Quaternion rot, Vector3 scale, string surface)>();
 
-            // --- Tiles: top-level LevelTileObjects; nested (Border) tiles travel inside their parent's prototype ---
+            // --- Tiles: top-level LevelTileObjects (nested Border tiles travel inside their parent's prototype),
+            // grouped by (mesh, scale, usage); one prototype per group, cloned from a representative instance. ---
             var allTiles = roots.SelectMany(r => r.GetComponentsInChildren<LevelTileObject>(true)).ToList();
-            int tileCount = 0, nestedTotal = 0;
+            var instances = new List<TileInstance>();
+            var legacySeen = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var tile in allTiles)
             {
                 var parent = tile.transform.parent;
                 if (parent != null && parent.GetComponentInParent<LevelTileObject>(true) != null) continue;
                 string guid = (object)tile.id != null ? tile.id.ToString() : null;
                 string key = string.IsNullOrEmpty(guid) ? TransformPath(tile.transform) : guid;
-                var info = NewInfo(levelName, PieceKind.Tile, $"{levelName}/tile/{key}", tile.name, tile.transform);
-                var proto = Clone(tile.gameObject, info, into.Root);
-                FixTileMeshes(proto);
-                AddDrivableColliders(proto, into.Root);
-                info.Bounds = MeshBounds(proto);
-                info.NestedTileCount = proto.GetComponentsInChildren<LevelTileObject>(true).Length - 1;
-                nestedTotal += info.NestedTileCount;
-                AssignUniqueId(info, proto, into, ids);
-                pending.Add(new PieceTemplate { Info = info, Prototype = proto });
-                tileCount++;
+                // Pre-0.2 id, reproduced exactly (incl. the harvest-order #n suffix) so old maps keep resolving.
+                string legacyBase = $"{levelName}/tile/{key}";
+                legacySeen.TryGetValue(legacyBase, out int n);
+                legacySeen[legacyBase] = ++n;
+                var tr = tile.transform;
+                var rot = tr.rotation;
+                var e = rot.eulerAngles;
+                var scale = tr.lossyScale;
+                instances.Add(new TileInstance
+                {
+                    Tile = tile,
+                    Mesh = PieceIds.Segment(tile.nonBatchedMesh != null ? tile.nonBatchedMesh.name : tile.name),
+                    ScaleKey = PieceIds.ScaleKey(scale.x, scale.y, scale.z),
+                    Usage = PieceUsage.FromUpY((rot * Vector3.forward).y),
+                    NestedSig = string.Join(",", tile.GetComponentsInChildren<LevelTileObject>(true).Where(t => t != tile).Select(t => t.name)),
+                    SortKey = key,
+                    LegacyId = PieceIds.LegacyDuplicate(legacyBase, n),
+                    RotKey = $"{Mathf.RoundToInt(e.x) % 360:D3},{Mathf.RoundToInt(e.z) % 360:D3}",
+                    Surface = tile.GetComponent<SurfaceInfo>()?.surface?.name ?? "",
+                    Rotation = rot,
+                    Scale = scale,
+                });
             }
 
-            // --- Props: non-tile, non-batched MeshRenderers under environmentVisualRoot. Stock levels leave that
-            // root empty: their scenery is LevelDefinition.environmentBiomes[].prefabToInstantiate, instantiated
-            // there at runtime. Those prefab assets are shared by levels, so each distinct one is harvested once,
-            // under the first level that references it. ---
-            int propCount = 0, skippedBatched = 0, skippedOther = 0, skippedHuge = 0, capped = 0, newBiomes = 0;
+            int tileCount = 0, nestedTotal = 0;
+            foreach (var g in instances.GroupBy(t => (t.Mesh, t.ScaleKey, t.Usage)).OrderBy(g => g.Key.Mesh + "|" + g.Key.ScaleKey + "|" + g.Key.Usage, StringComparer.Ordinal))
+            {
+                _groupKeys.Add(g.Key.Mesh + "|" + g.Key.ScaleKey + "|" + g.Key.Usage);
+                if (g.Select(t => t.Surface).Distinct().Count() > 1) _mixedSurfaceGroups++;
+                string baseId = PieceIds.Tile(g.Key.Mesh, g.Key.ScaleKey, g.Key.Usage, levelName);
+                // Same mesh name but a different nested-tile layout (some stock instances lack border pieces): split, most common layout first.
+                var bySig = g.GroupBy(t => t.NestedSig).OrderByDescending(s => s.Count()).ThenBy(s => s.Key, StringComparer.Ordinal).ToList();
+                if (bySig.Count > 1) Plugin.Log.LogInfo($"Harvest: {baseId} has {bySig.Count} nested-tile layouts (some instances lack border pieces); extra ones get ~2, ~3 ...");
+                for (int si = 0; si < bySig.Count; si++)
+                {
+                    var members = bySig[si].ToList();
+                    string id = si == 0 ? baseId : baseId + "~" + (si + 1);
+                    // Representative: the most common yaw-free rotation, then the smallest tile guid (never harvest order).
+                    var rep = members.GroupBy(t => t.RotKey)
+                        .OrderByDescending(r => r.Count()).ThenBy(r => r.Key, StringComparer.Ordinal).First()
+                        .OrderBy(t => t.SortKey, StringComparer.Ordinal).First();
+                    var info = new PieceInfo
+                    {
+                        Id = id, DisplayName = rep.Tile.name, SourceLevel = levelName, Kind = PieceKind.Tile,
+                        NativeRotation = CanonicalRotation(rep), NativeScale = rep.Scale,
+                        Usage = g.Key.Usage, ScaleKey = g.Key.ScaleKey, Mesh = g.Key.Mesh, ShapeCode = PieceIds.ShapeCode(g.Key.Mesh),
+                        InstanceCount = members.Count,
+                    };
+                    var shape = Classify(rep, g.Key.Mesh, g.Key.ScaleKey);
+                    info.Family = shape.Family;
+                    info.ShapeLabel = shape.Label;
+                    var proto = Clone(rep.Tile.gameObject, info, into.Root);
+                    proto.name = id;
+                    FixTileMeshes(proto);
+                    AddDrivableColliders(proto, into.Root);
+                    info.Bounds = MeshBounds(proto);
+                    info.NestedTileCount = proto.GetComponentsInChildren<LevelTileObject>(true).Length - 1;
+                    nestedTotal += info.NestedTileCount;
+                    pending.Add(new PieceTemplate { Info = info, Prototype = proto });
+                    // An old id whose instance had another surface than the representative keeps it (applied at build).
+                    foreach (var m in members) aliases.Add((m.LegacyId, id, m.Rotation, m.Scale, m.Surface == rep.Surface ? null : m.Surface));
+                    tileCount++;
+                }
+            }
+
+            // --- Props. Stock levels leave environmentVisualRoot empty (any content there is scene-specific and keeps
+            // the <level>/prop/<path> id). Their scenery is LevelDefinition.environmentBiomes[].prefabToInstantiate
+            // (plus the rush-mode biome), shared by every level: each distinct prefab is harvested once, with ids
+            // biome/<prefab>/<path> that do not depend on which level referenced it first. ---
+            int propCount = 0, newBiomes = 0;
+            var stats = new PropStats();
             var def = roots.SelectMany(r => r.GetComponentsInChildren<LevelDefinition>(true)).FirstOrDefault();
             var envRoot = def != null ? def.environmentVisualRoot : null;
-            var sources = new List<Transform>();
-            var newBiomeIds = new List<int>();
-            if (envRoot != null) sources.Add(envRoot);
+            if (envRoot != null)
+                propCount += HarvestProps(envRoot, levelName, null, false, into, pending, aliases, stats);
+            var biomeList = new List<(GameObject prefab, bool rush)>();
             if (def != null && def.environmentBiomes != null)
                 foreach (var biome in def.environmentBiomes)
-                {
-                    var prefab = biome != null ? biome.prefabToInstantiate : null;
-                    if (prefab != null && !_seenBiomePrefabs.Contains(prefab.GetInstanceID()) && !newBiomeIds.Contains(prefab.GetInstanceID()))
-                    { newBiomeIds.Add(prefab.GetInstanceID()); sources.Add(prefab.transform); newBiomes++; }
-                }
-
-            var candidates = new List<(string path, MeshRenderer mr)>();
-            foreach (var source in sources)
-                foreach (var mr in source.GetComponentsInChildren<MeshRenderer>(true))
-                {
-                    if (mr.transform.parent == null && mr.name == "CollisionMesh") { skippedOther++; continue; }
-                    // Static-batched renderers point at the scene's combined mesh, which is not readable and
-                    // dies with the scene; props have no nonBatchedMesh to fall back on.
-                    if (mr.isPartOfStaticBatch) { skippedBatched++; continue; }
-                    var mf = mr.GetComponent<MeshFilter>();
-                    if (mf == null || mf.sharedMesh == null || mr.GetComponentInParent<LevelTileObject>(true) != null || !IsPlainVisual(mr.gameObject))
-                    { skippedOther++; continue; }
-                    candidates.Add((TransformPath(mr.transform), mr));
-                }
-            foreach (var (path, mr) in candidates.OrderBy(c => c.path, StringComparer.Ordinal))
+                    if (biome != null && biome.prefabToInstantiate != null) biomeList.Add((biome.prefabToInstantiate, false));
+            // Rush last, so its duplicate copies of the other biomes (OtherBiomes) can be skipped.
+            if (def != null && def.rushModeEnvironmentBiome != null && def.rushModeEnvironmentBiome.prefabToInstantiate != null)
+                biomeList.Add((def.rushModeEnvironmentBiome.prefabToInstantiate, true));
+            var newBiomeIds = new List<int>();
+            foreach (var (prefab, rush) in biomeList)
             {
-                if (propCount >= MaxPropsPerLevel) { capped++; continue; }
-                var info = NewInfo(levelName, PieceKind.Prop, $"{levelName}/prop/{path}", mr.name, mr.transform);
+                int iid = prefab.GetInstanceID();
+                if (_seenBiomePrefabs.Contains(iid) || newBiomeIds.Contains(iid)) continue;
+                newBiomeIds.Add(iid);
+                newBiomes++;
+                propCount += HarvestProps(prefab.transform, levelName, prefab.name, rush, into, pending, aliases, stats);
+            }
+
+            foreach (var t in pending) into.Add(t);
+            foreach (var a in aliases)
+                if (!into.AddAlias(a.alias, a.target, a.rot, a.scale, a.surface)) _aliasRefused++;
+            foreach (var id in newBiomeIds) _seenBiomePrefabs.Add(id);
+            Plugin.Log.LogInfo($"Harvest: {levelName} ({scene.name}): tile types={tileCount} from {instances.Count} tiles (+{nestedTotal} nested in prototypes, {allTiles.Count} LevelTileObjects) props={propCount} " +
+                               $"(env root {(envRoot ? envRoot.childCount + " children" : "missing")}, {newBiomes} new biome prefabs; skipped staticBatched={stats.Batched} huge/empty={stats.Huge} duplicate={stats.Duplicate} other={stats.Other})");
+        }
+
+        // Road / upside-down pieces are built exactly upright / inverted with no yaw; others keep the representative's
+        // rotation minus its world yaw (Unity Euler = Ry * Rx * Rz, so dropping y removes the yaw).
+        private static Quaternion CanonicalRotation(TileInstance rep)
+        {
+            if (rep.Usage == PieceUsage.Road) return Quaternion.Euler(270f, 0f, 0f);
+            if (rep.Usage == PieceUsage.UpsideDown) return Quaternion.Euler(90f, 0f, 0f);
+            var e = rep.Rotation.eulerAngles;
+            return Quaternion.Euler(e.x, 0f, e.z);
+        }
+
+        // Shape per (mesh, scale), measured once across all levels (in memory only).
+        private ShapeResult Classify(TileInstance rep, string mesh, string scaleKey)
+        {
+            string key = mesh + "|" + scaleKey;
+            if (_shapeCache.TryGetValue(key, out var r)) return r;
+            var sw = Stopwatch.StartNew();
+            try { r = ShapeClassifier.Classify(ShapeProbe.Measure(rep.Tile, mesh, rep.Scale)); }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Harvest: shape probe of {key} failed ({e.Message}); filed under {PieceFamilies.Special}");
+                r = new ShapeResult(PieceFamilies.Special, "Unclassified");
+            }
+            _classifyTicks += sw.Elapsed.Ticks;
+            _shapeCache[key] = r;
+            return r;
+        }
+
+        private sealed class PropStats { public int Batched, Huge, Other, Duplicate; }
+
+        /// <summary>
+        /// One piece per plain MeshRenderer under <paramref name="source"/>. <paramref name="prefabName"/> null =
+        /// scene content (legacy-style id). Returns the number of pieces added to <paramref name="pending"/>.
+        /// </summary>
+        private int HarvestProps(Transform source, string levelName, string prefabName, bool rush, PieceCatalog into,
+                                 List<PieceTemplate> pending, List<(string, string, Quaternion, Vector3, string)> aliases, PropStats stats)
+        {
+            var candidates = new List<(string oldPath, MeshRenderer mr)>();
+            foreach (var mr in source.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (mr.transform.parent == null && mr.name == "CollisionMesh") { stats.Other++; continue; }
+                // Static-batched renderers point at the scene's combined mesh, which is not readable and
+                // dies with the scene; props have no nonBatchedMesh to fall back on.
+                if (mr.isPartOfStaticBatch) { stats.Batched++; continue; }
+                var mf = mr.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null || mr.GetComponentInParent<LevelTileObject>(true) != null || !IsPlainVisual(mr.gameObject))
+                { stats.Other++; continue; }
+                candidates.Add((TransformPath(mr.transform), mr));
+            }
+            string biomeName = prefabName == null ? levelName : BiomeName(prefabName);
+            var legacySeen = new Dictionary<string, int>(StringComparer.Ordinal);
+            int added = 0;
+            // Stable sort by the old path reproduces the old #n de-duplication order.
+            foreach (var (oldPath, mr) in candidates.OrderBy(c => c.oldPath, StringComparer.Ordinal))
+            {
+                if (added >= MaxPropsPerSource) { stats.Other++; continue; }
+                var mf = mr.GetComponent<MeshFilter>();
+                if (rush && _propSignatures.Contains(PropSignature(mr, mf))) { stats.Duplicate++; continue; }
+                var segments = RelativeSegments(source, mr.transform);
+                string id = prefabName == null ? $"{levelName}/prop/{oldPath}" : PieceIds.Biome(prefabName, string.Join("/", segments));
+                if (into.Contains(id) || pending.Any(p => p.Info.Id == id)) { stats.Duplicate++; continue; }
+                var s = mr.transform.lossyScale;
+                var info = new PieceInfo
+                {
+                    Id = id, DisplayName = mr.name, SourceLevel = prefabName ?? levelName, Kind = PieceKind.Prop,
+                    NativeRotation = mr.transform.rotation, NativeScale = s,
+                    Family = PieceFamilies.Scenery, ShapeCode = biomeName, ShapeLabel = segments.Count > 0 ? segments[0] : mr.name,
+                    ScaleKey = PieceIds.ScaleKey(s.x, s.y, s.z),
+                };
                 var proto = Clone(mr.gameObject, info, into.Root);
+                proto.name = id;
                 StripBatchedRenderers(proto);
                 info.Bounds = MeshBounds(proto);
                 var size = info.Bounds.size;
                 if (size.x > MaxPropSize || size.y > MaxPropSize || size.z > MaxPropSize || size == Vector3.zero)
                 {
                     DestroyImmediate(proto);
-                    skippedHuge++;
+                    stats.Huge++;
                     continue;
                 }
-                AssignUniqueId(info, proto, into, ids);
+                if (!rush) _propSignatures.Add(PropSignature(mr, mf));
+                if (prefabName != null && !rush)
+                {
+                    // Pre-0.2 id "<firstLevel>/prop/<path>[#n]"; resolved for any level prefix (shared prefab).
+                    legacySeen.TryGetValue(oldPath, out int n);
+                    legacySeen[oldPath] = ++n;
+                    aliases.Add((PieceAliasTable<PieceCatalog.AliasPose>.SharedPropKey(PieceIds.LegacyDuplicate(oldPath, n)), id, info.NativeRotation, s, null));
+                }
                 pending.Add(new PieceTemplate { Info = info, Prototype = proto });
-                propCount++;
+                added++;
             }
-            if (capped > 0)
-                Plugin.Log.LogWarning($"Harvest: level '{levelName}' has more than {MaxPropsPerLevel} props; dropped {capped} (kept the first {MaxPropsPerLevel} in transform-path order)");
+            return added;
+        }
 
-            foreach (var t in pending) into.Add(t);
-            foreach (var id in newBiomeIds) _seenBiomePrefabs.Add(id);
-            Plugin.Log.LogInfo($"Harvest: {levelName} ({scene.name}): tiles={tileCount} (+{nestedTotal} nested, {allTiles.Count} LevelTileObjects) props={propCount} " +
-                               $"(env root {(envRoot ? envRoot.childCount + " children" : "missing")}, {newBiomes} new biome prefabs; skipped staticBatched={skippedBatched} huge/empty={skippedHuge} other={skippedOther})");
+        private static string BiomeName(string prefabName)
+        {
+            const string suffix = "EnvironmentBiomeVisuals";
+            return prefabName.EndsWith(suffix, StringComparison.Ordinal) && prefabName.Length > suffix.Length
+                ? prefabName.Substring(0, prefabName.Length - suffix.Length) : prefabName;
+        }
+
+        // Same mesh, scale and place in prefab space = the same object (the rush biome's OtherBiomes copies use
+        // other materials, so materials are left out).
+        private static string PropSignature(MeshRenderer mr, MeshFilter mf)
+        {
+            var t = mr.transform;
+            var p = t.position;
+            return $"{mf.sharedMesh.name}|{PieceIds.ScaleKey(t.lossyScale.x, t.lossyScale.y, t.lossyScale.z)}|{p.x:F1},{p.y:F1},{p.z:F1}";
+        }
+
+        // Path below the source root; a name shared by several siblings gets ~<siblingIndex>.
+        private static List<string> RelativeSegments(Transform root, Transform t)
+        {
+            var parts = new List<string>();
+            for (; t != null && t != root; t = t.parent)
+            {
+                bool dup = false;
+                var p = t.parent;
+                if (p != null)
+                    for (int i = 0; i < p.childCount && !dup; i++)
+                    {
+                        var sib = p.GetChild(i);
+                        dup = sib != t && sib.name == t.name;
+                    }
+                parts.Add(PieceIds.PathSegment(t.name, t.GetSiblingIndex(), dup));
+            }
+            parts.Reverse();
+            return parts;
         }
 
         // After every source scene is unloaded, check that prototypes still own their meshes and materials.
@@ -351,24 +536,6 @@ namespace MapEditor.Catalog
                         if (counts.ContainsKey(t.Name)) { counts[t.Name]++; break; }
                 }
             Plugin.Log.LogInfo($"Harvest census {levelName}: " + string.Join(" ", counts.Select(kv => $"{kv.Key}={kv.Value}")));
-        }
-
-        private static PieceInfo NewInfo(string level, PieceKind kind, string baseId, string displayName, Transform src) =>
-            new PieceInfo
-            {
-                Id = baseId, DisplayName = displayName, SourceLevel = level, Kind = kind,
-                NativeRotation = src.rotation, NativeScale = src.lossyScale,
-            };
-
-        // Ids must be unique: on a collision append #2, #3, ... in harvest order (deterministic).
-        private static void AssignUniqueId(PieceInfo info, GameObject proto, PieceCatalog into, HashSet<string> levelIds)
-        {
-            string baseId = info.Id, id = baseId;
-            for (int n = 2; levelIds.Contains(id) || into.Contains(id); n++) id = $"{baseId}#{n}";
-            if (id != baseId) Plugin.Log.LogWarning($"Harvest: duplicate piece id '{baseId}', using '{id}'");
-            levelIds.Add(id);
-            info.Id = id;
-            proto.name = id;
         }
 
         // Clone under the inactive catalog root (nothing wakes), pivot at origin, native rotation/scale.
@@ -488,14 +655,47 @@ namespace MapEditor.Catalog
                 Directory.CreateDirectory(dir);
                 var path = Path.Combine(dir, "catalog-dump.txt");
                 var sb = new StringBuilder();
+                sb.Append("# id | kind | source | family | code | label | usage | scale | instances | size | aliases\n");
                 foreach (var p in catalog.All)
                 {
                     var s = p.Bounds.size;
                     sb.Append(p.Id).Append(" | ").Append(p.Kind).Append(" | ").Append(p.SourceLevel)
-                      .Append(" | ").Append($"{s.x:F2} x {s.y:F2} x {s.z:F2}").Append('\n');
+                      .Append(" | ").Append(p.Family).Append(" | ").Append(p.ShapeCode).Append(" | ").Append(p.ShapeLabel)
+                      .Append(" | ").Append(p.Usage ?? "-").Append(" | ").Append(p.ScaleKey).Append(" | ").Append(p.InstanceCount)
+                      .Append(" | ").Append($"{s.x:F2} x {s.y:F2} x {s.z:F2}").Append(" | ").Append(p.Aliases.Count).Append('\n');
                 }
                 File.WriteAllText(path, sb.ToString());
-                Plugin.Log.LogInfo($"Catalog dump written: {path} ({catalog.Count} lines)");
+
+                var treePath = Path.Combine(dir, "catalog-tree.txt");
+                var tb = new StringBuilder();
+                tb.Append("# Piece tree (count = pieces in the subtree). Path separator: '").Append(PieceTreeNode.PathSeparator).Append("'\n\n");
+                tb.Append(PieceTreeBuilder.Render(catalog.Tree));
+                tb.Append("\n# Alias table: old id -> canonical id | rot (map 'rot' that reproduces the old placement under the canonical id)\n");
+                var byId = catalog.All.ToDictionary(p => p.Id);
+                foreach (var kv in catalog.Aliases.Sorted())
+                {
+                    var pose = kv.Value.Payload;
+                    string rot = "?";
+                    if (byId.TryGetValue(kv.Value.Target, out var target))
+                    {
+                        var q = pose.Rotation * Quaternion.Inverse(target.NativeRotation);
+                        rot = $"[{q.x:F6},{q.y:F6},{q.z:F6},{q.w:F6}]";
+                    }
+                    tb.Append(kv.Key).Append(" -> ").Append(kv.Value.Target).Append(" | ").Append(rot).Append('\n');
+                }
+                foreach (var c in catalog.Aliases.Conflicts) tb.Append("# CONFLICT ").Append(c).Append('\n');
+                // Self-check: every alias must resolve through TryGet to a template with a prototype.
+                int ok = 0, bad = 0;
+                foreach (var kv in catalog.Aliases.Sorted())
+                {
+                    string probe = kv.Key.StartsWith("prop:", StringComparison.Ordinal) ? "AnyLevel/prop/" + kv.Key.Substring(5) : kv.Key;
+                    if (catalog.TryGet(probe, out var t) && t.Prototype != null && t.Info.Id == kv.Value.Target) ok++;
+                    else { bad++; tb.Append("# UNRESOLVED ").Append(probe).Append('\n'); }
+                }
+                tb.Append($"# alias self-check: {ok} resolved, {bad} failed\n");
+                Plugin.Log.LogInfo($"Catalog alias self-check: {ok} resolved, {bad} failed");
+                File.WriteAllText(treePath, tb.ToString());
+                Plugin.Log.LogInfo($"Catalog dump written: {path} ({catalog.Count} lines) and {treePath} ({catalog.Aliases.Count} aliases)");
             }
             catch (Exception e)
             {

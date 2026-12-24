@@ -145,8 +145,9 @@ namespace MapEditor.Building
                         if (tile.SurfaceInfo == null)
                             throw new InvalidOperationException($"Piece [{i}] '{info.Id}': tile '{tile.name}' has no SurfaceInfo after Start.");
 
-                    if (!string.IsNullOrEmpty(piece.Surface))
-                        ApplySurface(rootTile, piece.Surface, i, report);
+                    string surface = !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : info.DefaultSurface;
+                    if (!string.IsNullOrEmpty(surface))
+                        ApplySurface(rootTile, surface, i, report);
 
                     var b = WorldBounds(go);
                     if (b.HasValue) lowest = lowest.HasValue ? Mathf.Min(lowest.Value, b.Value.min.y) : b.Value.min.y;
@@ -155,7 +156,7 @@ namespace MapEditor.Building
                     Plugin.Log.Log(spawnLog, $"Spawned [{i}] {info.Id} pos={HostLevelAdapter.V(t.position)} rot={HostLevelAdapter.V(t.rotation.eulerAngles)} " +
                                        $"tiles={tiles.Length} (nested {tiles.Length - (rootTile ? 1 : 0)}) " +
                                        $"bounds={(b.HasValue ? HostLevelAdapter.V(b.Value.min) + ".." + HostLevelAdapter.V(b.Value.max) : "none")}" +
-                                       (string.IsNullOrEmpty(piece.Surface) ? "" : $" surface={piece.Surface}"));
+                                       (string.IsNullOrEmpty(surface) ? "" : $" surface={surface}"));
                 }
 
                 if (report.Spawned == 0 && doc.Pieces.Count > 0)

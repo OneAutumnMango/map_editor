@@ -146,6 +146,28 @@ namespace MapEditor.Format.Tests
             Assert.True(Has(r, "pieces[0].piece", true));
         }
 
+        [Theory]
+        [InlineData("tile/R001B101/100x100x100/road/Snake")]
+        [InlineData("tile/R163B000/200x200x200/vertical/Core 7 meltdown")]
+        [InlineData("biome/SandEnvironmentBiomeVisuals/Pyramid_small_003")]
+        [InlineData("biome/SandEnvironmentBiomeVisuals/Mountains/Mountain_001~4")]
+        public void CanonicalPieceIds_Ok(string piece)
+        {
+            var d = Good(); d.Pieces[0].Piece = piece;
+            Assert.True(MapValidator.Validate(d).IsValid);
+        }
+
+        [Theory]
+        [InlineData("tile/R001B101/100x100x100/road")]
+        [InlineData("tile/R001B101/100x100x100/road/")]
+        [InlineData("biome/OnlyPrefab")]
+        [InlineData("biome//x")]
+        public void MalformedCanonicalPieceIds_Error(string piece)
+        {
+            var d = Good(); d.Pieces[0].Piece = piece;
+            Assert.False(MapValidator.Validate(d).IsValid);
+        }
+
         [Fact]
         public void PropPieceId_Ok()
         {
