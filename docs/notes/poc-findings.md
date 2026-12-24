@@ -109,3 +109,9 @@ Results: _visual: PENDING_ · _drivable: PENDING_ · _errors during race/F10: PE
 - Also stripped in PhysicsModule: `Collider.includeLayers`, `Physics.GetIgnoreLayerCollision`, `Physics.SyncTransforms`. The collision matrix cannot be read from code.
 - `SphereCarController.car` does not follow the driving car; use `sphereRigidbody.position` for the car position.
 - Still to confirm in the drive test: the probe now logs the car's `floorLayerMask`, `roadCombinedLayer`, sphere layer and `excludeLayers` on F10, and whether the duplicated layer-16 colliders make the clone drivable (ground raycast `onClone=true`).
+
+### Rotation (follow-up 4)
+- Tiles are **root objects** in their level scene; Snake has no rotated parents. Their native world rotation comes from the FBX import: for example `R064B100` is (270, 270, 0) and `R024B101` is (270, 90, 0), both at scale 100. The probe already kept this rotation.
+- The earlier "vertical wall" was the piece's real shape. `R064B100` has native world-mesh bounds of 9 x 10 x 20, so it is a 10 m tall bank/wall piece even at its native rotation. The probe now uses the flattest road tile as its template, chosen by the world AABB of `nonBatchedMesh.bounds`. In Snake that is `R024B101`: 39 x 1 x 39, a flat square.
+- **Proposed decision for the map builder:** a map piece's `rot` is a world-space rotation applied ON TOP of the piece's native rotation: `world = Quaternion(rot) * nativeWorldRotation`. Identity means the piece's natural orientation as in its source level. The catalog stores `nativeWorldRotation` and `lossyScale` per piece.
+- Place pieces by their world bounds, not their pivot: the pivot is at a mesh corner/end. The editor will need a bounds-based or snap-point-based anchor.

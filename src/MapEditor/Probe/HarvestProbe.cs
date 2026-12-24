@@ -42,6 +42,8 @@ namespace MapEditor.Probe
 
         private GameObject _root;
         private GameObject _template;
+        private Quaternion _origRot = Quaternion.identity;
+        private Vector3 _origPos, _origScale = Vector3.one;
         private bool _busy;
         private bool _autoDone;
 
@@ -181,7 +183,7 @@ namespace MapEditor.Probe
                 LogLayerInfo(FindLocalPlayer());
                 LogLayerObjects("harvested " + scene.name, scene.GetRootGameObjects());
                 foreach (var t in tiles) Plugin.Log.LogInfo("[Probe] tile " + Describe(t.gameObject));
-                if (tiles.Count > 0) MakeTemplate(tiles[0]);
+                if (tiles.Count > 0) MakeTemplate(PickFlattestRoadTile(tiles));
             }
 
             var unload = USceneManager.UnloadSceneAsync(scene);
@@ -225,6 +227,33 @@ namespace MapEditor.Probe
             return sb.ToString();
         }
 
+        // Height of the tile's world AABB relative to its footprint, from nonBatchedMesh bounds (renderer bounds are 0 while inactive).
+        private static Vector3 WorldMeshSize(LevelTileObject t)
+        {
+            var mb = t.nonBatchedMesh ? t.nonBatchedMesh.bounds : new Bounds();
+            var m = t.transform.localToWorldMatrix;
+            var min = Vector3.positiveInfinity; var max = Vector3.negativeInfinity;
+            for (int i = 0; i < 8; i++)
+            {
+                var c = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                var w = m.MultiplyPoint3x4(c);
+                min = Vector3.Min(min, w); max = Vector3.Max(max, w);
+            }
+            return max - min;
+        }
+
+        private static LevelTileObject PickFlattestRoadTile(List<LevelTileObject> tiles)
+        {
+            var roads = tiles.Where(t => t.name.StartsWith("R") && t.nonBatchedMesh).ToList();
+            if (roads.Count == 0) return tiles[0];
+            var scored = roads.Select(t => { var sz = WorldMeshSize(t); return (t, sz, ratio: sz.y / Mathf.Max(0.01f, Mathf.Max(sz.x, sz.z))); })
+                              .OrderBy(x => x.ratio).ThenByDescending(x => x.sz.x * x.sz.z).ToList();
+            foreach (var x in scored.Take(5).Concat(scored.Where(x => x.t == tiles[0])))
+                Plugin.Log.LogInfo($"[Probe] flatness '{x.t.name}' worldSize={x.sz} heightRatio={x.ratio:F3}");
+            Plugin.Log.LogInfo($"[Probe] template choice: flattest road tile '{scored[0].t.name}' (first tile was '{tiles[0].name}')");
+            return scored[0].t;
+        }
+
         private void MakeTemplate(LevelTileObject source)
         {
             if (_root == null)
@@ -234,7 +263,13 @@ namespace MapEditor.Probe
                 _root.SetActive(false);
             }
             if (_template) Destroy(_template);
-            _template = Instantiate(source.gameObject, _root.transform);
+            // Keep the source's WORLD transform: tiles sit under rotated/scaled parents in their level.
+            var st = source.transform;
+            _origRot = st.rotation; _origPos = st.position; _origScale = st.lossyScale;
+            var chain = new List<string>();
+            for (var t = st; t; t = t.parent) chain.Add($"'{t.name}' localRot={t.localRotation.eulerAngles} localScale={t.localScale}");
+            Plugin.Log.LogInfo($"[Probe] template source world rot={_origRot.eulerAngles} (quat {_origRot}) pos={_origPos} lossyScale={_origScale}; chain: {string.Join(" <- ", chain)}");
+            _template = Instantiate(source.gameObject, _root.transform, true);
             _template.name = "ProbeTemplate_" + source.name;
 
             // Tiles nest (road tile with Border child tiles); every LevelTileObject carries its own
@@ -285,9 +320,9 @@ namespace MapEditor.Probe
             fwd.Normalize();
             var carPos = CarPos(player);
             var pos = carPos + fwd * 25f;
-            var rot = Quaternion.LookRotation(fwd, Vector3.up);
-            // Keep the template's own tilt (FBX import rotation) and add the car's yaw.
-            rot = Quaternion.Euler(0f, rot.eulerAngles.y, 0f) * _template.transform.rotation;
+            float carYaw = Quaternion.LookRotation(fwd, Vector3.up).eulerAngles.y;
+            // Proposed map rule: a world-space yaw on top of the piece's native (source-level) rotation.
+            var rot = Quaternion.AngleAxis(carYaw, Vector3.up) * _origRot;
 
             int layer = _template.layer;
             string layerWhy = "template layer";
@@ -302,6 +337,7 @@ namespace MapEditor.Probe
             int roadMask = LevelManager.instance ? LevelManager.instance.roadTileLayer.value : 0;
 
             _clone = Instantiate(_template, pos, rot);
+            _clone.transform.localScale = _origScale;
             _clone.name = "ProbeClone";
             foreach (var tr in _clone.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = layer;
             _clone.SetActive(true);
@@ -329,6 +365,8 @@ namespace MapEditor.Probe
             _clone.transform.position += delta;
             pos = _clone.transform.position;
             var b1 = WorldBounds(_clone);
+            Plugin.Log.LogInfo($"[Probe] {(underCar ? "F12" : "F10")} carYaw={carYaw:F1} rot={rot.eulerAngles} scale={_clone.transform.lossyScale}");
+            if (underCar) StartCoroutine(SnapTopToCar(_clone, player));
             Plugin.Log.LogInfo($"[Probe] F10 local player '{player.gameObject.name}' LocalIndex={player.LocalIndex} carPos={carPos} fwd={fwd}");
             Plugin.Log.LogInfo($"[Probe] F10 layer={LayerMask.LayerToName(layer)}({layer}) from {layerWhy}; roadTileLayer mask=0x{roadMask:X} includesLayer={(roadMask & (1 << layer)) != 0}");
             Plugin.Log.LogInfo($"[Probe] {(underCar ? "F12" : "F10")} final bounds center={b1.center} size={b1.size} min={b1.min} max={b1.max} (carY-0.6={carPos.y - 0.6f:F2})");
@@ -407,7 +445,27 @@ namespace MapEditor.Probe
                 copy.SetActive(true);
                 made++;
             }
+            _driveLayerStatic = layer;
             Plugin.Log.LogInfo($"[Probe] added {made} drivable collider copies on layer {layer}:{LayerMask.LayerToName(layer)} (from car roadCombinedLayer=[{Mask(mask)}])");
+        }
+
+        private static int _driveLayerStatic = 16;
+
+        // F12: after physics has picked up the new colliders, raycast down onto the clone's drivable collider
+        // under the car and move the clone so that surface is at car Y - 0.6.
+        private IEnumerator SnapTopToCar(GameObject clone, Player.PlayerData player)
+        {
+            yield return new WaitForFixedUpdate();
+            if (!clone || !player) yield break;
+            var carPos = CarPos(player);
+            var b = WorldBounds(clone);
+            var origin = new Vector3(carPos.x, b.max.y + 5f, carPos.z);
+            var hit = Physics.RaycastAll(origin, Vector3.down, b.size.y + 20f, 1 << _driveLayerStatic, QueryTriggerInteraction.Ignore)
+                .Where(h => h.transform.IsChildOf(clone.transform)).OrderBy(h => h.distance).FirstOrDefault();
+            if (hit.collider == null) { Plugin.Log.LogWarning($"[Probe] F12: no clone surface under car (layer {_driveLayerStatic}); kept bounds placement"); yield break; }
+            float dy = (carPos.y - 0.6f) - hit.point.y;
+            clone.transform.position += Vector3.up * dy;
+            Plugin.Log.LogInfo($"[Probe] F12 surface hit '{hit.collider.name}' at y={hit.point.y:F2} normal={hit.normal}; moved clone by {dy:F2} -> surface at {carPos.y - 0.6f:F2}");
         }
 
         private static Bounds WorldBounds(GameObject go)
