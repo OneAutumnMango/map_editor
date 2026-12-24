@@ -42,5 +42,14 @@ namespace MapEditor.Catalog
         }
 
         internal void MarkReady() => IsReady = true;
+
+        /// <summary>Destroys every prototype and empties the catalog (used when a harvest is aborted).</summary>
+        internal void Clear()
+        {
+            for (int i = Root.childCount - 1; i >= 0; i--) Object.DestroyImmediate(Root.GetChild(i).gameObject);
+            _byId.Clear();
+            _all.Clear();
+            IsReady = false;
+        }
     }
 }

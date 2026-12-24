@@ -30,6 +30,8 @@ namespace MapEditor.Catalog
         /// <summary>Handle of the scene being harvested; 0 until known.</summary>
         public static int HarvestingSceneHandle;
 
+        public static LevelHarvester Instance { get; private set; }
+
         public event Action Completed;
 
         private const string MainMenuScene = "MainMenu";
@@ -52,6 +54,7 @@ namespace MapEditor.Catalog
         private static List<Type> _guardTypes;
 
         private bool _started;
+        private bool _running;
         private UScene _loadedScene;
         private readonly HashSet<int> _seenBiomePrefabs = new HashSet<int>();
         private int _dupCount, _dupWithSurface, _dupWithRenderer;
@@ -65,6 +68,8 @@ namespace MapEditor.Catalog
             _guardTypes = HarvestGuardPatches.GuardTypes.Select(n => asm.GetType(n)).Where(t => t != null).ToList();
             plugin.gameObject.AddComponent<LevelHarvester>();
         }
+
+        private void Awake() => Instance = this;
 
         private void OnEnable() => USceneManager.sceneLoaded += OnSceneLoaded;
         private void OnDisable() => USceneManager.sceneLoaded -= OnSceneLoaded;
@@ -101,40 +106,58 @@ namespace MapEditor.Catalog
         {
             yield return new WaitForSecondsRealtime(StartDelaySeconds);
             yield return HarvestAll(PieceCatalog.Instance);
+            // Not ready after the run (aborted): allow a retry on the next MainMenu load.
+            if (!PieceCatalog.Instance.IsReady) _started = false;
         }
 
+        private static bool MainMenuLoaded => USceneManager.GetSceneByName(MainMenuScene).isLoaded;
+
+        /// <summary>
+        /// Harvests every stock level into <paramref name="into"/>. Marks it ready and fires
+        /// <see cref="Completed"/> only after a full run; an aborted run (no LevelManager, main menu left)
+        /// discards everything it added. Returns immediately if the catalog is ready or a run is active.
+        /// </summary>
         public IEnumerator HarvestAll(PieceCatalog into)
         {
+            if (into.IsReady || _running) yield break;
+            _running = true;
+            _dupCount = _dupWithSurface = _dupWithRenderer = 0;
+            _seenBiomePrefabs.Clear();
             var sw = Stopwatch.StartNew();
             int levelCount = 0;
+            string abortReason = null;
             try
             {
                 var lm = LevelManager.instance;
-                if (lm == null || lm.levels == null)
+                if (lm == null || lm.levels == null) abortReason = "LevelManager.instance or its levels are null";
+                else if (!MainMenuLoaded) abortReason = "main menu is not loaded";
+                else
                 {
-                    Plugin.Log.LogError("Harvest: LevelManager.instance or its levels are null; catalog stays empty");
-                    yield break;
-                }
-                var seenScenes = new HashSet<string>();
-                foreach (var level in lm.levels)
-                {
-                    if (level == null || string.IsNullOrEmpty(level.sceneName) || !seenScenes.Add(level.sceneName)) continue;
-                    if (!USceneManager.GetSceneByName(MainMenuScene).isLoaded)
+                    var seenScenes = new HashSet<string>();
+                    foreach (var level in lm.levels)
                     {
-                        Plugin.Log.LogWarning("Harvest: main menu was left; stopping early");
-                        break;
+                        if (level == null || string.IsNullOrEmpty(level.sceneName) || !seenScenes.Add(level.sceneName)) continue;
+                        if (!MainMenuLoaded) { abortReason = "main menu was left"; break; }
+                        bool ok = false;
+                        yield return HarvestLevel(level, into, r => ok = r);
+                        if (ok) levelCount++;
+                        yield return null;
                     }
-                    bool ok = false;
-                    yield return HarvestLevel(level, into, r => ok = r);
-                    if (ok) levelCount++;
-                    yield return null;
+                    if (abortReason == null && !MainMenuLoaded) abortReason = "main menu was left";
                 }
             }
             finally
             {
                 ClearHarvestState();
-                into.MarkReady();
+                _running = false;
+                if (abortReason != null)
+                {
+                    into.Clear();
+                    Plugin.Log.LogWarning($"Harvest aborted ({abortReason}); catalog discarded, will retry on the next main menu load");
+                }
+                else into.MarkReady();
             }
+            if (abortReason != null) yield break;
             Plugin.Log.LogInfo($"Harvest: {_dupCount} layer-16 collider copies, {_dupWithSurface} with SurfaceInfo, {_dupWithRenderer} with a MeshRenderer (expected 0)");
             LogIntegrity(into);
             Plugin.Log.LogInfo($"Harvested {into.Count} pieces from {levelCount} levels in {sw.Elapsed.TotalSeconds:F1}s");
@@ -153,40 +176,40 @@ namespace MapEditor.Catalog
         private IEnumerator HarvestLevel(Level level, PieceCatalog into, Action<bool> done)
         {
             string sceneName = Path.GetFileNameWithoutExtension(level.sceneName);
-            _loadedScene = default;
-            var before = new HashSet<int>();
-            for (int i = 0; i < USceneManager.sceneCount; i++) before.Add(USceneManager.GetSceneAt(i).handle);
-
-            HarvestingScene = sceneName;
-            HarvestingSceneHandle = 0;
-            IsHarvesting = true;
-            AsyncOperation op = null;
-            try { op = USceneManager.LoadSceneAsync(level.sceneName, LoadSceneMode.Additive); }
-            catch (Exception e) { Plugin.Log.LogError($"Harvest: failed to start loading '{level.sceneName}': {e.Message}"); }
-            if (op == null)
-            {
-                ClearHarvestState();
-                done(false);
-                yield break;
-            }
-            // The loading scene is listed immediately; take its handle so guards never match another
-            // scene with the same name (Awake runs during load, before sceneLoaded fires).
-            for (int i = 0; i < USceneManager.sceneCount; i++)
-            {
-                var s = USceneManager.GetSceneAt(i);
-                if (!before.Contains(s.handle) && s.name == sceneName) { HarvestingSceneHandle = s.handle; break; }
-            }
-            if (HarvestingSceneHandle == 0)
-                Plugin.Log.LogWarning($"Harvest: could not find the handle of loading scene '{sceneName}'; guards fall back to the scene name");
-
-            while (!op.isDone) yield return null;
-
             bool ok = false;
-            var scene = _loadedScene;
-            if (!scene.IsValid() || !scene.isLoaded)
-                Plugin.Log.LogError($"Harvest: scene '{sceneName}' of level '{level.name}' did not load; skipped");
-            else
+            bool unloadStarted = false;
+            _loadedScene = default;
+            try
             {
+                var before = new HashSet<int>();
+                for (int i = 0; i < USceneManager.sceneCount; i++) before.Add(USceneManager.GetSceneAt(i).handle);
+
+                HarvestingScene = sceneName;
+                HarvestingSceneHandle = 0;
+                IsHarvesting = true;
+                AsyncOperation op = null;
+                try { op = USceneManager.LoadSceneAsync(level.sceneName, LoadSceneMode.Additive); }
+                catch (Exception e) { Plugin.Log.LogError($"Harvest: failed to start loading '{level.sceneName}': {e.Message}"); }
+                if (op == null) yield break;
+
+                // The loading scene is listed immediately; take its handle so guards never match another
+                // scene with the same name (Awake runs during load, before sceneLoaded fires).
+                for (int i = 0; i < USceneManager.sceneCount; i++)
+                {
+                    var s = USceneManager.GetSceneAt(i);
+                    if (!before.Contains(s.handle) && s.name == sceneName) { HarvestingSceneHandle = s.handle; break; }
+                }
+                if (HarvestingSceneHandle == 0)
+                    Plugin.Log.LogWarning($"Harvest: could not find the handle of loading scene '{sceneName}'; guards fall back to the scene name");
+
+                while (!op.isDone) yield return null;
+
+                var scene = _loadedScene;
+                if (!scene.IsValid() || !scene.isLoaded)
+                {
+                    Plugin.Log.LogError($"Harvest: scene '{sceneName}' of level '{level.name}' did not load; skipped");
+                    yield break;
+                }
                 int rootChildrenBefore = into.Root.childCount;
                 try
                 {
@@ -200,11 +223,18 @@ namespace MapEditor.Catalog
                     for (int i = into.Root.childCount - 1; i >= rootChildrenBefore; i--)
                         DestroyImmediate(into.Root.GetChild(i).gameObject);
                 }
+                unloadStarted = true;
                 var unload = USceneManager.UnloadSceneAsync(scene);
                 while (unload != null && !unload.isDone) yield return null;
             }
-            ClearHarvestState();
-            _loadedScene = default;
+            finally
+            {
+                // Also runs if this iterator throws or is disposed: never leave the guards on or the scene loaded.
+                if (!unloadStarted && _loadedScene.IsValid() && _loadedScene.isLoaded)
+                    USceneManager.UnloadSceneAsync(_loadedScene);
+                ClearHarvestState();
+                _loadedScene = default;
+            }
             done(ok);
         }
 
@@ -244,12 +274,14 @@ namespace MapEditor.Catalog
             var def = roots.SelectMany(r => r.GetComponentsInChildren<LevelDefinition>(true)).FirstOrDefault();
             var envRoot = def != null ? def.environmentVisualRoot : null;
             var sources = new List<Transform>();
+            var newBiomeIds = new List<int>();
             if (envRoot != null) sources.Add(envRoot);
             if (def != null && def.environmentBiomes != null)
                 foreach (var biome in def.environmentBiomes)
                 {
                     var prefab = biome != null ? biome.prefabToInstantiate : null;
-                    if (prefab != null && _seenBiomePrefabs.Add(prefab.GetInstanceID())) { sources.Add(prefab.transform); newBiomes++; }
+                    if (prefab != null && !_seenBiomePrefabs.Contains(prefab.GetInstanceID()) && !newBiomeIds.Contains(prefab.GetInstanceID()))
+                    { newBiomeIds.Add(prefab.GetInstanceID()); sources.Add(prefab.transform); newBiomes++; }
                 }
 
             var candidates = new List<(string path, MeshRenderer mr)>();
@@ -265,8 +297,7 @@ namespace MapEditor.Catalog
                     { skippedOther++; continue; }
                     candidates.Add((TransformPath(mr.transform), mr));
                 }
-            candidates.Sort((x, y) => string.CompareOrdinal(x.path, y.path));
-            foreach (var (path, mr) in candidates)
+            foreach (var (path, mr) in candidates.OrderBy(c => c.path, StringComparer.Ordinal))
             {
                 if (propCount >= MaxPropsPerLevel) { capped++; continue; }
                 var info = NewInfo(levelName, PieceKind.Prop, $"{levelName}/prop/{path}", mr.name, mr.transform);
@@ -288,6 +319,7 @@ namespace MapEditor.Catalog
                 Plugin.Log.LogWarning($"Harvest: level '{levelName}' has more than {MaxPropsPerLevel} props; dropped {capped} (kept the first {MaxPropsPerLevel} in transform-path order)");
 
             foreach (var t in pending) into.Add(t);
+            foreach (var id in newBiomeIds) _seenBiomePrefabs.Add(id);
             Plugin.Log.LogInfo($"Harvest: {levelName} ({scene.name}): tiles={tileCount} (+{nestedTotal} nested, {allTiles.Count} LevelTileObjects) props={propCount} " +
                                $"(env root {(envRoot ? envRoot.childCount + " children" : "missing")}, {newBiomes} new biome prefabs; skipped staticBatched={skippedBatched} huge/empty={skippedHuge} other={skippedOther})");
         }
