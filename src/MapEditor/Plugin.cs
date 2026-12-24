@@ -18,7 +18,7 @@ namespace MapEditor
             Log = Logger;
             Harmony = new Harmony("slipskid.mapeditor");
             Harmony.PatchAll();
-            Probe.HarvestProbe.Init(this);
+            Catalog.LevelHarvester.Init(this);
             Log.LogInfo("MapEditor 0.1.0 loaded");
         }
     }
