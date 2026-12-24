@@ -17,5 +17,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="TestData\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\sample-maps\*.ssmap.json" LinkBase="SampleMaps" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
