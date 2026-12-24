@@ -178,6 +178,8 @@ namespace MapEditor.Probe
             if (detailed)
             {
                 LogCensus(scene);
+                LogLayerInfo(FindLocalPlayer());
+                LogLayerObjects("harvested " + scene.name, scene.GetRootGameObjects());
                 foreach (var t in tiles) Plugin.Log.LogInfo("[Probe] tile " + Describe(t.gameObject));
                 if (tiles.Count > 0) MakeTemplate(tiles[0]);
             }
@@ -281,7 +283,7 @@ namespace MapEditor.Probe
             var fwd = Vector3.ProjectOnPlane(car.forward, Vector3.up);
             if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
             fwd.Normalize();
-            var carPos = car.position;
+            var carPos = CarPos(player);
             var pos = carPos + fwd * 25f;
             var rot = Quaternion.LookRotation(fwd, Vector3.up);
             // Keep the template's own tilt (FBX import rotation) and add the car's yaw.
@@ -303,6 +305,9 @@ namespace MapEditor.Probe
             _clone.name = "ProbeClone";
             foreach (var tr in _clone.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = layer;
             _clone.SetActive(true);
+            LogLayerInfo(player);
+            LogLayerObjects("host " + USceneManager.GetActiveScene().name, USceneManager.GetActiveScene().GetRootGameObjects());
+            AddDrivableColliders(_clone, player);
 
             // Pivot is at the mesh's far corner, so place by world bounds instead of by pivot.
             var b0 = WorldBounds(_clone);
@@ -332,6 +337,79 @@ namespace MapEditor.Probe
             StartCoroutine(GroundRaycastLoop(_clone, player));
         }
 
+        // The car transform does not move with the car; the physics sphere does.
+        private static Vector3 CarPos(Player.PlayerData player)
+        {
+            var c = player.controller;
+            return c.sphereRigidbody ? c.sphereRigidbody.position : c.car.position;
+        }
+
+        private static bool IsCarCollider(Collider col, Player.PlayerData player)
+        {
+            var t = col.transform;
+            return t.IsChildOf(player.transform.root) || t.IsChildOf(player.controller.transform.root)
+                   || (player.controller.sphereCollider && col == player.controller.sphereCollider);
+        }
+
+        private static string Mask(int m) => m == -1 ? "ALL" : string.Join(",", Enumerable.Range(0, 32).Where(i => (m & (1 << i)) != 0).Select(i => $"{i}:{LayerMask.LayerToName(i)}"));
+
+        private static void LogLayerInfo(Player.PlayerData player)
+        {
+            Plugin.Log.LogInfo("[Probe] layers: " + string.Join(" ", Enumerable.Range(0, 32).Select(i => $"{i}='{LayerMask.LayerToName(i)}'")));
+            if (LevelManager.instance) Plugin.Log.LogInfo($"[Probe] LevelManager.roadTileLayer = [{Mask(LevelManager.instance.roadTileLayer.value)}]");
+            if (player == null || !player.controller) { Plugin.Log.LogInfo("[Probe] (no local player for car layer info)"); return; }
+            var c = player.controller;
+            var sc = c.sphereCollider;
+            Plugin.Log.LogInfo($"[Probe] car floorLayerMask=[{Mask(c.floorLayerMask.value)}] roadCombinedLayer=[{Mask(c.roadCombinedLayer.value)}]");
+            if (!sc) return;
+            int L = sc.gameObject.layer;
+            Plugin.Log.LogInfo($"[Probe] car sphere '{sc.name}' layer={L}:{LayerMask.LayerToName(L)} excludeLayers=[{Mask(sc.excludeLayers.value)}] (includeLayers and Physics.GetIgnoreLayerCollision are stripped from the game's PhysicsModule)");
+        }
+
+        private static void LogLayerObjects(string label, GameObject[] roots)
+        {
+            var byLayer = roots.SelectMany(r => r.GetComponentsInChildren<Collider>(true))
+                .Where(c => c && c.gameObject.layer != 0).GroupBy(c => c.gameObject.layer).OrderBy(g => g.Key);
+            foreach (var g in byLayer)
+            {
+                var list = g.ToList();
+                int underTile = list.Count(c => c.GetComponentInParent<LevelTileObject>(true));
+                var samples = list.Take(6).Select(c =>
+                {
+                    var tile = c.GetComponentInParent<LevelTileObject>(true);
+                    return $"'{c.name}'<{c.GetType().Name}> parent='{(c.transform.parent ? c.transform.parent.name : "-")}' tile='{(tile ? tile.name : "-")}' tileIsSelf={(tile && tile.gameObject == c.gameObject)} bounds={c.bounds.size}";
+                });
+                Plugin.Log.LogInfo($"[Probe] {label}: layer {g.Key}:{LayerMask.LayerToName(g.Key)} colliders={list.Count} underTile={underTile} | " + string.Join(" | ", samples));
+            }
+        }
+
+        // Copy each tile's own MeshCollider onto the car's drivable layer (MeshCollider.sharedMesh is stripped,
+        // so we duplicate the tile GameObject and strip everything but Transform + MeshCollider).
+        private static void AddDrivableColliders(GameObject clone, Player.PlayerData player)
+        {
+            int mask = player.controller.roadCombinedLayer.value;
+            int layer = mask != 0 ? Enumerable.Range(0, 32).First(i => (mask & (1 << i)) != 0) : 16;
+            int made = 0;
+            foreach (var tile in clone.GetComponentsInChildren<LevelTileObject>(true).ToList())
+            {
+                if (!tile.GetComponent<MeshCollider>()) continue;
+                var copy = Instantiate(tile.gameObject);
+                copy.SetActive(false);
+                foreach (Transform child in copy.transform.Cast<Transform>().ToList()) DestroyImmediate(child.gameObject);
+                foreach (var comp in copy.GetComponents<Component>())
+                    if (!(comp is Transform) && !(comp is MeshCollider)) DestroyImmediate(comp);
+                copy.name = "RoadCombined_" + tile.name;
+                copy.layer = layer;
+                copy.transform.SetParent(tile.transform, false);
+                copy.transform.localPosition = Vector3.zero;
+                copy.transform.localRotation = Quaternion.identity;
+                copy.transform.localScale = Vector3.one;
+                copy.SetActive(true);
+                made++;
+            }
+            Plugin.Log.LogInfo($"[Probe] added {made} drivable collider copies on layer {layer}:{LayerMask.LayerToName(layer)} (from car roadCombinedLayer=[{Mask(mask)}])");
+        }
+
         private static Bounds WorldBounds(GameObject go)
         {
             var rs = go.GetComponentsInChildren<MeshRenderer>(true);
@@ -346,16 +424,13 @@ namespace MapEditor.Probe
             float end = Time.time + 60f;
             while (clone && clone == _clone && Time.time < end)
             {
-                if (player && player.controller && player.controller.car)
+                if (player && player.controller)
                 {
-                    var carPos = player.controller.car.position;
-                    string hitInfo;
-                    if (Physics.Raycast(carPos + Vector3.up * 2f, Vector3.down, out var hit, 10f, ~0, QueryTriggerInteraction.Ignore))
-                    {
-                        bool onClone = hit.transform == clone.transform || hit.transform.IsChildOf(clone.transform);
-                        hitInfo = $"hit='{hit.collider.name}' root='{hit.transform.root.name}' dist={hit.distance:F2} onClone={onClone}";
-                    }
-                    else hitInfo = "hit=none onClone=false";
+                    var carPos = CarPos(player);
+                    var hits = Physics.RaycastAll(carPos + Vector3.up * 2f, Vector3.down, 10f, ~0, QueryTriggerInteraction.Ignore)
+                        .Where(h => !IsCarCollider(h.collider, player)).OrderBy(h => h.distance).ToArray();
+                    string hitInfo = hits.Length == 0 ? "hit=none onClone=false" : string.Join(" ; ", hits.Take(3).Select(h =>
+                        $"hit='{h.collider.name}' layer={h.collider.gameObject.layer} root='{h.transform.root.name}' dist={h.distance:F2} onClone={h.transform == clone.transform || h.transform.IsChildOf(clone.transform)}"));
                     Plugin.Log.LogInfo($"[Probe] ground car={carPos} {hitInfo}");
                 }
                 yield return new WaitForSeconds(0.5f);

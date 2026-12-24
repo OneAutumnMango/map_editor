@@ -93,3 +93,19 @@ Manual test:
 4. Look up: a Snake road piece (asphalt + concrete border, scale 100) should float 10 m above the start line. Check it has asphalt/concrete materials (not pink/missing), then drive/jump onto it (or spawn while the car is at the start line and let the countdown finish) to check collisions.
 5. Gate passes if it renders correctly, is drivable, and the log shows no new errors/NullReferenceException vs baseline.
 Results: _visual: PENDING_ · _drivable: PENDING_ · _errors during race/F10: PENDING_
+
+### Collision layers (follow-up 3, matters for the map builder)
+- Layer names: 0 Default, 3 SphereController, 6 Car, 8 Obstacle, 9 MapObstacle, 10 ObstacleForbidden, 11 CheckPoint, 13 FinishLine, **16 RoadCombined**, 17/18 (Map)ObstacleDuringPlacement, 20 GhostSphereController, 28-31 P1-P4.
+- `LevelManager.roadTileLayer` = Default only. The tiles and their own MeshColliders are on Default (0).
+- **The car does not collide with the tile colliders.** In the drive test the car drove straight through a clone that had only its Default-layer colliders.
+- What the car does use (decompiled `SphereCarController`):
+  - `floorLayerMask`, for the ground raycast.
+  - `roadCombinedLayer`, for an anti-tunnelling `Linecast`.
+  - The sphere collider's `excludeLayers`, which is only adjusted for the P1-P4 layers.
+- **Each level scene has ONE level-wide collision object:** a root GameObject `CollisionMesh` (MeshCollider) on layer 16 `RoadCombined`. It is not under any LevelTileObject; Snake has exactly 1 collider on layer 16.
+- Consequences for the map builder:
+  - (a) Disable the host level's `CollisionMesh`, or the old track stays invisibly drivable.
+  - (b) Every placed piece needs a collider on layer 16. `MeshCollider.sharedMesh` is stripped, so make it by duplicating the tile's own MeshCollider GameObject and setting its layer to 16. The probe does this as `RoadCombined_<tile>` children: Instantiate the tile, DestroyImmediate the children and every component except Transform + MeshCollider, parent it under the tile with an identity local transform, layer 16.
+- Also stripped in PhysicsModule: `Collider.includeLayers`, `Physics.GetIgnoreLayerCollision`, `Physics.SyncTransforms`. The collision matrix cannot be read from code.
+- `SphereCarController.car` does not follow the driving car; use `sphereRigidbody.position` for the car position.
+- Still to confirm in the drive test: the probe now logs the car's `floorLayerMask`, `roadCombinedLayer`, sphere layer and `excludeLayers` on F10, and whether the duplicated layer-16 colliders make the clone drivable (ground raycast `onClone=true`).
