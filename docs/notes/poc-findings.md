@@ -7,3 +7,89 @@
 - Unity runtime reported by preloader: 2022.3.62f2.
 - r2modman installs doorstop `winhttp.dll` + `doorstop_config.ini` into the game folder and launches with the profile's preloader.
 - Baseline log (vanilla, BepInEx only): 3 `NullReferenceException`s on quit from Steamworks shutdown (`SteamFriends.SetRichPresence`, `SteamTimeline.EndGamePhase`, `SteamRichPresenceManager`). These are the game's own and are NOT caused by our plugin. Baseline copy: `docs/notes/baseline-LogOutput.log`.
+
+## Task 2: harvest probe (2026-12-24)
+
+Probe code: `src/MapEditor/Probe/HarvestProbe.cs` (throwaway). F9 in main menu = harvest, F10 in a race = spawn clone.
+Config `[Probe] AutoHarvest` (default false) runs the harvest ~3 s after `MainMenu` loads; used for the automated runs below, left `false` afterwards.
+
+### Automated harvest result (3 launches, last one clean)
+- `LevelManager.instance` **exists in the main menu**: it lives in the `DontDestroyOnLoad` scene (with GameManager). `levels.Length = 16`, `levelDefinition = null` in menu. All 16 `sceneName`s are loadable (= `Level.name`).
+- Level scenes contain **no** `LevelManager` of their own. They do contain a `CameraManager` and a `SkidMarkGenerator` singleton (both `instance = this` in Awake) -> guarded.
+- Additive load + guards + root deactivation in `sceneLoaded`: **no errors, warnings or exceptions** in `LogOutput.log` for all 16 levels (only the probe's own lines). No duplicate-singleton or NullReference output.
+- Harvest timing: 41–122 ms load, 44–196 ms load+scan+unload per level; all 16 levels in ~1.3 s total.
+
+### Per-level tile counts (`LevelTileObject`, incl. nested Border tiles)
+| Level (scene) | tiles | static-batched | with nonBatchedMesh |
+|---|---|---|---|
+| Snake | 199 | 199 | 199 |
+| Bridge | 578 | 578 | 578 |
+| Bobsleigh | 168 | 167 | 168 |
+| Aqueduc | 609 | 608 | 609 |
+| Danibugne | 524 | 524 | 524 |
+| Ribambelle | 181 | 181 | 181 |
+| Core 7 meltdown | 770 | 770 | 770 |
+| Umbrellas | 319 | 318 | 319 |
+| Swing | 259 | 259 | 259 |
+| Pizza pizza | 278 | 278 | 278 |
+| Taiga | 518 | 517 | 518 |
+| Sand storm | 263 | 263 | 263 |
+| Nice Ice | 133 | 132 | 133 |
+| Drazgon | 256 | 256 | 256 |
+| Dermz city | 280 | 280 | 280 |
+| Ozone | 467 | 467 | 467 |
+
+### Tile structure (Snake, detailed)
+- Road tile `R###B###` (85 in Snake) has one child Border tile `Border###B###I###` (114). **Border children are LevelTileObjects themselves**, each with its own `nonBatchedMesh`, MeshFilter, MeshRenderer, SurfaceInfo, MeshCollider.
+- Layer `Default (0)`; `LevelManager.roadTileLayer` includes it. Scale 100 (FBX import scale), lightmapIndex -1 (not lightmapped).
+- Materials are scene material instances (`Asphalt (Instance)`, `Concrete (Instance)`, shader `Shader Graphs/Surface`). They survive the scene unload because the clone references them (verified: template still has meshes and materials after all 16 unloads).
+- Colliders: `MeshCollider` on every tile (non-trigger). Snake census: 213 MeshCollider, 220 MeshFilter, 219 MeshRenderer, 212 SurfaceInfo.
+
+### Mesh rule
+- Virtually every tile renderer is **static-batched** (`isPartOfStaticBatch = true`); `MeshFilter.sharedMesh` is `Combined Mesh (root: scene) N` (thousands of verts), which is destroyed with the scene. `filterMesh == nonBatchedMesh` only for the ~1 unbatched tile in a few levels.
+- Every LevelTileObject has a `nonBatchedMesh` (100%).
+- **Rule:** after cloning, for *every* `LevelTileObject` in the clone hierarchy (root and Border children), set its own `MeshFilter.sharedMesh = nonBatchedMesh`. After the swap the clone renderers report `isPartOfStaticBatch = false`. The spec's MeshCollider fallback is not needed.
+
+### Stripped Unity assemblies (important for later tasks)
+- `Slip & Skid_Data/Managed/UnityEngine.CoreModule.dll` is code-stripped (no `Renderer.isPartOfStaticBatch`, `lightmapIndex`, `isVisible`, `Application.CanStreamedLevelBeLoaded`, ...). The BepInExPack ships an unstripped copy in `unstripped_corlib/` (doorstop `dll_search_path_override`), so at runtime the full API exists. **The plugin now compiles CoreModule against `$(ProfileDir)\unstripped_corlib\UnityEngine.CoreModule.dll`.**
+- `UnityEngine.PhysicsModule.dll` is stripped and *not* replaced: `MeshCollider.sharedMesh` does not exist. We cannot read or assign collider meshes; clones must keep the serialized MeshCollider from the source (which cloning does). Check any other Physics API with a compile before relying on it.
+
+### Guard list (final, for Task 7)
+Harmony prefix returning `false` while `IsHarvesting` and `__instance.gameObject.scene.name == probeScene`, on the methods each type actually declares:
+| Type | Patched methods | Why |
+|---|---|---|
+| `Game.Levels.LevelManager` | Awake, OnDestroy | singleton; Awake would `Destroy` the duplicate's GameObject (none found in level scenes, kept as safety) |
+| `Game.StartLine` | Awake, OnDestroy | lights; harmless but cheap |
+| `Game.FinishLine` | Awake, OnDestroy | writes to **shared** player-light materials (Awake/OnDestroy) |
+| `Game.EndGamePlatform` | Awake | disables its camera; local |
+| `Obstacles.Obstacle` | Awake, OnEnable, OnDisable | `ObstacleManager.Register/Unregister` |
+| `World.GravityShape` (covers `GravityShapeInfinitePlane`) | OnEnable, OnDisable | `GravityShapesManager.Register/Unregister` — would affect car gravity |
+| `UI.SplitScreenObject` | Awake | reads `GameManager.Players` |
+| `CameraUtils.CameraManager` | Awake, OnDestroy | **singleton present in every level scene** |
+| `Effects.SkidMarkGenerator` | Awake, OnEnable, OnDestroy | **singleton present in every level scene** |
+| `Effects.TrailCameraShaderValuesAssigner` | OnEnable | sets global shader vectors/textures (present in level scenes) |
+| `CameraUtils.CinemachineOrbitalInputBind` | Awake, OnEnable, OnDisable | `CameraManager.Register` (4 per level scene) |
+| `Sounds.MusicManager` | Awake | singleton (not seen in Snake; safety) |
+| `Obstacles.ObstacleManager`, `World.SurfaceManager`, `Game.TutorialDefinition` | Awake, OnDestroy | singletons (not seen in Snake; safety) |
+
+`LevelDefinition`, `CheckPoint`, `ScorePointZone`, `SpeedCamera` declare **no** Awake/Start/OnEnable/OnDisable/OnDestroy — nothing to patch (they register only when called by game code). Patch only methods that exist (Harmony fails on missing methods). Guard OnDisable/OnDestroy too: deactivating roots and unloading the scene call them, and a skipped OnEnable must pair with a skipped OnDisable.
+Also present in level scenes, judged harmless with roots deactivated in the same frame: Cinemachine brains/vcams (register/unregister paired in OnEnable/OnDisable), 11 Cameras, 3 Lights, 6 ReflectionProbes, 2 URP Volumes, DecalProjectors, CullingManager, LevelLighting, ObstacleLevelDefinition, RandomPositionPlayerSpawner, LevelTileObject (`[ExecuteAlways]`, only `Start` adds CullableObject — never runs because roots are inactive before Start).
+
+### Step 4: host data a custom map must override
+Read: `Player/PlayerNetworking.FixedUpdate`, `PlayerData.Die/ResetToSpawn/Reset`, `GameManager.PlacePlayerAtSpawn/Spawner`, `RandomPositionPlayerSpawner`, `SphereCarController.Revive`, `LevelDefinition`, `ObstacleLevelDefinition`, `AirRotationLockCameraExtension`.
+- **Fall / death plane:** there is no `CheckForFallFromTrack` in the car controller; `PlayerNetworking.FixedUpdate` kills the owner when `sphereRigidbody.position.y <= levelDefinition.fogPlane.transform.position.y - 3.5` (then `UnlockableContentUtils.CheckForFallFromTrack` is just an achievement). So **death depth = `fogPlane` Y - 3.5** -> move `LevelDefinition.fogPlane` transform so its Y = `deathDepth + 3.5`. The same fogPlane Y also: clamps the air camera (`AirRotationLockCameraExtension`, `fogPlane.y + offset`) and invalidates obstacle placement below `fogPlane.y - 3.5` (`ObstacleLevelDefinition.ValidateObstaclePosition`).
+- **Spawn and respawn:** both use the spawn points — there is no checkpoint respawn. `PlayerData.Die` with lives left -> `ResetToSpawn` -> `GameManager.PlacePlayerAtSpawn` -> `Spawner.GetSpawnPoint((playerIndex + roundIndex) % SpawnCount)` (or `timeTrialSpawn` in time trial). `Spawner` = the scene's `RandomPositionPlayerSpawner` (cached in static `GameManager._spawner`, found via `FindObjectOfType`). -> override its `spawnPositions` transforms (private serialized list; move the existing transforms) and `timeTrialSpawn`. Ghost replays also use `timeTrialSpawn`.
+- **Race objects in `LevelDefinition`:** `startLine` (countdown lights; F10 places relative to it), `finishLine`, `checkpoints` (list order = index; `CheckPoint.index` + trigger), `endGamePlatform` (has `playerSpawnsInFinishOrder` and its own camera — can stay where it is), `scorePointZones`, `speedCameras`.
+- **Tiles:** `LevelDefinition.tiles` + `_tileLookUp` (built in `Init()` from `tiles`; surface swaps over the network resolve tiles by `id` string). Custom tiles must be added before `Init()` (or the lookup rebuilt), and host tiles removed/disabled.
+- **Environment:** `environmentVisualRoot` (biome prefab position), `fogPlane` (also visual), `reflectionProbes`, `levelLighting`; biome is chosen from the surface counts of `tiles`.
+- **Obstacles:** `inSceneObstacles` (spawned on race start), `ObstacleLevelDefinition.forbiddenObstacleZones`.
+
+### Step 3 / gate — PENDING USER CHECK
+Not yet verified (needs keyboard + eyes in a race): does the F10 clone render with the right material, and can a car drive on it?
+Manual test:
+1. Launch the `mapeditor-dev` profile (r2modman "Start modded"). Confirm `AutoHarvest = false` in `BepInEx/config/slipskid.mapeditor.cfg` (or set it `true` to skip step 2).
+2. In the main menu press **F9**; wait for `[Probe] harvest done. template=ProbeTemplate_R064B100` in `BepInEx/LogOutput.log` (~2 s).
+3. Start a solo race on any level. Once the car is on track press **F10**. Log line `[Probe] F10 spawned clone at (...) (from startLine) in scene '<level>'` plus, 1 s later, `[Probe] clone after 1s: rendererVisible=... cullable=...`.
+4. Look up: a Snake road piece (asphalt + concrete border, scale 100) should float 10 m above the start line. Check it has asphalt/concrete materials (not pink/missing), then drive/jump onto it (or spawn while the car is at the start line and let the countdown finish) to check collisions.
+5. Gate passes if it renders correctly, is drivable, and the log shows no new errors/NullReferenceException vs baseline.
+Results: _visual: PENDING_ · _drivable: PENDING_ · _errors during race/F10: PENDING_

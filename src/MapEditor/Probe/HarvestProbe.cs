@@ -1,0 +1,286 @@
+// Throwaway spike for plan Task 2 (harvest proof of concept). Deleted in a later task.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using BepInEx.Configuration;
+using Game.Levels;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using World;
+using UScene = UnityEngine.SceneManagement.Scene;
+using USceneManager = UnityEngine.SceneManagement.SceneManager;
+using LoadSceneMode = UnityEngine.SceneManagement.LoadSceneMode;
+
+namespace MapEditor.Probe
+{
+    internal class HarvestProbe : MonoBehaviour
+    {
+        public static bool IsHarvesting;
+        public static string ProbeScene;
+
+        private static ConfigEntry<bool> _autoHarvest;
+
+        // Types whose lifecycle methods are skipped for objects in the probe scene.
+        // Only methods the type actually declares get patched; the rest are logged as absent.
+        private static readonly string[] GuardTypes =
+        {
+            "Game.Levels.LevelManager", "Game.Levels.LevelDefinition", "Game.CheckPoint",
+            "Game.StartLine", "Game.FinishLine", "Game.EndGamePlatform",
+            "Obstacles.Obstacle", "Obstacles.ScorePointZone", "Obstacles.SpeedCamera",
+            "World.GravityShape", "UI.SplitScreenObject",
+            "Sounds.MusicManager", "CameraUtils.CameraManager", "Obstacles.ObstacleManager",
+            "World.SurfaceManager", "Effects.SkidMarkGenerator", "Game.TutorialDefinition",
+            "CameraUtils.CinemachineOrbitalInputBind", "Effects.TrailCameraShaderValuesAssigner",
+        };
+
+        private static readonly string[] GuardMethods = { "Awake", "Start", "OnEnable", "OnDisable", "OnDestroy" };
+
+        private GameObject _root;
+        private GameObject _template;
+        private bool _busy;
+        private bool _autoDone;
+
+        public static void Init(Plugin plugin)
+        {
+            _autoHarvest = plugin.Config.Bind("Probe", "AutoHarvest", false,
+                "Spike only: run the harvest probe automatically ~3 s after the main menu loads.");
+            ApplyGuards();
+            plugin.gameObject.AddComponent<HarvestProbe>();
+        }
+
+        private static void ApplyGuards()
+        {
+            var prefix = new HarmonyMethod(typeof(HarvestProbe), nameof(GuardPrefix));
+            var asm = typeof(LevelManager).Assembly;
+            foreach (var typeName in GuardTypes)
+            {
+                var type = asm.GetType(typeName);
+                if (type == null) { Plugin.Log.LogWarning($"[Probe] guard type not found: {typeName}"); continue; }
+                var patched = new List<string>();
+                foreach (var m in GuardMethods)
+                {
+                    var mi = AccessTools.GetDeclaredMethods(type).FirstOrDefault(x => x.Name == m && x.GetParameters().Length == 0);
+                    if (mi == null) continue;
+                    Plugin.Harmony.Patch(mi, prefix: prefix);
+                    patched.Add(m);
+                }
+                Plugin.Log.LogInfo($"[Probe] guard {typeName}: {(patched.Count == 0 ? "(no lifecycle methods)" : string.Join(",", patched))}");
+            }
+        }
+
+        private static bool GuardPrefix(Component __instance)
+        {
+            if (!IsHarvesting || __instance == null) return true;
+            return __instance.gameObject.scene.name != ProbeScene;
+        }
+
+        private void OnEnable() => USceneManager.sceneLoaded += OnSceneLoaded;
+        private void OnDisable() => USceneManager.sceneLoaded -= OnSceneLoaded;
+
+        private void OnSceneLoaded(UScene scene, LoadSceneMode mode)
+        {
+            if (IsHarvesting && scene.name == ProbeScene)
+            {
+                foreach (var go in scene.GetRootGameObjects()) go.SetActive(false);
+                Plugin.Log.LogInfo($"[Probe] sceneLoaded {scene.name}: deactivated {scene.rootCount} roots");
+                return;
+            }
+            if (scene.name == "MainMenu" && _autoHarvest.Value && !_autoDone)
+            {
+                _autoDone = true;
+                StartCoroutine(AutoHarvestRoutine());
+            }
+        }
+
+        private IEnumerator AutoHarvestRoutine()
+        {
+            yield return new WaitForSecondsRealtime(3f);
+            Plugin.Log.LogInfo("[Probe] AutoHarvest triggered");
+            TryStartHarvest();
+        }
+
+        private void Update()
+        {
+            var kb = Keyboard.current;
+            if (kb == null) return;
+            if (kb.f9Key.wasPressedThisFrame) TryStartHarvest();
+            if (kb.f10Key.wasPressedThisFrame) SpawnClone();
+        }
+
+        private void TryStartHarvest()
+        {
+            if (_busy) { Plugin.Log.LogWarning("[Probe] harvest already running"); return; }
+            if (!USceneManager.GetSceneByName("MainMenu").isLoaded) { Plugin.Log.LogWarning("[Probe] F9 only works in the main menu"); return; }
+            if (LevelManager.instance == null) { Plugin.Log.LogError("[Probe] LevelManager.instance is null in main menu"); return; }
+            StartCoroutine(HarvestAll());
+        }
+
+        private IEnumerator HarvestAll()
+        {
+            _busy = true;
+            var levels = LevelManager.instance.levels;
+            Plugin.Log.LogInfo($"[Probe] LevelManager.instance found (scene '{LevelManager.instance.gameObject.scene.name}'), levels={levels.Length}, levelDefinition={(LevelManager.instance.levelDefinition ? "set" : "null")}");
+            bool first = true;
+            var summary = new StringBuilder();
+            foreach (var level in levels)
+            {
+                if (level == null) continue;
+                bool loadable = Application.CanStreamedLevelBeLoaded(level.sceneName);
+                Plugin.Log.LogInfo($"[Probe] level '{level.name}' scene='{level.sceneName}' loadable={loadable}");
+                if (!loadable) continue;
+                var result = new List<string>();
+                yield return HarvestLevel(level, first, result);
+                if (result.Count > 0) { summary.AppendLine(result[0]); first = false; }
+            }
+            Plugin.Log.LogInfo("[Probe] per-level summary:\n" + summary);
+            if (_template) Plugin.Log.LogInfo("[Probe] template after all unloads: " + Describe(_template));
+            Plugin.Log.LogInfo($"[Probe] harvest done. template={(_template ? _template.name : "none")}");
+            _busy = false;
+        }
+
+        private IEnumerator HarvestLevel(Level level, bool detailed, List<string> result)
+        {
+            var sw = Stopwatch.StartNew();
+            ProbeScene = Path.GetFileNameWithoutExtension(level.sceneName);
+            IsHarvesting = true;
+            var op = USceneManager.LoadSceneAsync(level.sceneName, LoadSceneMode.Additive);
+            while (!op.isDone) yield return null;
+            var scene = USceneManager.GetSceneByName(ProbeScene);
+            long loadMs = sw.ElapsedMilliseconds;
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                Plugin.Log.LogError($"[Probe] scene {ProbeScene} did not load");
+                IsHarvesting = false;
+                yield break;
+            }
+
+            var tiles = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<LevelTileObject>(true)).ToList();
+            int batched = 0, withNonBatched = 0, filterMatchesNonBatched = 0;
+            foreach (var t in tiles)
+            {
+                var mr = t.GetComponent<MeshRenderer>();
+                var mf = t.GetComponent<MeshFilter>();
+                if (mr && mr.isPartOfStaticBatch) batched++;
+                if (t.nonBatchedMesh) withNonBatched++;
+                if (mf && mf.sharedMesh == t.nonBatchedMesh) filterMatchesNonBatched++;
+            }
+            string line = $"{level.name} ({ProbeScene}): tiles={tiles.Count} staticBatched={batched} withNonBatchedMesh={withNonBatched} filterMesh==nonBatched={filterMatchesNonBatched} load={loadMs}ms";
+            result.Add(line);
+            Plugin.Log.LogInfo("[Probe] " + line);
+
+            if (detailed)
+            {
+                LogCensus(scene);
+                foreach (var t in tiles) Plugin.Log.LogInfo("[Probe] tile " + Describe(t.gameObject));
+                if (tiles.Count > 0) MakeTemplate(tiles[0]);
+            }
+
+            var unload = USceneManager.UnloadSceneAsync(scene);
+            while (unload != null && !unload.isDone) yield return null;
+            IsHarvesting = false;
+            Plugin.Log.LogInfo($"[Probe] unloaded {ProbeScene}, total {sw.ElapsedMilliseconds}ms");
+        }
+
+        private static void LogCensus(UScene scene)
+        {
+            var counts = new SortedDictionary<string, int>();
+            foreach (var root in scene.GetRootGameObjects())
+                foreach (var c in root.GetComponentsInChildren<Component>(true))
+                {
+                    if (c == null) continue;
+                    var n = c.GetType().FullName;
+                    counts[n] = counts.TryGetValue(n, out var v) ? v + 1 : 1;
+                }
+            Plugin.Log.LogInfo("[Probe] component census of " + scene.name + ":\n" +
+                string.Join("\n", counts.Select(kv => $"  {kv.Key} x{kv.Value}")));
+        }
+
+        private static string Describe(GameObject go)
+        {
+            var sb = new StringBuilder();
+            var t = go.GetComponent<LevelTileObject>();
+            sb.Append($"'{go.name}' layer={LayerMask.LayerToName(go.layer)}({go.layer})");
+            if (LevelManager.instance) sb.Append($" inRoadLayer={(LevelManager.instance.roadTileLayer.value & (1 << go.layer)) != 0}");
+            sb.Append($" active={go.activeSelf}/{go.activeInHierarchy} pos={go.transform.position} scale={go.transform.lossyScale}");
+            if (t) sb.Append($" nonBatchedMesh={(t.nonBatchedMesh ? $"{t.nonBatchedMesh.name}[{t.nonBatchedMesh.vertexCount}v]" : "null")}");
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+                sb.Append($" | MF '{mf.name}' mesh={(mf.sharedMesh ? $"{mf.sharedMesh.name}[{mf.sharedMesh.vertexCount}v,readable={mf.sharedMesh.isReadable}]" : "null")}");
+            foreach (var mr in go.GetComponentsInChildren<MeshRenderer>(true))
+                sb.Append($" | MR '{mr.name}' enabled={mr.enabled} staticBatch={mr.isPartOfStaticBatch} lightmap={mr.lightmapIndex} mats=[{string.Join(",", mr.sharedMaterials.Select(m => m ? $"{m.name}<{m.shader.name}>" : "null"))}]");
+            foreach (var col in go.GetComponentsInChildren<Collider>(true))
+            {
+                sb.Append($" | COL '{col.name}' {col.GetType().Name} enabled={col.enabled} trigger={col.isTrigger} layer={col.gameObject.layer}");
+                sb.Append($" bounds={col.bounds.size}"); // MeshCollider.sharedMesh is stripped from the game's PhysicsModule
+            }
+            sb.Append($" | children={go.transform.childCount}");
+            return sb.ToString();
+        }
+
+        private void MakeTemplate(LevelTileObject source)
+        {
+            if (_root == null)
+            {
+                _root = new GameObject("MapEditorProbeRoot");
+                DontDestroyOnLoad(_root);
+                _root.SetActive(false);
+            }
+            if (_template) Destroy(_template);
+            _template = Instantiate(source.gameObject, _root.transform);
+            _template.name = "ProbeTemplate_" + source.name;
+
+            // Tiles nest (road tile with Border child tiles); every LevelTileObject carries its own
+            // nonBatchedMesh. Static batching replaced the filter meshes with the scene's
+            // combined mesh, which dies with the scene, so swap each one for its per-piece mesh.
+            var srcTiles = source.GetComponentsInChildren<LevelTileObject>(true);
+            var dstTiles = _template.GetComponentsInChildren<LevelTileObject>(true);
+            for (int i = 0; i < dstTiles.Length; i++)
+            {
+                var mf = dstTiles[i].GetComponent<MeshFilter>();
+                var srcMr = i < srcTiles.Length ? srcTiles[i].GetComponent<MeshRenderer>() : null;
+                bool wasBatched = srcMr && srcMr.isPartOfStaticBatch;
+                if (mf && dstTiles[i].nonBatchedMesh)
+                {
+                    mf.sharedMesh = dstTiles[i].nonBatchedMesh;
+                    Plugin.Log.LogInfo($"[Probe] template '{mf.name}': wasStaticBatched={wasBatched} -> mesh {mf.sharedMesh.name}");
+                }
+                else Plugin.Log.LogWarning($"[Probe] template tile '{dstTiles[i].name}' has no MeshFilter or nonBatchedMesh");
+            }
+            foreach (var mf in _template.GetComponentsInChildren<MeshFilter>(true))
+                if (!mf.GetComponent<LevelTileObject>())
+                    Plugin.Log.LogWarning($"[Probe] template MeshFilter '{mf.name}' is not a tile; mesh={(mf.sharedMesh ? mf.sharedMesh.name : "null")}");
+            Plugin.Log.LogInfo($"[Probe] template after clone: " + Describe(_template));
+        }
+
+        private void SpawnClone()
+        {
+            if (_template == null) { Plugin.Log.LogWarning("[Probe] F10: no template (press F9 in the main menu first)"); return; }
+            var ld = LevelManager.instance ? LevelManager.instance.levelDefinition : null;
+            Vector3 basePos;
+            string from;
+            if (ld && ld.startLine) { basePos = ld.startLine.transform.position; from = "startLine"; }
+            else if (Camera.main) { basePos = Camera.main.transform.position + Camera.main.transform.forward * 15f; from = "camera (no levelDefinition/startLine)"; }
+            else { Plugin.Log.LogWarning("[Probe] F10: no start line and no camera"); return; }
+
+            var pos = basePos + Vector3.up * 10f;
+            var clone = Instantiate(_template, pos, _template.transform.rotation);
+            clone.name = "ProbeClone";
+            clone.SetActive(true);
+            Plugin.Log.LogInfo($"[Probe] F10 spawned clone at {pos} (from {from}) in scene '{clone.scene.name}': " + Describe(clone));
+            StartCoroutine(LogVisibilityLater(clone));
+        }
+
+        private IEnumerator LogVisibilityLater(GameObject clone)
+        {
+            yield return new WaitForSeconds(1f);
+            if (!clone) yield break;
+            var mr = clone.GetComponent<MeshRenderer>();
+            Plugin.Log.LogInfo($"[Probe] clone after 1s: rendererVisible={(mr ? mr.isVisible.ToString() : "no MR")} bounds={(mr ? mr.bounds.ToString() : "-")} " +
+                               $"cullable={(clone.GetComponent<Effects.Culling.CullableObject>() != null)}");
+        }
+    }
+}
