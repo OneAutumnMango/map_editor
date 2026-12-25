@@ -69,10 +69,10 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       than 100° of turn): a ghost in the same orientation dropped a
       few metres past either end of a slope continues it without turning; a reversed ghost turns the least it needs. The log lists each piece's faces once ("faces: '<id>' N planar
       faces (mesh|rays|box: ...)"); stock pieces should say "rays" (their meshes are unreadable, so their colliders are
-      ray-cast); "box" means no colliders either. With no pair within 4 m it tries out to 10 m. While Ctrl is held the
-      log says what it joined, with the score (distance + turn + mismatch), or why nothing snapped ("anchor snap: ..."),
-      with one line per near piece (pairs behind, beyond reach, over the turn cap, ok). Each piece's faces are dumped once
-      ("faces of '<id>' ...": centre, normal, half sizes, area). A 10 m R004 slope dropped 10 m past another's low end at
+      ray-cast); "box" means no colliders either. While Ctrl is held the log notes which piece and face it joins, once
+      per change. With `[Editor] DebugSnapLog = true` it also gives the score (distance + turn + mismatch) or why nothing
+      snapped, one line per near piece (pairs behind, beyond reach, over the turn cap, ok), and dumps each piece's faces
+      once ("faces of '<id>' ...": centre, normal, half sizes, area); with it off, none of that is logged. A 10 m R004 slope dropped 10 m past another's low end at
       the same height joins it with no turn. Report a joint that lands off (name both
       pieces).
 - [ ] (E8) Camera re-centre: select a piece far from the screen centre: the camera does not move. Press W (or R,

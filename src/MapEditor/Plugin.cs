@@ -23,6 +23,7 @@ namespace MapEditor
         public static ConfigEntry<KeyboardShortcut> ListMapsKey;
         public static ConfigEntry<KeyboardShortcut> EditorToggleKey;
         public static ConfigEntry<KeyboardShortcut> EditorTestDriveKey;
+        public static ConfigEntry<bool> DebugSnapLog;
 
         private bool _rescanWhenLevelsKnown;
         private bool _reloadingConfig;
@@ -41,6 +42,9 @@ namespace MapEditor
                 "Opens or closes the in-game map editor (solo or local host, in a race; time trial recommended).");
             EditorTestDriveKey = Config.Bind("Editor", "TestDriveKey", new KeyboardShortcut(KeyCode.F5),
                 "In the editor: test drive the map from the cursor (the Test drive button starts from the Start marker). While test driving, this key or the toggle key returns to the editor.");
+
+            DebugSnapLog = Config.Bind("Editor", "DebugSnapLog", false,
+                "Logs the anchor snap in detail: every piece's faces once, and for each Ctrl outcome why each nearby piece's face pairs were or weren't usable. Off: one line when the joined piece or face changes.");
 
             Harmony = new Harmony("slipskid.mapeditor");
             Harmony.PatchAll(typeof(Plugin).Assembly);

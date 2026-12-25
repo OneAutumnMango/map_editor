@@ -29,7 +29,7 @@ namespace MapEditor.Editor
     /// visual centre (<see cref="CentrePivot"/>), as the game does for obstacles with a centre (Obstacle.RotateY,
     /// Obstacle.cs:636-648). The shown pose follows the target through the game's second-order easing (the centre
     /// is eased; rotation is hard-locked as in <c>Obstacle.OnValidate</c>). Grid/angle snap (ours) and anchor snap
-    /// (<see cref="Snap.Anchor"/>) apply on top.
+    /// (<see cref="FaceSnap"/>) apply on top.
     /// <list type="bullet">
     /// <item><b>Place</b>: a ghost of <see cref="CurrentPieceId"/>; a press of place (Enter) runs <see cref="AddPiece"/>.</item>
     /// <item><b>MoveSelected</b>: the cursor drives the selected piece, committed as merged <see cref="SetPose"/>s.
@@ -582,7 +582,7 @@ namespace MapEditor.Editor
             OutputPose(out _outPos, out _outRot, out _angleAdj);
 
             if (_anchorHeld >= AnchorHoldDelay && !_sphereOn) AnchorSnap();
-            else _anchorLogLast = null;
+            else _anchorLogKey = NoLogKey;
 
             IsInvalid = BelowDeathPlane();
         }
@@ -611,10 +611,11 @@ namespace MapEditor.Editor
             return Quaternion.Euler(Snap.Angle(e.x, AngleStep), Snap.Angle(e.y, AngleStep), Snap.Angle(e.z, AngleStep));
         }
 
-        // E8 anchor snap by faces (FaceSnap.Join): the planar faces of the moving piece and of its neighbours (FaceProbe,
-        // from their meshes; the mesh box's faces for a piece without a readable mesh). The pair whose lowest corners are
-        // closest wins: normals turned exactly opposite, the least twist lining the edges up, lowest corners together.
-        // Neighbours come from the document poses; the mesh boxes only pick which pieces are near enough to try.
+        // E8 anchor snap by faces (FaceSnap.Join): the planar faces of the moving piece and of its neighbours (FaceProbe:
+        // from readable meshes, else ray-cast from the piece's own colliders, else its box). Every face pair in reach is
+        // placed (normals turned exactly opposite, the least twist lining the edges up, lowest corners together) and
+        // scored by lowest-corner distance + turn + size/shape mismatch; pairs over the 100° turn cap never snap. The
+        // lowest score wins. Neighbours come from the document poses; the mesh boxes only pick which pieces are near.
         private void AnchorSnap()
         {
             string movingId;
@@ -629,8 +630,10 @@ namespace MapEditor.Editor
             var mc = _outPos + _outRot * mb.Value.center;
             float mr = mb.Value.extents.magnitude;
 
-            var targets = new List<FacedPiece>();
-            var targetIds = new List<string>();
+            var targets = _snapTargets;
+            var targetDoc = _snapTargetDoc;
+            targets.Clear();
+            targetDoc.Clear();
             int skip = Drives ? _drivenIndex : -1;
             for (int i = 0; i < _s.Doc.Pieces.Count; i++)
             {
@@ -647,35 +650,38 @@ namespace MapEditor.Editor
                 if ((c - mc).sqrMagnitude > reach * reach) continue;
                 var sc = p.Scale != null && p.Scale.Length == 3 ? HostLevelAdapter.ToVec(p.Scale) : Vector3.one;
                 var tf = FaceProbe.Get(_cat, p.Piece, sc);
-                if (tf.Count > 0) { targets.Add(new FacedPiece(ToVec3(pos), ToQ(rot), tf)); targetIds.Add($"#{i} {p.Piece}"); }
+                if (tf.Count > 0) { targets.Add(new FacedPiece(ToVec3(pos), ToQ(rot), tf)); targetDoc.Add(i); }
             }
-            if (targets.Count == 0) { AnchorLog($"anchor snap: no pieces near '{movingId}'"); return; }
-            var fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, out var info);
-            // Per near piece, why its pairs were or weren't usable (logged with the outcome, once per change).
-            var why = new System.Text.StringBuilder();
-            var whyKey = new System.Text.StringBuilder();
-            for (int k = 0; k < targets.Count && k < info.Targets.Length; k++)
+            bool dbg = Plugin.DebugSnapLog != null && Plugin.DebugSnapLog.Value;
+            if (targets.Count == 0)
             {
-                var st = info.Targets[k];
-                why.Append($"\n    '{targetIds[k]}': {st}");
-                whyKey.Append($"|{k}:{st.Behind},{st.Beyond},{st.OverCap},{st.Ok}");
-            }
-            if (!fit.HasValue)
-            {
-                bool overCapOnly = false;
-                foreach (var st in info.Targets) if (st.OverCap > 0) overCapOnly = true;
-                foreach (var st in info.Targets) if (st.Ok > 0) overCapOnly = false;
-                AnchorLog((overCapOnly ? "anchor snap: no aligned face pair (all in reach need more than " + FaceSnap.MaxRotation.ToString("0") + "° of turn)"
-                                       : $"anchor snap: no face pair in reach ({movingFaces.Count} moving faces, {targets.Count} piece(s) near)") + why,
-                          "none" + whyKey);
+                if (_anchorLogKey != NoneKey) { _anchorLogKey = NoneKey; if (dbg) Plugin.Log.LogInfo($"[Editor] anchor snap: no pieces near '{movingId}'"); }
                 return;
             }
-            var fn = fit.Value.FaceNormal;
-            int ti = fit.Value.Target;
-            string targetId = ti >= 0 && ti < targetIds.Count ? targetIds[ti] : "?";
-            AnchorLog($"anchor snap: '{movingId}' joins a face (normal {fn.X:0.00},{fn.Y:0.00},{fn.Z:0.00}) of '{targetId}' ({ti + 1}/{targets.Count} near): " +
-                      $"score {info.Score:0.0} = distance {info.Distance:0.0} m + turn {info.RotationDeg:0}° + mismatch {info.Mismatch:0.0}" + why,
-                      $"{targetId}|{fn.X:0.00},{fn.Y:0.00},{fn.Z:0.00}");
+            var fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, out var info);
+            // The log key is built from ints only; text is formatted only when it changes.
+            long key;
+            if (fit.HasValue)
+            {
+                var n = fit.Value.FaceNormal;
+                key = Mix(Mix(Mix(Mix(17, targetDoc[fit.Value.Target]), Mathf.RoundToInt(n.X * 100)), Mathf.RoundToInt(n.Y * 100)), Mathf.RoundToInt(n.Z * 100));
+            }
+            else
+            {
+                key = NoneKey;
+                if (dbg)
+                    for (int k = 0; k < info.Targets.Length; k++)
+                    {
+                        var st = info.Targets[k];
+                        key = Mix(Mix(Mix(Mix(Mix(key, targetDoc[k]), st.Behind), st.Beyond), st.OverCap), st.Ok);
+                    }
+            }
+            if (key != _anchorLogKey)
+            {
+                _anchorLogKey = key;
+                LogAnchorOutcome(movingId, movingFaces.Count, fit, info, dbg);
+            }
+            if (!fit.HasValue) return;
             var f = fit.Value;
             _outPos = ToV(f.Pos);
             _outRot = ToQuat(f.Rot);
@@ -685,15 +691,38 @@ namespace MapEditor.Editor
             _anchorFace = (ToV(f.FaceCentre), ToV(f.FaceNormal), ToV(f.FaceU), ToV(f.FaceV));
         }
 
-        private string _anchorLogLast;
+        private readonly List<FacedPiece> _snapTargets = new List<FacedPiece>();
+        private readonly List<int> _snapTargetDoc = new List<int>();
+        private const long NoLogKey = long.MinValue, NoneKey = -1;
+        private long _anchorLogKey = NoLogKey;
 
-        // Logs an anchor-snap outcome when it (or its key: the joined piece and face) changes, not every frame; cleared when Ctrl is released.
-        private void AnchorLog(string msg, string key = null)
+        private static long Mix(long h, int v) => unchecked(h * 1000003L ^ v);
+
+        // One line when the joined piece or face changes; with [Editor] DebugSnapLog, the score and one line per near
+        // piece (why its pairs were or weren't usable).
+        private void LogAnchorOutcome(string movingId, int movingFaceCount, AnchorFit? fit, JoinInfo info, bool dbg)
         {
-            key ??= msg;
-            if (key == _anchorLogLast) return;
-            _anchorLogLast = key;
-            Plugin.Log.LogInfo("[Editor] " + msg);
+            string Id(int k) => k >= 0 && k < _snapTargetDoc.Count && _snapTargetDoc[k] < _s.Doc.Pieces.Count
+                ? $"#{_snapTargetDoc[k]} {_s.Doc.Pieces[_snapTargetDoc[k]].Piece}" : "?";
+            if (!fit.HasValue && !dbg) { Plugin.Log.LogInfo($"[Editor] anchor snap: nothing to join for '{movingId}'"); return; }
+            var sb = new System.Text.StringBuilder("[Editor] anchor snap: ");
+            if (fit.HasValue)
+            {
+                var n = fit.Value.FaceNormal;
+                sb.Append($"'{movingId}' joins a face (normal {n.X:0.00},{n.Y:0.00},{n.Z:0.00}) of '{Id(fit.Value.Target)}'");
+                if (dbg) sb.Append($" ({fit.Value.Target + 1}/{_snapTargets.Count} near): score {info.Score:0.0} = distance {info.Distance:0.0} m + turn {info.RotationDeg:0}° + mismatch {info.Mismatch:0.0}");
+            }
+            else
+            {
+                bool overCapOnly = false;
+                foreach (var st in info.Targets) if (st.OverCap > 0) overCapOnly = true;
+                foreach (var st in info.Targets) if (st.Ok > 0) overCapOnly = false;
+                sb.Append(overCapOnly ? $"no aligned face pair (all in reach need more than {FaceSnap.MaxRotation:0}° of turn)"
+                                      : $"no face pair in reach ({movingFaceCount} moving faces, {_snapTargets.Count} piece(s) near)");
+            }
+            if (dbg)
+                for (int k = 0; k < info.Targets.Length; k++) sb.Append($"\n    '{Id(k)}': {info.Targets[k]}");
+            Plugin.Log.LogInfo(sb.ToString());
         }
 
         private (Vector3 c, Vector3 n, Vector3 u, Vector3 v) _anchorFace;
@@ -1355,6 +1384,7 @@ namespace MapEditor.Editor
         /// <summary>Destroys the ghost, the marker gizmos and owned materials. The live scene stays.</summary>
         public void Dispose()
         {
+            FaceProbe.Clear();
             try { EndSphere(); }
             catch (Exception e) { Plugin.Log.LogError($"[Editor] committing the sphere drag on dispose failed: {e}"); _sphereOn = false; }
             ReleaseDriven();

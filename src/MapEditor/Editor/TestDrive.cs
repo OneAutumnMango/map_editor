@@ -485,6 +485,7 @@ namespace MapEditor.Editor
             var run = Chosen();
             if (!player || run == null) return false;
             var net = player.playerNetworking;
+            GameObject holder = null, clone = null;
             try
             {
                 var gm = GameManager.instance;
@@ -499,12 +500,13 @@ namespace MapEditor.Editor
                 if (_ghost.ghostContents == null || _ghost.ghostContents.Length < 2) throw new InvalidOperationException("the run has fewer than 2 samples");
 
                 // Cloned under an inactive holder so its Awake waits until we are ready.
-                var holder = new GameObject("MapEditorReplayHolder");
+                holder = new GameObject("MapEditorReplayHolder");
                 holder.SetActive(false);
-                var go = UObject.Instantiate(src.gameObject, holder.transform);
+                clone = UObject.Instantiate(src.gameObject, holder.transform);
+                var go = clone;
                 go.name = "MapEditorReplay";
                 var display = go.GetComponent<PlayerRaceRecapDisplay>();
-                if (!display) { UObject.Destroy(holder); throw new InvalidOperationException("the recap display clone has no PlayerRaceRecapDisplay"); }
+                if (!display) throw new InvalidOperationException("the recap display clone has no PlayerRaceRecapDisplay");
                 // A clone of a displayed source carries its _displayed flag and line: start from a hidden state.
                 DisplayedField?.SetValue(display, false);
                 GhostCarField?.SetValue(display, null); // never share the source's ghost car
@@ -517,8 +519,10 @@ namespace MapEditor.Editor
                 }
                 go.transform.SetParent(null, true);
                 UObject.Destroy(holder);
+                holder = null;
                 go.SetActive(true);
                 _display = display;
+                clone = null; // owned by _display now (DestroyDisplay)
                 _player = player;
                 WithOurGhost(net, () => display.Display(player, _ghost.duration));
                 if (display.lineRenderer && display.lineRenderer.positionCount == 0) throw new InvalidOperationException("the recap line is empty");
@@ -531,6 +535,12 @@ namespace MapEditor.Editor
                 DestroyDisplay();
                 _nextRetry = Time.unscaledTime + RetrySeconds;
                 return false;
+            }
+            finally
+            {
+                // A failure before the clone was handed to _display: remove the clone and its holder.
+                if (clone) UObject.Destroy(clone);
+                if (holder) UObject.Destroy(holder);
             }
         }
 

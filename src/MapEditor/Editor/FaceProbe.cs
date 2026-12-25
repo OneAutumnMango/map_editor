@@ -21,11 +21,21 @@ namespace MapEditor.Editor
         public const int MaxVertices = 60000;
         private static readonly Vector3 ProbeOrigin = new Vector3(0f, -20000f, 0f);
         private static readonly Dictionary<(string, Vector3), List<FacePatch>> Cache = new Dictionary<(string, Vector3), List<FacePatch>>();
-        private static readonly HashSet<string> Logged = new HashSet<string>();
+        private static readonly HashSet<(string, Vector3)> Logged = new HashSet<(string, Vector3)>();
+        private static IPieceCatalog _catalog;
+
+        /// <summary>Forgets every piece's faces (the editor closed, or the catalog was rebuilt: prototypes change).</summary>
+        public static void Clear()
+        {
+            Cache.Clear();
+            Logged.Clear();
+            _catalog = null;
+        }
 
         public static IReadOnlyList<FacePatch> Get(IPieceCatalog cat, string pieceId, Vector3 scale)
         {
             if (cat == null || string.IsNullOrEmpty(pieceId)) return Array.Empty<FacePatch>();
+            if (!ReferenceEquals(cat, _catalog)) { Clear(); _catalog = cat; }
             var key = (pieceId, scale);
             if (Cache.TryGetValue(key, out var list)) return list;
             try { list = Build(cat, pieceId, scale); }
@@ -36,7 +46,7 @@ namespace MapEditor.Editor
             }
             if (Cache.Count > 2048) Cache.Clear();
             Cache[key] = list;
-            Dump(pieceId, scale, list);
+            if (Plugin.DebugSnapLog != null && Plugin.DebugSnapLog.Value) Dump(pieceId, scale, list);
             return list;
         }
 
@@ -44,7 +54,7 @@ namespace MapEditor.Editor
         {
             if (!cat.TryGet(pieceId, out var t) || t?.Info == null || !t.Prototype)
             {
-                LogOnce(pieceId, $"[Editor] faces: '{pieceId}' 6 faces (box: no prototype)");
+                LogOnce(pieceId, scale, $"[Editor] faces: '{pieceId}' at scale {scale}: 6 faces (box: no prototype)");
                 return BoxFaces(cat, pieceId, scale);
             }
             var root = t.Prototype.transform;
@@ -91,7 +101,7 @@ namespace MapEditor.Editor
                 return RayFaces(cat, pieceId, scale, t, $"{unreadable} unreadable mesh(es)");
             var faces = FaceSnap.FromMesh(verts, tris);
             if (faces.Count == 0) return RayFaces(cat, pieceId, scale, t, "no planar mesh faces");
-            LogOnce(pieceId, $"[Editor] faces: '{pieceId}' {faces.Count} planar faces (mesh: {meshes} mesh(es), {verts.Count} vertices)");
+            LogOnce(pieceId, scale, $"[Editor] faces: '{pieceId}' at scale {scale}: {faces.Count} planar faces (mesh: {meshes} mesh(es), {verts.Count} vertices)");
             return faces;
         }
 
@@ -116,7 +126,7 @@ namespace MapEditor.Editor
                     if (c && c.enabled && !c.isTrigger) cols.Add(c);
                 if (cols.Count == 0)
                 {
-                    LogOnce(pieceId, $"[Editor] faces: '{pieceId}' {6} faces (box: {why}, no colliders)");
+                    LogOnce(pieceId, scale, $"[Editor] faces: '{pieceId}' at scale {scale}: {6} faces (box: {why}, no colliders)");
                     return BoxFaces(cat, pieceId, scale);
                 }
                 int rays = 0;
@@ -137,10 +147,10 @@ namespace MapEditor.Editor
                 var faces = FaceSnap.FromRays(new Vec3(b.min.x, b.min.y, b.min.z), new Vec3(b.max.x, b.max.y, b.max.z), Cast);
                 if (faces.Count == 0)
                 {
-                    LogOnce(pieceId, $"[Editor] faces: '{pieceId}' 6 faces (box: {why}, rays found no faces in {rays} casts)");
+                    LogOnce(pieceId, scale, $"[Editor] faces: '{pieceId}' at scale {scale}: 6 faces (box: {why}, rays found no faces in {rays} casts)");
                     return BoxFaces(cat, pieceId, scale);
                 }
-                LogOnce(pieceId, $"[Editor] faces: '{pieceId}' {faces.Count} planar faces (rays: {why}, {cols.Count} collider(s), {rays} casts)");
+                LogOnce(pieceId, scale, $"[Editor] faces: '{pieceId}' at scale {scale}: {faces.Count} planar faces (rays: {why}, {cols.Count} collider(s), {rays} casts)");
                 return faces;
             }
             finally
@@ -156,7 +166,7 @@ namespace MapEditor.Editor
             return FaceSnap.FromBox(new Vec3(b.Value.min.x, b.Value.min.y, b.Value.min.z), new Vec3(b.Value.max.x, b.Value.max.y, b.Value.max.z));
         }
 
-        // One line per face, once per piece and scale, in the pose frame (debugging the anchor snap).
+        // One line per face, once per piece and scale, in the pose frame ([Editor] DebugSnapLog only).
         private static void Dump(string pieceId, Vector3 scale, List<FacePatch> faces)
         {
             var sb = new System.Text.StringBuilder($"[Editor] faces of '{pieceId}' at scale {scale} (pose frame):");
@@ -169,9 +179,9 @@ namespace MapEditor.Editor
             Plugin.Log.LogInfo(sb.ToString());
         }
 
-        private static void LogOnce(string key, string msg)
+        private static void LogOnce(string pieceId, Vector3 scale, string msg)
         {
-            if (Logged.Add(key)) Plugin.Log.LogInfo(msg);
+            if (Logged.Add((pieceId, scale))) Plugin.Log.LogInfo(msg);
         }
     }
 }

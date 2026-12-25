@@ -38,6 +38,9 @@ namespace MapEditor.Editor
         private float _len;
         private bool _visible;
         private bool _loggedSize;
+        private bool _buildFailed; // latched: a failed Build is not retried every frame
+        private readonly int[] _order = new int[3];
+        private readonly float[] _depth = new float[3];
         private static readonly HashSet<string> Logged = new HashSet<string>();
 
         public bool Visible => _visible;
@@ -55,7 +58,7 @@ namespace MapEditor.Editor
         public void Show(Vector3 centre, Vector3[] axes, int[] colorAxis, Camera cam, int highlight)
         {
             if (!cam) { Hide(); return; }
-            if (!_root && !Build()) return;
+            if (!_root && (_buildFailed || !Build())) return;
             var sc = cam.WorldToScreenPoint(centre);
             if (sc.z <= 0.05f) { Hide(); return; } // behind the camera
             float px = AxisPixels * PixelScale;
@@ -68,14 +71,18 @@ namespace MapEditor.Editor
             float thick = 7f * PixelScale, tip = 17f * PixelScale, mid = 19f * PixelScale, border = 2f * PixelScale;
 
             // Draw the axis farthest from the camera first, so the nearest one is on top.
-            var order = new[] { 0, 1, 2 };
-            var depth = new float[3];
+            var order = _order;
+            var depth = _depth;
             for (int k = 0; k < 3; k++)
             {
+                order[k] = k;
                 _dirs[k] = axes[k].sqrMagnitude > 1e-8f ? axes[k].normalized : Vector3.up;
                 depth[k] = cam.WorldToScreenPoint(centre + _dirs[k] * _len).z;
             }
-            System.Array.Sort(order, (a, b) => depth[b].CompareTo(depth[a]));
+            // Farthest first (3 elements: a manual sort, no allocation).
+            if (depth[order[0]] < depth[order[1]]) (order[0], order[1]) = (order[1], order[0]);
+            if (depth[order[1]] < depth[order[2]]) (order[1], order[2]) = (order[2], order[1]);
+            if (depth[order[0]] < depth[order[1]]) (order[0], order[1]) = (order[1], order[0]);
             for (int n = 0; n < 3; n++)
             {
                 int k = order[n];
@@ -204,6 +211,7 @@ namespace MapEditor.Editor
             {
                 if (Logged.Add("build")) Plugin.Log.LogWarning($"[Editor] scale handles unavailable (logged once): {e}");
                 Dispose();
+                _buildFailed = true;
                 return false;
             }
         }
