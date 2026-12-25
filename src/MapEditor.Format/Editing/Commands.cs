@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MapEditor.Format.Editing
+{
+    public enum EditChangeKind { Added, Removed, Updated, MarkersChanged, MetaChanged, Reset }
+
+    /// <summary>
+    /// One change to the document. <see cref="Indexes"/> are piece indexes in ascending order (empty for markers
+    /// and metadata). For <see cref="EditChangeKind.Removed"/> they are the positions the pieces had before removal,
+    /// otherwise their positions after the change.
+    /// </summary>
+    public readonly struct EditChange
+    {
+        public EditChangeKind Kind { get; }
+        public IReadOnlyList<int> Indexes { get; }
+
+        public EditChange(EditChangeKind kind, params int[] indexes)
+        {
+            Kind = kind;
+            Indexes = indexes;
+        }
+    }
+
+    /// <summary>An undoable edit. A command that reports no changes is not recorded.</summary>
+    public interface IEditCommand
+    {
+        void Do(MapDocument d, List<EditChange> ch);
+        void Undo(MapDocument d, List<EditChange> ch);
+    }
+
+    /// <summary>Appends a piece, or inserts it at <c>at</c>. Ignored when the map is full.</summary>
+    public sealed class AddPiece : IEditCommand
+    {
+        private readonly PieceRef _piece;
+        private readonly int? _at;
+        private int _index;
+
+        public AddPiece(PieceRef p, int? at)
+        {
+            _piece = Copies.Of(p ?? throw new ArgumentNullException(nameof(p)));
+            _at = at;
+        }
+
+        public void Do(MapDocument d, List<EditChange> ch)
+        {
+            if (d.Pieces.Count >= MapSerializer.MaxPieces) return;
+            _index = _at ?? d.Pieces.Count;
+            d.Pieces.Insert(_index, Copies.Of(_piece));
+            ch.Add(new EditChange(EditChangeKind.Added, _index));
+        }
+
+        public void Undo(MapDocument d, List<EditChange> ch)
+        {
+            d.Pieces.RemoveAt(_index);
+            ch.Add(new EditChange(EditChangeKind.Removed, _index));
+        }
+    }
+
+    public sealed class RemovePiece : IEditCommand
+    {
+        private readonly int _index;
+        private PieceRef _removed;
+
+        public RemovePiece(int index) => _index = index;
+
+        public void Do(MapDocument d, List<EditChange> ch)
+        {
+            _removed = d.Pieces[_index];
+            d.Pieces.RemoveAt(_index);
+            ch.Add(new EditChange(EditChangeKind.Removed, _index));
+        }
+
+        public void Undo(MapDocument d, List<EditChange> ch)
+        {
+            d.Pieces.Insert(_index, _removed);
+            ch.Add(new EditChange(EditChangeKind.Added, _index));
+        }
+    }
+
+    /// <summary>Moves or rotates a piece. The session merges quick consecutive ones into one undo step.</summary>
+    public sealed class SetPose : IEditCommand
+    {
+        private readonly Pose _before;
+        private Pose _after;
+
+        public int Index { get; }
+
+        public SetPose(int index, Pose before, Pose after)
+        {
+            Index = index;
+            _before = Copies.Of(before ?? throw new ArgumentNullException(nameof(before)));
+            _after = Copies.Of(after ?? throw new ArgumentNullException(nameof(after)));
+        }
+
+        internal void Absorb(SetPose next) => _after = next._after;
+
+        public void Do(MapDocument d, List<EditChange> ch) => Apply(d, _after, ch);
+        public void Undo(MapDocument d, List<EditChange> ch) => Apply(d, _before, ch);
+
+        private void Apply(MapDocument d, Pose pose, List<EditChange> ch)
+        {
+            var piece = d.Pieces[Index];
+            piece.Pos = Copies.Of(pose.Pos);
+            piece.Rot = Copies.Of(pose.Rot);
+            ch.Add(new EditChange(EditChangeKind.Updated, Index));
+        }
+    }
+
+    public sealed class SetSurface : IEditCommand
+    {
+        private readonly int _index;
+        private readonly string _before, _after;
+
+        public SetSurface(int index, string before, string after)
+        {
+            _index = index;
+            _before = before;
+            _after = after;
+        }
+
+        public void Do(MapDocument d, List<EditChange> ch) => Apply(d, _after, ch);
+        public void Undo(MapDocument d, List<EditChange> ch) => Apply(d, _before, ch);
+
+        private void Apply(MapDocument d, string surface, List<EditChange> ch)
+        {
+            d.Pieces[_index].Surface = surface;
+            ch.Add(new EditChange(EditChangeKind.Updated, _index));
+        }
+    }
+
+    public sealed class SetMarkers : IEditCommand
+    {
+        private readonly Markers _before, _after;
+
+        public SetMarkers(Markers before, Markers after)
+        {
+            _before = Copies.Of(before ?? throw new ArgumentNullException(nameof(before)));
+            _after = Copies.Of(after ?? throw new ArgumentNullException(nameof(after)));
+        }
+
+        public void Do(MapDocument d, List<EditChange> ch) => Apply(d, _after, ch);
+        public void Undo(MapDocument d, List<EditChange> ch) => Apply(d, _before, ch);
+
+        private static void Apply(MapDocument d, Markers markers, List<EditChange> ch)
+        {
+            d.Markers = Copies.Of(markers);
+            ch.Add(new EditChange(EditChangeKind.MarkersChanged));
+        }
+    }
+
+    /// <summary>The map's editable metadata.</summary>
+    public sealed class MapMeta
+    {
+        public string Name { get; set; }
+        public string Id { get; set; }
+        public string Author { get; set; }
+        public string Version { get; set; }
+        public float DeathDepth { get; set; }
+
+        public static MapMeta From(MapDocument d) => new MapMeta
+        {
+            Name = d.Name,
+            Id = d.Id,
+            Author = d.Author,
+            Version = d.Version,
+            DeathDepth = d.DeathDepth,
+        };
+
+        internal MapMeta Copy() => (MapMeta)MemberwiseClone();
+    }
+
+    public sealed class SetMeta : IEditCommand
+    {
+        private readonly MapMeta _before, _after;
+
+        public SetMeta(MapMeta before, MapMeta after)
+        {
+            _before = (before ?? throw new ArgumentNullException(nameof(before))).Copy();
+            _after = (after ?? throw new ArgumentNullException(nameof(after))).Copy();
+        }
+
+        public void Do(MapDocument d, List<EditChange> ch) => Apply(d, _after, ch);
+        public void Undo(MapDocument d, List<EditChange> ch) => Apply(d, _before, ch);
+
+        private static void Apply(MapDocument d, MapMeta m, List<EditChange> ch)
+        {
+            d.Name = m.Name;
+            d.Id = m.Id;
+            d.Author = m.Author;
+            d.Version = m.Version;
+            d.DeathDepth = m.DeathDepth;
+            ch.Add(new EditChange(EditChangeKind.MetaChanged));
+        }
+    }
+
+    /// <summary>Appends offset copies of the pieces. Ignored as a whole if they would not all fit.</summary>
+    public sealed class Paste : IEditCommand
+    {
+        private readonly List<PieceRef> _pieces;
+        private int _start;
+
+        public Paste(IEnumerable<PieceRef> pieces, Vec3 offset)
+        {
+            _pieces = (pieces ?? throw new ArgumentNullException(nameof(pieces))).Select(Copies.Of).ToList();
+            foreach (var p in _pieces)
+            {
+                p.Pos[0] += offset.X;
+                p.Pos[1] += offset.Y;
+                p.Pos[2] += offset.Z;
+            }
+        }
+
+        public void Do(MapDocument d, List<EditChange> ch)
+        {
+            if (_pieces.Count == 0 || d.Pieces.Count + _pieces.Count > MapSerializer.MaxPieces) return;
+            _start = d.Pieces.Count;
+            d.Pieces.AddRange(_pieces.Select(Copies.Of));
+            ch.Add(new EditChange(EditChangeKind.Added, Range()));
+        }
+
+        public void Undo(MapDocument d, List<EditChange> ch)
+        {
+            d.Pieces.RemoveRange(_start, _pieces.Count);
+            ch.Add(new EditChange(EditChangeKind.Removed, Range()));
+        }
+
+        private int[] Range() => Enumerable.Range(_start, _pieces.Count).ToArray();
+    }
+
+    // Documents hold mutable arrays; history and clipboard must never share them.
+    internal static class Copies
+    {
+        public static float[] Of(float[] a) => (float[])a?.Clone();
+
+        public static PieceRef Of(PieceRef p) => new PieceRef
+        {
+            Piece = p.Piece,
+            Pos = Of(p.Pos),
+            Rot = Of(p.Rot),
+            Scale = Of(p.Scale),
+            Surface = p.Surface,
+        };
+
+        public static Pose Of(Pose p) => p == null ? null : new Pose { Pos = Of(p.Pos), Rot = Of(p.Rot) };
+
+        public static Markers Of(Markers m) => new Markers
+        {
+            Start = Of(m.Start),
+            Finish = Of(m.Finish),
+            Podium = Of(m.Podium),
+            Checkpoints = m.Checkpoints?.Select(Of).ToList() ?? new List<Pose>(),
+        };
+    }
+}
