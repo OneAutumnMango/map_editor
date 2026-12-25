@@ -92,6 +92,10 @@ namespace MapEditor.Editor.UI
             Hint(_row2, "Hints", hintControls.Count > 0 ? hintControls.Select(c => (c, (string)null)) : new[] { K(kb?.tKey, "T") });
             string exit;
             try { exit = Plugin.EditorToggleKey.Value.ToString(); } catch { exit = "F7"; }
+            string drive;
+            try { drive = Plugin.EditorTestDriveKey.Value.ToString(); } catch { drive = "F5"; }
+            Hint(_row2, "Test from cursor", new[] { K(null, drive) });
+            Hint(_row2, "Clear trail", new[] { K(kb?.backspaceKey, "Backspace") });
             Hint(_row2, "Exit", new[] { K(null, exit) });
         }
 

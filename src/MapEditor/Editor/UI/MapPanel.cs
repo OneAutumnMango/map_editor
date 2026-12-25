@@ -13,12 +13,12 @@ using UnityEngine.UI;
 namespace MapEditor.Editor.UI
 {
     /// <summary>
-    /// What the map panel's file and test buttons do. Save/load and test drive belong to the next task (E5), which
-    /// assigns these; until then a button shows a toast. <see cref="Save"/> is also Ctrl+S.
+    /// What the map panel's file and test buttons do (assigned by <see cref="MapFiles"/>, E5); while one is null its
+    /// button shows a toast. <see cref="Save"/> is also Ctrl+S.
     /// </summary>
     public static class EditorUiActions
     {
-        public static Action New, Save, SaveAs, TestDrive;
+        public static Action New, Save, SaveAs, TestDrive, ClearTrail, SetActive;
         public static Action<MapEntry> Load;
 
         internal static void Run(Action a, string what)
@@ -40,7 +40,7 @@ namespace MapEditor.Editor.UI
         private readonly TMP_InputField _name, _id, _author, _version, _depth;
         private readonly TextMeshProUGUI _dirty, _gridSize, _angleStep;
         private readonly TMP_Dropdown _load;
-        private readonly Button _place, _move, _start, _finish, _grid, _angle;
+        private readonly Button _place, _move, _start, _finish, _grid, _angle, _setActive;
         private readonly List<MapEntry> _loadEntries = new List<MapEntry>();
         private IReadOnlyList<MapEntry> _loadSource;
         private EditorController _ctrl;
@@ -75,6 +75,7 @@ namespace MapEditor.Editor.UI
             _load = UiKit.Dropdown(r2, "Load", OnLoadPicked, 190);
             UiKit.Button(r2, "Save", () => EditorUiActions.Run(EditorUiActions.Save, "Save"), 70);
             UiKit.Button(r2, "Save As", () => EditorUiActions.Run(EditorUiActions.SaveAs, "Save As"), 90);
+            _setActive = UiKit.Button(r2, "Set active", () => EditorUiActions.Run(EditorUiActions.SetActive, "Set active"), 100);
             Gap(r2);
             Label(r2, "Mode");
             _place = UiKit.Button(r2, "Place", () => SetMode(CursorMode.Place), 70);
@@ -90,6 +91,7 @@ namespace MapEditor.Editor.UI
             _angleStep = st.GetComponentInChildren<TextMeshProUGUI>();
             var flex = UiKit.Rect(r2, "Flex");
             UiKit.Size(flex.gameObject, 0, -1, 1);
+            UiKit.Button(r2, "Clear trail", () => EditorUiActions.Run(EditorUiActions.ClearTrail, "Clear trail"), 100);
             var test = UiKit.Button(r2, "Test drive", () => EditorUiActions.Run(EditorUiActions.TestDrive, "Test drive"), 120);
             ((Image)test.targetGraphic).color = new Color(0.16f, 0.45f, 0.25f, 1f);
         }
@@ -133,6 +135,7 @@ namespace MapEditor.Editor.UI
                 bool dirty = _ctrl.Session.Dirty;
                 _dirty.text = dirty ? "\u25CF unsaved" : "saved";
                 _dirty.color = dirty ? UiKit.Accent : UiKit.DimText;
+                if (_setActive) UiKit.SetOn(_setActive, _ctrl.Files != null && _ctrl.Files.IsActiveMap);
             }
             var c = _ctrl?.Placement;
             if (c == null) return;

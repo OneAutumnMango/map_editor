@@ -58,6 +58,7 @@ namespace MapEditor.Editor
             _session = s ?? throw new ArgumentNullException(nameof(s));
             var doc = s.Doc;
             _objects.Clear();
+            _surfaces.Clear(); // a re-attach after a rebuild: the old objects are gone
             for (int i = 0; i < doc.Pieces.Count; i++) _objects.Add(null);
 
             if (builtRootOrNull)

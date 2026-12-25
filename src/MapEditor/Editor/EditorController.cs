@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Game;
+using Game.Levels;
 using MapEditor.Building;
 using MapEditor.Catalog;
 using MapEditor.Format;
@@ -47,6 +48,12 @@ namespace MapEditor.Editor
         /// <summary>Placement cursor while Editing; null otherwise.</summary>
         public PlacementCursor Placement { get; private set; }
         public Picker Picker { get; private set; }
+        /// <summary>The file <see cref="Session"/> was loaded from or last saved to (it may overwrite only that one); null for a new map.</summary>
+        public string SessionFile { get; internal set; }
+        /// <summary>Save, load and new (E5).</summary>
+        public MapFiles Files { get; private set; }
+        /// <summary>Test drive and its trail (E5).</summary>
+        public TestDrive Drive { get; private set; }
 
         private bool _entered; // something was taken over (also during a failed TryEnter)
         private bool _rbSaved, _prevKinematic;
@@ -56,6 +63,8 @@ namespace MapEditor.Editor
         private bool _cursorSaved, _prevCursorVisible;
         private CursorLockMode _prevLock;
         private bool _loggedUpdateError;
+        private readonly System.Collections.Generic.Queue<(string what, Action a)> _deferred =
+            new System.Collections.Generic.Queue<(string, Action)>();
 
         public static void Init(GameObject host)
         {
@@ -67,12 +76,16 @@ namespace MapEditor.Editor
         {
             Instance = this;
             USceneManager.sceneUnloaded += OnSceneUnloaded;
+            InitLevelPatch.Rebuilt += OnLevelRebuilt;
+            Files = new MapFiles(this);
+            Drive = new TestDrive(this);
             UI.EditorCanvas.Init(this);
         }
 
         private void OnDestroy()
         {
             USceneManager.sceneUnloaded -= OnSceneUnloaded;
+            InitLevelPatch.Rebuilt -= OnLevelRebuilt;
             Exit();
             if (Instance == this) Instance = null;
         }
@@ -84,11 +97,16 @@ namespace MapEditor.Editor
                 Plugin.Log.LogInfo($"[Editor] scene '{scene.name}' unloaded: leaving the editor");
                 Exit();
             }
-            DropSession();
+            // Only when the level went (its live root with it): an unrelated additive scene keeps the session and
+            // the editor's build override.
+            if (Scene == null || !Scene.Root || Scene.Root.gameObject.scene.handle == scene.handle) DropSession();
         }
 
         private void DropSession()
         {
+            // The editor's build override belongs to the session: without one the ActiveMap decides again.
+            InitLevelPatch.ClearEditorMap();
+            Drive?.ForgetTrail();
             if (Scene == null && Session == null) return;
             try
             {
@@ -99,6 +117,7 @@ namespace MapEditor.Editor
             catch (Exception e) { Plugin.Log.LogError($"[Editor] dropping the live scene failed: {e}"); }
             Scene = null;
             Session = null;
+            SessionFile = null;
             Picker = null;
         }
 
@@ -108,8 +127,10 @@ namespace MapEditor.Editor
         {
             try
             {
-                // Not while typing: the toggle key can be rebound to a letter.
-                if (MapEditor.Input.Keys.WasPressed(Plugin.EditorToggleKey.Value) && !(Mode != EditorMode.Off && Input.UiHasTextFocus))
+                RunDeferred();
+                // Not while typing: the keys can be rebound to letters.
+                bool typing = Mode != EditorMode.Off && Input.UiHasTextFocus;
+                if (MapEditor.Input.Keys.WasPressed(Plugin.EditorToggleKey.Value) && !typing)
                 {
                     if (Mode == EditorMode.Off)
                     {
@@ -119,7 +140,13 @@ namespace MapEditor.Editor
                             UI.Toast.Show($"Can't open the editor: {reason}", 4);
                         }
                     }
-                    else Exit();
+                    else if (Mode == EditorMode.TestDrive) Drive.Stop();
+                    else if (Files.ConfirmLeave()) Exit();
+                }
+                else if (Mode != EditorMode.Off && !typing && MapEditor.Input.Keys.WasPressed(Plugin.EditorTestDriveKey.Value))
+                {
+                    if (Mode == EditorMode.Editing) Drive.Start(fromCursor: true);
+                    else Drive.Stop();
                 }
                 if (Mode == EditorMode.Off) return;
 
@@ -134,7 +161,9 @@ namespace MapEditor.Editor
                     Input.Reassert();
                     Placement?.Tick(Time.unscaledDeltaTime);
                     Camera?.Tick(Input);
+                    if (Input.ClearTrail) Drive.ClearTrail();
                 }
+                else if (Mode == EditorMode.TestDrive) Drive.Tick();
             }
             catch (Exception e)
             {
@@ -163,6 +192,37 @@ namespace MapEditor.Editor
             rb.isKinematic = true;
             rb.position = _parkPos;
             rb.rotation = _parkRot;
+        }
+
+        /// <summary>
+        /// The game teleported the parked car (respawn, round restart; <see cref="EditorTeleportPatch"/>): park it
+        /// there instead of snapping it back, and drop the motion saved on entry so exiting does not restore it.
+        /// </summary>
+        internal void RecaptureParkIfParked(Rigidbody rb)
+        {
+            if (Mode != EditorMode.Editing || !_parkedBody || !ReferenceEquals(rb, _parkedBody)) return;
+            _parkPos = rb.position;
+            _parkRot = rb.rotation;
+            _prevVelocity = _prevAngularVelocity = Vector3.zero;
+            Plugin.Log.LogInfo($"[Editor] the game moved the car to {_parkPos}: parked there, saved motion cleared");
+        }
+
+        /// <summary>Runs <paramref name="a"/> at the start of the next editor frame (UI callbacks must not rebuild the level mid-click).</summary>
+        internal void Defer(string what, Action a) => _deferred.Enqueue((what, a));
+
+        private void RunDeferred()
+        {
+            int n = _deferred.Count;
+            while (n-- > 0)
+            {
+                var (what, a) = _deferred.Dequeue();
+                try { a(); }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogError($"[Editor] {what} failed: {e}");
+                    UI.Toast.Show($"{what} failed: {e.Message}", 5);
+                }
+            }
         }
 
         private bool ShouldLeave(out string why)
@@ -218,15 +278,30 @@ namespace MapEditor.Editor
         {
             _entered = true;
             Player = player;
+            TakeOver(player, keepVelocity: true);
 
+            // 5. Document, live scene and placement cursor.
+            OpenSession(player);
+            var rb = player.controller.sphereRigidbody;
+            var fwd = Vector3.ProjectOnPlane(rb.rotation * Vector3.forward, Vector3.up);
+            var yaw = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
+            CreatePlacement(yaw, null);
+        }
+
+        /// <summary>
+        /// Steps 1-4 of entering: input, car park, cursor, camera. <paramref name="keepVelocity"/> false (back from a
+        /// test drive) parks the car where it is now and saves zero motion, so exiting does not replay stale motion.
+        /// </summary>
+        private void TakeOver(PlayerData player, bool keepVelocity)
+        {
             // 1. Input: save the map, switch to ObstaclePlacement, subscribe.
             Input.Attach(player.inputs);
 
             // 2. Car: save the rigidbody state, park it.
             var rb = player.controller.sphereRigidbody;
             _prevKinematic = rb.isKinematic;
-            _prevVelocity = rb.velocity;
-            _prevAngularVelocity = rb.angularVelocity;
+            _prevVelocity = keepVelocity ? rb.velocity : Vector3.zero;
+            _prevAngularVelocity = keepVelocity ? rb.angularVelocity : Vector3.zero;
             _parkPos = rb.position;
             _parkRot = rb.rotation;
             _parkedBody = rb;
@@ -240,23 +315,183 @@ namespace MapEditor.Editor
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.None;
 
-            // 4. Camera on an editor-owned target at the car.
-            Target = new GameObject("MapEditorCursorTarget").transform;
-            Target.position = rb.position;
+            // 4. Camera on an editor-owned target (kept across a test drive, so the cursor comes back where it was).
+            if (!Target)
+            {
+                Target = new GameObject("MapEditorCursorTarget").transform;
+                Target.position = rb.position;
+            }
             Camera = new EditorCamera(player);
             Input.LookAround += Camera.OnLook;
             Input.Zoom += Camera.OnZoom;
             Input.VerticalZoom += Camera.OnVerticalZoom;
             Input.OrbitReleased += Camera.OnOrbitReleased;
             Camera.Enable(Target);
+        }
 
-            // 5. Document, live scene and placement cursor.
-            OpenSession(player);
+        private void CreatePlacement(Quaternion yaw, CursorSettings settings)
+        {
             var cam = Camera;
             Picker = new Picker(Scene, () => cam != null && cam.Camera ? cam.Camera : UnityEngine.Camera.main);
-            var fwd = Vector3.ProjectOnPlane(rb.rotation * Vector3.forward, Vector3.up);
-            var yaw = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
             Placement = new PlacementCursor(Session, Scene, Picker, Input, Camera, Target, PieceCatalog.Instance, yaw);
+            settings?.ApplyTo(Placement);
+        }
+
+        /// <summary>Cursor settings carried across a test drive or a session change.</summary>
+        private sealed class CursorSettings
+        {
+            private string _piece;
+            private CursorMode _mode;
+            private CursorSpeed _speed;
+            private bool _gridOn, _angleOn;
+            private float _gridSize, _angleStep;
+            public Quaternion Rotation;
+
+            public static CursorSettings From(PlacementCursor c) => c == null ? null : new CursorSettings
+            {
+                _piece = c.CurrentPieceId, _mode = c.Mode, _speed = c.Speed, _gridOn = c.GridOn, _angleOn = c.AngleOn,
+                _gridSize = c.GridSize, _angleStep = c.AngleStep, Rotation = c.Rotation,
+            };
+
+            public void ApplyTo(PlacementCursor c)
+            {
+                c.Speed = _speed;
+                c.GridSize = _gridSize;
+                c.AngleStep = _angleStep;
+                c.GridOn = _gridOn;
+                c.AngleOn = _angleOn;
+                if (_piece != null) c.CurrentPieceId = _piece;
+                c.Mode = _mode;
+            }
+        }
+
+        // ------------------------------------------------------------ test drive / session change (E5)
+
+        /// <summary>
+        /// Leaves Editing for a test drive and keeps the editor state (session, live scene, cursor target): the
+        /// cursor is disposed, the camera and input are given back, and the car is released with no motion.
+        /// </summary>
+        internal void SuspendForTestDrive()
+        {
+            if (Mode != EditorMode.Editing) throw new InvalidOperationException("not editing");
+            _suspended = CursorSettings.From(Placement);
+            var placement = Placement;
+            Placement = null;
+            Step("placement", () => placement?.Dispose());
+            ReleaseCameraAndInput();
+            Step("car", () =>
+            {
+                var rb = _parkedBody;
+                _parkedBody = null;
+                _rbSaved = false;
+                if (!rb) return;
+                rb.isKinematic = false;
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            });
+            RestoreCursor();
+            SetMode(EditorMode.TestDrive);
+        }
+
+        private CursorSettings _suspended;
+
+        /// <summary>Back from a test drive: takes input, car (parked where it is now), cursor and camera again.</summary>
+        internal void ResumeEditing()
+        {
+            if (Mode != EditorMode.TestDrive) return;
+            if (!Player || !Player.controller || !Player.controller.sphereRigidbody || !Player.inputs)
+            {
+                Exit();
+                return;
+            }
+            try
+            {
+                TakeOver(Player, keepVelocity: false);
+                if (Session == null || Scene == null) OpenSession(Player);
+                CreatePlacement(_suspended?.Rotation ?? Quaternion.identity, _suspended);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Editor] returning to the editor failed: {e}");
+                UI.Toast.Show($"Returning to the editor failed: {e.Message}", 5);
+                Exit();
+                return;
+            }
+            _suspended = null;
+            SetMode(EditorMode.Editing);
+            Plugin.Log.LogInfo("[Editor] back to editing");
+        }
+
+        /// <summary>
+        /// Replaces the edited document (New, Load) while Editing and shows it: <paramref name="build"/> rebuilds the
+        /// level in place with a snapshot of it; otherwise the level goes back to stock with the pieces live.
+        /// </summary>
+        internal void ReplaceSession(MapDocument doc, string file, bool build)
+        {
+            if (Mode != EditorMode.Editing) throw new InvalidOperationException("not editing");
+            var settings = CursorSettings.From(Placement);
+            var placement = Placement;
+            Placement = null;
+            Step("placement", () => placement?.Dispose());
+            Scene?.Detach();
+            if (Scene == null) Scene = new LiveScene(PieceCatalog.Instance);
+            Session = new EditSession(doc);
+            SessionFile = file;
+            try
+            {
+                if (build)
+                {
+                    InitLevelPatch.SetEditorMap(MapFileRules.Snapshot(doc));
+                    LevelManager.InitLevel(); // the Rebuilt hook attaches the live scene to the new root
+                }
+                else
+                {
+                    InitLevelPatch.SetEditorMap(null);
+                    if (MapBuilder.LastRoot) LevelManager.InitLevel(); // back to stock
+                    else OnLevelRebuilt();
+                }
+                if (!ReferenceEquals(Scene.Session, Session)) OnLevelRebuilt(); // the hook did not run: attach now
+            }
+            finally
+            {
+                CreatePlacement(settings?.Rotation ?? Quaternion.identity, settings);
+            }
+            Plugin.Log.LogInfo($"[Editor] editing '{doc.Id}' ({doc.Pieces.Count} pieces, {(file != null ? file : "new map")})");
+        }
+
+        /// <summary>
+        /// After every <c>LevelManager.InitLevel</c> (test drive, Load/New, a round restart): re-attaches the live
+        /// scene to the current map root, so the editor never edits a destroyed root and nothing is doubled. The
+        /// editor's own root (a map not built yet) is destroyed once the build shows the same pieces.
+        /// </summary>
+        private void OnLevelRebuilt()
+        {
+            try
+            {
+                if (Scene == null || Session == null) return;
+                var built = MapBuilder.LastRoot;
+                var builtRoot = built ? built.transform : null;
+                bool sameSession = ReferenceEquals(Scene.Session, Session);
+                if (sameSession && Scene.Root && (Scene.Adopted ? Scene.Root == builtRoot : !built)) return; // unchanged
+
+                var oldRoot = Scene.Root;
+                bool oldOwn = oldRoot && !Scene.Adopted;
+                bool ours = built && InitLevelPatch.EditorOverride && InitLevelPatch.BuiltDoc != null &&
+                            ReferenceEquals(InitLevelPatch.BuiltDoc, InitLevelPatch.EditorMap);
+                if (built && !ours)
+                    Plugin.Log.LogWarning($"[Editor] the level was rebuilt with map '{InitLevelPatch.BuiltMapId}', not the editor's; the edited pieces are shown on top");
+
+                // Our own root goes unless it keeps showing this session on a stock level.
+                if (oldOwn && oldRoot != builtRoot && (built || !sameSession))
+                {
+                    Scene.Detach();
+                    oldRoot.gameObject.SetActive(false);
+                    Destroy(oldRoot.gameObject);
+                }
+                Scene.Attach(Session, ours ? builtRoot : null);
+                Plugin.Log.LogInfo($"[Editor] live scene re-attached after the level rebuild ({(ours ? "built map root" : "own root")}, {Scene.Count} pieces)");
+            }
+            catch (Exception e) { Plugin.Log.LogError($"[Editor] re-attaching the live scene failed: {e}"); }
         }
 
         /// <summary>
@@ -279,13 +514,21 @@ namespace MapEditor.Editor
             {
                 doc = CloneDoc(builtDoc);
                 root = built.transform;
+                // The map's own file, so Save may overwrite it.
+                var repo = MapEditor.Discovery.MapRepository.Instance;
+                if (repo != null && repo.TryGet(builtDoc.Id, out var entry)) SessionFile = entry.FilePath;
             }
             else doc = NewDoc(player);
+            // The level keeps showing this session's build (the same document: no rebuild) until the session ends.
+            InitLevelPatch.SetEditorMap(root ? builtDoc : null);
             Session = new EditSession(doc);
             Scene = new LiveScene(PieceCatalog.Instance);
             Scene.Attach(Session, root);
             Plugin.Log.LogInfo($"[Editor] editing '{doc.Id}' ({doc.Pieces.Count} pieces, {(root ? "built map" : "new map")})");
         }
+
+        /// <summary>A new empty document for the current level, its start marker at the car (MapFiles.New).</summary>
+        internal MapDocument CreateNewDoc() => NewDoc(Player);
 
         private static MapDocument NewDoc(PlayerData player)
         {
@@ -299,6 +542,7 @@ namespace MapEditor.Editor
                 Name = "Untitled",
                 Author = "",
                 Version = "1.0.0",
+                Difficulty = 1,
                 Host = InitLevelPatch.HostNameFor(LiveScene.LevelDef()),
                 GameBuild = Application.buildGUID,
                 Markers = new Markers { Start = new Pose { Pos = new[] { p.x, p.y, p.z }, Rot = new[] { rot.x, rot.y, rot.z, rot.w } } },
@@ -339,17 +583,8 @@ namespace MapEditor.Editor
             Placement = null;
             Step("placement", () => placement?.Dispose());
 
-            var cam = Camera;
-            Step("camera", () =>
-            {
-                if (cam == null) return;
-                Input.LookAround -= cam.OnLook;
-                Input.Zoom -= cam.OnZoom;
-                Input.VerticalZoom -= cam.OnVerticalZoom;
-                Input.OrbitReleased -= cam.OnOrbitReleased;
-                cam.Disable(instant: true);
-            });
-            Step("input", () => Input.Detach());
+            _suspended = null;
+            ReleaseCameraAndInput();
             Step("car", () =>
             {
                 _parkedBody = null;
@@ -360,16 +595,9 @@ namespace MapEditor.Editor
                 rb.isKinematic = _prevKinematic;
                 if (!_prevKinematic) { rb.velocity = _prevVelocity; rb.angularVelocity = _prevAngularVelocity; }
             });
-            Step("cursor", () =>
-            {
-                if (!_cursorSaved) return;
-                _cursorSaved = false;
-                Cursor.visible = _prevCursorVisible;
-                Cursor.lockState = _prevLock;
-            });
+            RestoreCursor();
             Step("target", () => { if (Target) Destroy(Target.gameObject); });
 
-            Camera = null;
             Target = null;
             Player = null;
             if (was != EditorMode.Off)
@@ -377,6 +605,33 @@ namespace MapEditor.Editor
                 Plugin.Log.LogInfo($"[Editor] closed (was {was})");
                 Step("ModeChanged", () => ModeChanged?.Invoke(EditorMode.Off));
             }
+        }
+
+        private void ReleaseCameraAndInput()
+        {
+            var cam = Camera;
+            Camera = null;
+            Step("camera", () =>
+            {
+                if (cam == null) return;
+                Input.LookAround -= cam.OnLook;
+                Input.Zoom -= cam.OnZoom;
+                Input.VerticalZoom -= cam.OnVerticalZoom;
+                Input.OrbitReleased -= cam.OnOrbitReleased;
+                cam.Disable(instant: true);
+            });
+            Step("input", () => Input.Detach());
+        }
+
+        private void RestoreCursor()
+        {
+            Step("cursor", () =>
+            {
+                if (!_cursorSaved) return;
+                _cursorSaved = false;
+                Cursor.visible = _prevCursorVisible;
+                Cursor.lockState = _prevLock;
+            });
         }
 
         private void SetMode(EditorMode m)

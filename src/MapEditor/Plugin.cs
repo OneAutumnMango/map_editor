@@ -40,7 +40,7 @@ namespace MapEditor
             EditorToggleKey = Config.Bind("Editor", "ToggleKey", new KeyboardShortcut(KeyCode.F7),
                 "Opens or closes the in-game map editor (solo or local host, in a race; time trial recommended).");
             EditorTestDriveKey = Config.Bind("Editor", "TestDriveKey", new KeyboardShortcut(KeyCode.F5),
-                "In the editor: test drive the map from the cursor or the start.");
+                "In the editor: test drive the map from the cursor (the Test drive button starts from the Start marker). While test driving, this key or the toggle key returns to the editor.");
 
             Harmony = new Harmony("slipskid.mapeditor");
             Harmony.PatchAll(typeof(Plugin).Assembly);
@@ -105,7 +105,8 @@ namespace MapEditor
         /// <summary>ActiveMap trimmed and lower-cased (map ids are lowercase, see MapValidator); empty when unset.</summary>
         private static string NormalizedActiveMap() => (ActiveMap.Value ?? "").Trim().ToLowerInvariant();
 
-        private void Rescan(string why)
+        /// <summary>Rescans the map folders and re-applies the ActiveMap (also used by the editor after a save).</summary>
+        internal void Rescan(string why)
         {
             Log.LogInfo($"Rescanning maps ({why})");
             MapRepository.Instance.Rescan();

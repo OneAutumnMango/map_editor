@@ -66,6 +66,8 @@ namespace MapEditor.Editor
         public bool Duplicate => Key(k => Ctrl(k) && k.dKey.wasPressedThisFrame);
         public bool Delete => Key(k => k.deleteKey.wasPressedThisFrame);
         public bool Save => Key(k => Ctrl(k) && k.sKey.wasPressedThisFrame);
+        /// <summary>Backspace: clear the test-drive trail (E5). Not in the ObstaclePlacement map.</summary>
+        public bool ClearTrail => Key(k => k.backspaceKey.wasPressedThisFrame && !Ctrl(k));
         /// <summary>Tab: show or hide the palette (E4).</summary>
         public bool TogglePalette => Key(k => k.tabKey.wasPressedThisFrame && !Ctrl(k));
         /// <summary>The map's ToggleInputHints action (T / L3, rebinds kept); T on the keyboard if the action is missing.</summary>

@@ -32,3 +32,33 @@ namespace MapEditor.Editor
         }
     }
 }
+
+namespace MapEditor.Editor
+{
+    /// <summary>
+    /// <c>SphereCarController.Teleport</c> is how the game moves the car on respawn, round restart and
+    /// <c>PlacePlayerAtSpawn</c> (GameManager.cs:648-654). While Editing, the park would pin the car back to its
+    /// entry pose; the postfix re-captures the park pose there instead and zeroes the motion restored on exit.
+    /// </summary>
+    [HarmonyPatch(typeof(SphereCarController), nameof(SphereCarController.Teleport))]
+    internal static class EditorTeleportPatch
+    {
+        private static bool _logged;
+
+        private static void Postfix(SphereCarController __instance)
+        {
+            var ed = EditorController.Instance;
+            if (!ed || ed.Mode != EditorMode.Editing) return;
+            try
+            {
+                if (__instance && __instance.sphereRigidbody) ed.RecaptureParkIfParked(__instance.sphereRigidbody);
+            }
+            catch (Exception e)
+            {
+                if (_logged) return;
+                _logged = true;
+                Plugin.Log.LogError($"[Editor] re-capturing the park pose failed: {e}");
+            }
+        }
+    }
+}

@@ -43,6 +43,26 @@ namespace MapEditor.Patches
 
         // True while ResumeInitLevel re-enters InitLevel after a hold, so the prefix does not hold again.
         private static bool _resuming;
+        // True when the prefix held InitLevel (the original did not run): no Rebuilt event for that call.
+        private static bool _held;
+
+        /// <summary>
+        /// Editor override (solo/local host only): while <see cref="EditorOverride"/> is set, the host builds
+        /// <see cref="EditorMap"/> (null = the stock level) instead of <see cref="PendingMap"/>. The editor owns it
+        /// while it has a session on the loaded level, so round restarts keep showing the edited map and an
+        /// ActiveMap rescan (a save, F8) does not swap the level under the editor. <see cref="PendingMap"/> stays
+        /// the ActiveMap channel that <see cref="MapSync"/> announces. Ignored on clients and when a remote client
+        /// is connected.
+        /// </summary>
+        public static bool EditorOverride { get; private set; }
+        public static MapDocument EditorMap { get; private set; }
+
+        public static void SetEditorMap(MapDocument doc) { EditorOverride = true; EditorMap = doc; }
+        public static void ClearEditorMap() { EditorOverride = false; EditorMap = null; }
+
+        /// <summary>Raised after each <c>LevelManager.InitLevel</c> that ran (not held): the map root may have changed.</summary>
+        public static event Action Rebuilt;
+        private static bool _loggedOverrideIgnored;
 
         /// <summary>Runs <c>LevelManager.InitLevel</c> (this prefix included) after <see cref="MapSync"/> held it.</summary>
         public static void ResumeInitLevel()
@@ -56,13 +76,17 @@ namespace MapEditor.Patches
         [HarmonyPrefix]
         private static bool Prefix()
         {
+            _held = false;
             try
             {
                 var def = UnityEngine.Object.FindObjectOfType<LevelDefinition>();
                 if (def == null) return true;
 
                 if (!_resuming && MapSync.ShouldHoldInitLevel(def) && MapSync.HoldInitLevel(def))
+                {
+                    _held = true;
                     return false;
+                }
                 BuildForLevel(def);
             }
             catch (Exception e)
@@ -70,6 +94,14 @@ namespace MapEditor.Patches
                 Plugin.Log.LogError($"InitLevel map hook failed: {e}");
             }
             return true;
+        }
+
+        [HarmonyPostfix]
+        private static void Postfix()
+        {
+            if (_held) return;
+            try { Rebuilt?.Invoke(); }
+            catch (Exception e) { Plugin.Log.LogError($"InitLevel rebuilt handler failed: {e}"); }
         }
 
         private static void BuildForLevel(LevelDefinition def)
@@ -84,7 +116,18 @@ namespace MapEditor.Patches
                                    (PendingMap != null && !ReferenceEquals(PendingMap, doc) ? $"; own ActiveMap '{PendingMap.Id}' ignored (the host decides)" : ""));
             }
             else
+            {
                 MapSync.AnnounceBeforeBuild();
+                if (EditorOverride)
+                {
+                    if (!HasRemoteClients()) doc = EditorMap;
+                    else if (!_loggedOverrideIgnored)
+                    {
+                        _loggedOverrideIgnored = true;
+                        Plugin.Log.LogWarning("[Editor] a remote client is connected: the editor's map is ignored, building the ActiveMap");
+                    }
+                }
+            }
 
             // Same level instance as the last build: undo that build unless the same document is still wanted.
             if (_builtDef != null && _builtDef == def)
@@ -142,6 +185,18 @@ namespace MapEditor.Patches
             }
             else
                 Plugin.Log.LogError($"Map '{doc.Id}' failed to build on '{doc.Host}'; level stays stock");
+        }
+
+        private static bool HasRemoteClients()
+        {
+            try
+            {
+                var nm = Unity.Netcode.NetworkManager.Singleton;
+                if (nm == null || !nm.IsServer) return false;
+                foreach (var id in nm.ConnectedClientsIds) if (id != nm.LocalClientId) return true;
+                return false;
+            }
+            catch (Exception) { return true; } // fail closed: never build an unsaved map for others
         }
 
         /// <summary>True when <paramref name="host"/> (a map's host level name) names the level of <paramref name="def"/>.</summary>
