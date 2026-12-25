@@ -454,11 +454,12 @@ namespace MapEditor.Editor
             private bool _gridOn, _angleOn;
             private float _gridSize, _angleStep;
             public Quaternion Rotation;
+            public Vector3 Pivot;
 
             public static CursorSettings From(PlacementCursor c) => c == null ? null : new CursorSettings
             {
                 _piece = c.CurrentPieceId, _mode = c.Mode, _speed = c.Speed, _gridOn = c.GridOn, _angleOn = c.AngleOn,
-                _gridSize = c.GridSize, _angleStep = c.AngleStep, Rotation = c.Rotation,
+                _gridSize = c.GridSize, _angleStep = c.AngleStep, Rotation = c.Rotation, Pivot = c.Position,
             };
 
             public void ApplyTo(PlacementCursor c)
@@ -470,6 +471,7 @@ namespace MapEditor.Editor
                 c.AngleOn = _angleOn;
                 if (_piece != null) c.CurrentPieceId = _piece;
                 c.Mode = _mode;
+                c.PlaceAt(Pivot); // the camera target is the piece centre now, not the pivot the cursor starts from
             }
         }
 

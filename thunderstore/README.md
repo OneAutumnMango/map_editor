@@ -63,7 +63,9 @@ Editor keys (mouse and keyboard):
 
 The camera also orbits with the gamepad right stick or numpad 4, 6, 8, 2, and zooms with the d-pad.
 
-Every rotation (sphere, yaw / pitch, quarter turn, angle snap and the Selection panel's rotation fields) turns a piece about its centre, so it stays in place instead of swinging round a corner. With angle snap on, the sphere still turns smoothly underneath and the piece shows and keeps the snapped angle. A sphere drag on a selected piece is one undo step. The Start and Finish markers only turn about the vertical axis: holding RMB or Alt turns them with the mouse or A / D.
+Every rotation (sphere, yaw / pitch, quarter turn, angle snap and the Selection panel's rotation fields) turns a piece about its centre, so it stays in place instead of swinging round a corner. With angle snap on, the sphere still turns smoothly underneath and the piece shows and keeps the snapped angle. A sphere drag on a selected piece is one undo step. The Start and Finish markers only turn about the vertical axis: holding RMB or Alt turns them with the mouse or A / D. The quarter turn eases in and out without overshooting.
+
+The camera orbits the middle of the piece you are moving. Rotating never moves it, and selecting a piece, undo and redo leave it where it is; only moving the piece (W A S D, E / Q, snaps) carries it along. The selected piece glows yellow.
 
 F7 and F5 can be changed in the `[Editor]` section of the config file (`ToggleKey`, `TestDriveKey`).
 

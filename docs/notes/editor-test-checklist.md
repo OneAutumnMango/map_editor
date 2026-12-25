@@ -36,6 +36,14 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       Releasing RMB hides the sphere; LMB with RMB held never selects or deselects a piece.
 - [ ] Sphere in mode Move: drag a selected piece, release RMB: the piece keeps the pose, and one Ctrl+Z undoes the
       whole drag. Holding RMB mid-drag and switching mode (top bar), pressing F5, or pressing F7 keeps the drag.
+- [ ] R turns smoothly (speeds up, slows down, no overshoot and settle back) in about 0.4 s, about the middle.
+- [ ] Camera: R, numpad yaw/pitch, the sphere and inspector rotation edits never move the camera. W/A/S/D, E/Q
+      and Shift/Ctrl snaps carry it along. Clicking another piece, Ctrl+Z / Ctrl+Y and changing the palette piece
+      leave the camera exactly where it is (no jump, orbit or zoom change). Switching to Start/Finish still takes
+      the camera to the marker. After a test drive (F7) the camera and ghost come back where they were.
+- [ ] The selected piece glows yellow (pulsing) in Place and Move, and follows a drag. It goes on deselect (click
+      the sky), Delete, undo of the placement, test drive and F7. Clicking through the glow still picks, anchor snap
+      against the selected piece stays flush, and palette thumbnails never show the glow.
 - [ ] Grid on: R, numpad yaw/pitch and the sphere keep the piece's middle in place (no re-snap jump); the next
       W/A/S/D move snaps it to the grid again.
 - [ ] Sphere with Angle snap on: the ghost turns in steps while dragging and keeps the snapped angle; its middle

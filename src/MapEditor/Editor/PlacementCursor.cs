@@ -24,7 +24,7 @@ namespace MapEditor.Editor
     /// <summary>
     /// The placement cursor (spec "Architecture", spike §8). Reproduces <c>Obstacles.Obstacle</c>'s movement on an
     /// invisible target: camera-relative XZ at speed × 2 and Y at speed × 1, the speed cycle, Shift surface snap
-    /// (ray down 11 m from 1 m above), the R quarter turn (0.75 s BackOut tween), numpad yaw/pitch and
+    /// (ray down 11 m from 1 m above), the R quarter turn (0.4 s cubic in-out tween; the game's 0.75 s BackOut overshoots), numpad yaw/pitch and
     /// the game's rotation sphere (hold EnableRotation, drag with Grab; E7). Every rotation turns the piece about its
     /// visual centre (<see cref="CentrePivot"/>), as the game does for obstacles with a centre (Obstacle.RotateY,
     /// Obstacle.cs:636-648). The shown pose follows the target through the game's second-order easing (the centre
@@ -43,7 +43,7 @@ namespace MapEditor.Editor
         // ---- game values (Obstacle.cs) ----
         public const float SurfaceRayUp = 1f, SurfaceRayLength = 11f;
         public const int SurfaceMask = 1 << 0; // brief: layer 0
-        public const float QuarterTurnSeconds = 0.75f;
+        public const float QuarterTurnSeconds = 0.4f; // ours: the game's 0.75 s BackOut overshoots (user feedback)
         public const float EaseFrequency = 2f, EaseDamping = 1f; // EasedPosition defaults
         public const float MouseRotateScale = 0.035f; // Obstacle.HandleMouseOrbitalInputs (applied in EditorInput)
         public const float MinSphereRadius = 3.5f;    // InputsUtils.GetObstacleBoundingSphere
@@ -89,6 +89,10 @@ namespace MapEditor.Editor
         // Grid hold: after a rotation the grid snap waits for the next move, so turning about the centre with Grid on
         // does not re-snap the pivot (which would shift the centre).
         private bool _rotHold;
+        // Camera target (E7 polish): eased centre + offset; see Apply.
+        private Vector3 _camOffset, _lastCamTarget;
+        private bool _camRebase, _modeChanged;
+        private readonly SelectionHighlight _highlight = new SelectionHighlight();
         private InputsUtils.Sphere _grabSphere;
         private Vector3 _grabPrev, _grabStart;
 
@@ -124,6 +128,8 @@ namespace MapEditor.Editor
             _outPos = _shownPos = _rawPos;
             _outRot = _shownRot = _rawRot;
             _ease.Reset(_rawPos);
+            _lastCamTarget = _rawPos; // the camera stays where it is (first entry: at the car)
+            _camRebase = true;
 
             _scene.Synced += OnSynced;
             CreateMarkerGizmos();
@@ -161,8 +167,9 @@ namespace MapEditor.Editor
                 if (value == CursorMode.MarkerStart || value == CursorMode.MarkerFinish)
                 {
                     var p = value == CursorMode.MarkerStart ? _s.Doc.Markers?.Start : _s.Doc.Markers?.Finish;
-                    if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot));
+                    if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), keepCamera: false);
                 }
+                _modeChanged = true; // Move's first jump to the selection follows with the camera, as before
                 RefreshMarkerGizmos();
                 Plugin.Log.LogInfo($"[Editor] mode: {value}" + (value == CursorMode.MoveSelected && _s.Selected == null ? " (click a piece to select it)" : ""));
             }
@@ -230,6 +237,21 @@ namespace MapEditor.Editor
             Apply();
 
             if (_in.PlaceCompleted) Place();
+            _modeChanged = false;
+            UpdateHighlight();
+        }
+
+        private void UpdateHighlight()
+        {
+            int sel = _s.Selected ?? -1;
+            _highlight.Set(sel >= 0 && sel < _scene.Count ? _scene.Get(sel) : null);
+        }
+
+        /// <summary>Puts the Place cursor's pivot at <paramref name="pivot"/> (settings restored after a test drive or a session change); the camera stays.</summary>
+        public void PlaceAt(Vector3 pivot)
+        {
+            _modeChanged = false; // a restored Move mode jumps to the selection with the camera kept
+            if (_mode == CursorMode.Place) Teleport(pivot, _rawRot, keepCamera: true);
         }
 
         private float MoveSpeed => Speed == CursorSpeed.Slow ? 1f : Speed == CursorSpeed.Fast ? 30f : 8f;
@@ -305,7 +327,7 @@ namespace MapEditor.Editor
                 _drivenIndex = sel;
                 _lastPos = pos;
                 _lastRot = rot;
-                Teleport(pos, rot);
+                Teleport(pos, rot, keepCamera: !_modeChanged); // selection change, undo/redo: the camera stays
             }
         }
 
@@ -539,7 +561,7 @@ namespace MapEditor.Editor
             {
                 // Undo/redo (or our own commit) of the marker being edited: the cursor goes to the document marker.
                 var p = _mode == CursorMode.MarkerStart ? _s.Doc.Markers?.Start : _mode == CursorMode.MarkerFinish ? _s.Doc.Markers?.Finish : null;
-                if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot));
+                if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), keepCamera: true);
                 RefreshMarkerGizmos();
             }
             else if (c.Kind != EditChangeKind.MetaChanged) _boundsCache.Clear();
@@ -570,7 +592,7 @@ namespace MapEditor.Editor
         private void Ease(float dt)
         {
             var c = LocalCentre();
-            if (c != _easedC) { _ease.Shift(_shownRot * (c - _easedC)); _easedC = c; }
+            if (c != _easedC) { _ease.Shift(_shownRot * (c - _easedC)); _easedC = c; _camRebase = true; }
             var targetC = _outPos + _outRot * c;
             var easedC = _ease.Update(dt, targetC);
             if ((easedC - targetC).sqrMagnitude < 1e-6f) { easedC = targetC; _ease.Reset(targetC); }
@@ -585,21 +607,27 @@ namespace MapEditor.Editor
                 var snapped = AngleOn && AngleStep > 0f;
                 var to = snapped ? SnapAngles(_tweenTo) : _tweenTo;
                 var from = snapped ? SnapAngles(_tweenFrom) : _tweenFrom;
-                rot = Quaternion.SlerpUnclamped(from, to, BackOut(_tweenT));
+                rot = Quaternion.Slerp(from, to, CubicInOut(_tweenT));
             }
             _shownRot = rot;
             _shownPos = easedC - rot * c;
         }
 
-        private static float BackOut(float t)
+        // Symmetric accelerate / decelerate, no overshoot.
+        private static float CubicInOut(float t)
         {
-            const float c1 = 1.70158f, c3 = c1 + 1f;
-            float u = t - 1f;
-            return 1f + c3 * u * u * u + c1 * u * u;
+            t = Mathf.Clamp01(t);
+            return t < 0.5f ? 4f * t * t * t : 1f - Mathf.Pow(-2f * t + 2f, 3f) / 2f;
         }
 
-        private void Teleport(Vector3 pos, Quaternion rot)
+        /// <summary>
+        /// Jumps the cursor. <paramref name="keepCamera"/>: the camera target keeps its world position (the jump is
+        /// absorbed into an offset; from then on only movement moves the camera); else it follows the jump.
+        /// </summary>
+        private void Teleport(Vector3 pos, Quaternion rot, bool keepCamera)
         {
+            if (keepCamera) _camRebase = true;
+            else { _camOffset = Vector3.zero; _camRebase = false; }
             _rawPos = _outPos = _shownPos = pos;
             _rawRot = _outRot = _shownRot = rot;
             _preModPos = pos; // a chord revert must not jump back to a pose from before the teleport
@@ -613,7 +641,12 @@ namespace MapEditor.Editor
 
         private void Apply()
         {
-            if (_target) _target.position = _shownPos; // the camera orbits the cursor
+            // The camera orbits the piece's visual centre (eased), so rotations (centre fixed) never move it; jumps that
+            // are not movement (selection, undo/redo, another piece) are absorbed into _camOffset.
+            var desired = _shownPos + _shownRot * _easedC;
+            if (_camRebase) { _camOffset = _lastCamTarget - desired; _camRebase = false; }
+            _lastCamTarget = desired + _camOffset;
+            if (_target) _target.position = _lastCamTarget;
 
             bool place = _mode == CursorMode.Place;
             if (_ghost)
@@ -932,6 +965,7 @@ namespace MapEditor.Editor
             ReleaseDriven();
             _scene.Synced -= OnSynced;
             _sphere.Dispose();
+            _highlight.Dispose();
             if (_ghost) UObject.Destroy(_ghost);
             if (_startGizmo) UObject.Destroy(_startGizmo);
             if (_finishGizmo) UObject.Destroy(_finishGizmo);

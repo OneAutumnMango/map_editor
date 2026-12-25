@@ -106,7 +106,7 @@ namespace MapEditor.Editor
             Bounds? b = null;
             foreach (var r in go.GetComponentsInChildren<Renderer>())
             {
-                if (!r.enabled) continue;
+                if (!r.enabled || r.gameObject.name == SelectionHighlight.OverlayName) continue; // not the selection overlay
                 if (b.HasValue) { var x = b.Value; x.Encapsulate(r.bounds); b = x; }
                 else b = r.bounds;
             }
