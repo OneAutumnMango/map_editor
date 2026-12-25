@@ -45,12 +45,17 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] Moving the ghost below the level's fog plane tints it invalid and placing is refused.
 - [ ] Grid on: 1 m steps; `[` `]` and the size button change the step. Angle on: 15 degree steps; the button cycles.
       Grid and angle work independently.
+- [ ] Undo/redo, interleaved: place 2 pieces, move 1, change a surface, delete the other, paste. Then Ctrl+Z until
+      nothing is left and Ctrl+Y to the end. After every step the visible pieces, surfaces and selection match, with no
+      leftovers or duplicates.
 
 ## 4. Panels
 
 - [ ] Palette: the tree expands, cards are in 3 columns inside the panel, thumbnails fill in (report blank or black
       ones). Clicking a card changes the ghost and switches to Place.
-- [ ] Search for a code or track name. While typing, movement keys, F, R, Enter, T and Tab do nothing to the editor.
+- [ ] Search for a code or track name. While typing, movement keys, F, R, Enter, T, Tab, Delete, Backspace,
+      Ctrl+Z/C/V/D, `[` `]`, F5 and F7 do nothing to the editor.
+- [ ] Repeat the previous check while typing in one of the inspector's number fields.
 - [ ] Tab (or the arrow button) collapses and restores the palette. T hides and shows the hints row.
 - [ ] Inspector: edit position, rotation, scale and surface of a piece; each undoes in one step. Scale 0 is refused.
       "Delete piece" removes it.
@@ -70,6 +75,9 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] Id `con`: save refused (reserved name).
 - [ ] With unsaved changes: F7, New and Load each need a second press or pick within 4 s.
 - [ ] Load rebuilds the level with the map; New puts the level back to stock with the start marker at the car.
+- [ ] Round trip: build a map with a rotated piece, a scaled piece and a piece with a changed surface, plus Start and
+      Finish. Save it and note the inspector values. New, then Load: layout, values and markers are identical. Then
+      Set active, quit to the lobby and re-enter the level: the same layout.
 
 ## 6. Test drive
 

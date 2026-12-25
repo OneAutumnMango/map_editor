@@ -337,7 +337,7 @@ namespace MapEditor.Editor
             if (Mode != EditorMode.Off) { reason = "the editor is already open"; return false; }
 
             var cat = PieceCatalog.Instance;
-            if (!cat.IsReady || cat.Count == 0) reason = "the piece catalog is not ready yet (start a race on a stock level first)";
+            if (!cat.IsReady || cat.Count == 0) reason = "the piece catalog is not ready yet (wait a moment after the main menu loads)";
             else if (!NetworkActive() || !MapSync.IsHostSession) reason = "not hosting a session (start a solo or local race)";
             else if (MapSync.IsClientSession || IsOnlineGame()) reason = "the editor is not available online";
             else if (IsPartyPlacementPhase()) reason = "not available during the party placement phase";

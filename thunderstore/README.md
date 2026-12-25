@@ -41,7 +41,7 @@ The placement keys are the game's own obstacle placement bindings, so rebinds ap
 | Place (hold 0.5 s) | Enter | Start |
 | Show or hide the hints row | T | L3 |
 
-Editor keys (mouse and keyboard only):
+Editor keys (mouse and keyboard):
 
 | Action | Key |
 |---|---|
@@ -57,6 +57,8 @@ Editor keys (mouse and keyboard only):
 | Test drive from the cursor | F5 |
 | Clear the test drive trail | Backspace |
 | Open or close the editor | F7 |
+
+The camera also orbits with the gamepad right stick or numpad 4, 6, 8, 2, and zooms with the d-pad.
 
 F7 and F5 can be changed in the `[Editor]` section of the config file (`ToggleKey`, `TestDriveKey`).
 
