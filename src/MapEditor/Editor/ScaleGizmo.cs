@@ -1,82 +1,109 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
+using UnityEngine.UI;
 using UObject = UnityEngine.Object;
 
 namespace MapEditor.Editor
 {
     /// <summary>
-    /// Unity-style scale handles (E8, <see cref="CursorMode.Scale"/>): three arrows with cube tips along the piece's
-    /// local axes (red, green, blue by the pose-frame axis each one points along) and a centre cube for uniform scale,
-    /// at the piece's visual centre and a constant size on screen. Drawn on top of everything (ZTest Always where the
-    /// shader allows it), layer 2, no colliders: the picker and the snaps never hit it, and thumbnails (rendered from
-    /// clones far away) never show it. Hit tests are done in screen space (<see cref="HitTest"/>).
+    /// Unity-style scale handles (E8, <see cref="CursorMode.Scale"/>): three arrows with square tips along the piece's
+    /// local axes (red, green, blue by the pose-frame axis each one points along) and a centre square for uniform
+    /// scale. Drawn in screen space on their own Screen Space Overlay canvas (just under the editor panels), so they
+    /// are always on top of the level, whatever the render pipeline does with depth: the 3D version with
+    /// Hidden/Internal-Colored did not render in URP (in-game test of 22b03e1). An axis perpendicular to the view is
+    /// <see cref="AxisPixels"/> long; axes towards the camera are foreshortened as in Unity. No raycast target and no
+    /// colliders: the picker, the snaps and thumbnails never see them. Hit tests are in screen space
+    /// (<see cref="HitTest"/>).
     /// </summary>
     internal sealed class ScaleGizmo
     {
         public const int None = -1, Uniform = 3;
-        public const float ScreenFraction = 0.16f;  // arrow length as a fraction of the camera distance (×FOV)
-        public const float HitPixels = 12f;
+        public const float AxisPixels = 110f;   // at 1080 p; scaled with the screen height
+        public const float HitPixels = 14f;
+        public const int SortingOrder = UI.EditorCanvas.SortingOrder - 1; // under the editor panels
 
-        private static readonly Color[] AxisColors = { new Color(0.95f, 0.2f, 0.2f), new Color(0.3f, 0.9f, 0.3f), new Color(0.25f, 0.5f, 1f) };
+        private static readonly Color[] AxisColors = { new Color(0.95f, 0.22f, 0.22f), new Color(0.3f, 0.88f, 0.3f), new Color(0.25f, 0.5f, 1f) };
         private static readonly Color HoverColor = new Color(1f, 0.76f, 0.18f); // editor accent #FFC22E
-        private static readonly Color UniformColor = new Color(0.9f, 0.9f, 0.9f);
+        private static readonly Color UniformColor = new Color(0.92f, 0.92f, 0.92f);
+        private static readonly Color Shadow = new Color(0f, 0f, 0f, 0.6f);
 
         private GameObject _root;
-        private readonly Transform[] _shafts = new Transform[3], _tips = new Transform[3];
-        private Transform _centre;
-        private readonly Material[] _mats = new Material[4];
-        private readonly List<Material> _owned = new List<Material>();
-        private readonly Color[] _base = new Color[4];
-        private int _shownHover = -2;
+        private RectTransform _rootRect;
+        private readonly Image[] _shaft = new Image[3], _tip = new Image[3], _shaftBg = new Image[3], _tipBg = new Image[3];
+        private Image _centre, _centreBg;
 
-        // Last layout, for hit tests.
+        // Last layout, for hit tests and the scale drag.
         private Vector3 _c;
         private readonly Vector3[] _dirs = new Vector3[3];
         private float _len;
         private bool _visible;
+        private bool _loggedSize;
         private static readonly HashSet<string> Logged = new HashSet<string>();
 
         public bool Visible => _visible;
         public Vector3 Centre => _c;
+        /// <summary>World length of an arrow (the length that shows as <see cref="AxisPixels"/> perpendicular to the view).</summary>
         public float Length => _len;
 
+        private static float PixelScale => Mathf.Clamp(Screen.height / 1080f, 0.75f, 2.5f);
+
         /// <summary>
-        /// Shows the handles at <paramref name="centre"/> along <paramref name="axes"/> (unit world directions of the
-        /// object's local X, Y, Z). <paramref name="colorAxis"/>[k]: which colour (0 red, 1 green, 2 blue) handle k gets.
-        /// <paramref name="highlight"/>: the hovered or dragged handle.
+        /// Shows the handles at <paramref name="centre"/> along <paramref name="axes"/> (world directions of the object's
+        /// local X, Y, Z). <paramref name="colorAxis"/>[k]: the colour (0 red, 1 green, 2 blue) of handle k.
+        /// <paramref name="highlight"/>: the hovered or dragged handle (brightened).
         /// </summary>
         public void Show(Vector3 centre, Vector3[] axes, int[] colorAxis, Camera cam, int highlight)
         {
+            if (!cam) { Hide(); return; }
             if (!_root && !Build()) return;
-            float dist = cam ? Vector3.Distance(cam.transform.position, centre) : 20f;
-            float fov = cam ? Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) : 0.6f;
-            _len = Mathf.Max(0.3f, dist * fov * ScreenFraction * 2f);
+            var sc = cam.WorldToScreenPoint(centre);
+            if (sc.z <= 0.05f) { Hide(); return; } // behind the camera
+            float px = AxisPixels * PixelScale;
+            float dist = sc.z;
+            float worldPerPixel = cam.orthographic ? cam.orthographicSize * 2f / Screen.height
+                                                   : dist * 2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Screen.height;
+            _len = px * worldPerPixel;
             _c = centre;
+            var c2 = new Vector2(sc.x, sc.y);
+            float thick = 7f * PixelScale, tip = 17f * PixelScale, mid = 19f * PixelScale, border = 2f * PixelScale;
+
+            // Draw the axis farthest from the camera first, so the nearest one is on top.
+            var order = new[] { 0, 1, 2 };
+            var depth = new float[3];
             for (int k = 0; k < 3; k++)
             {
-                var d = axes[k].sqrMagnitude > 1e-8f ? axes[k].normalized : Vector3.up;
-                _dirs[k] = d;
-                float thick = _len * 0.035f, tip = _len * 0.14f;
-                var rot = Quaternion.FromToRotation(Vector3.up, d);
-                _shafts[k].SetPositionAndRotation(centre + d * (_len * 0.5f), rot);
-                _shafts[k].localScale = new Vector3(thick, _len * 0.5f, thick); // cylinder: height 2 × scale.y
-                _tips[k].SetPositionAndRotation(centre + d * _len, rot);
-                _tips[k].localScale = Vector3.one * tip;
-                var col = AxisColors[Mathf.Clamp(colorAxis != null ? colorAxis[k] : k, 0, 2)];
-                if (_base[k] != col) { _base[k] = col; _shownHover = -2; }
+                _dirs[k] = axes[k].sqrMagnitude > 1e-8f ? axes[k].normalized : Vector3.up;
+                depth[k] = cam.WorldToScreenPoint(centre + _dirs[k] * _len).z;
             }
-            _centre.position = centre;
-            _centre.rotation = Quaternion.LookRotation(_dirs[2], _dirs[1]);
-            _centre.localScale = Vector3.one * (_len * 0.16f);
-            if (highlight != _shownHover)
+            System.Array.Sort(order, (a, b) => depth[b].CompareTo(depth[a]));
+            for (int n = 0; n < 3; n++)
             {
-                _shownHover = highlight;
-                for (int k = 0; k < 4; k++) SetColor(_mats[k], k == highlight ? HoverColor : _base[k]);
+                int k = order[n];
+                var st = cam.WorldToScreenPoint(centre + _dirs[k] * _len);
+                var t2 = new Vector2(st.x, st.y);
+                var col = AxisColors[Mathf.Clamp(colorAxis != null ? colorAxis[k] : k, 0, 2)];
+                if (k == highlight) col = HoverColor;
+                bool on = st.z > 0.05f;
+                Line(_shaftBg[k], c2, t2, thick + border * 2f, Shadow, on);
+                Line(_shaft[k], c2, t2, thick, col, on);
+                Square(_tipBg[k], t2, tip + border * 2f, Shadow, on);
+                Square(_tip[k], t2, tip, col, on);
+                _shaftBg[k].transform.SetSiblingIndex(n * 4);
+                _shaft[k].transform.SetSiblingIndex(n * 4 + 1);
+                _tipBg[k].transform.SetSiblingIndex(n * 4 + 2);
+                _tip[k].transform.SetSiblingIndex(n * 4 + 3);
             }
+            Square(_centreBg, c2, mid + border * 2f, Shadow, true);
+            Square(_centre, c2, mid, highlight == Uniform ? HoverColor : UniformColor, true);
+            _centreBg.transform.SetAsLastSibling();
+            _centre.transform.SetAsLastSibling();
             if (!_root.activeSelf) _root.SetActive(true);
             _visible = true;
+            if (!_loggedSize)
+            {
+                _loggedSize = true;
+                Plugin.Log.LogInfo($"[Editor] scale handles: screen overlay, {px:0} px arrows = {_len:0.00} m at a camera distance of {dist:0.0} m");
+            }
         }
 
         public void Hide()
@@ -92,27 +119,27 @@ namespace MapEditor.Editor
             var sc = cam.WorldToScreenPoint(_c);
             if (sc.z <= 0f) return None;
             var c2 = new Vector2(sc.x, sc.y);
+            float hit = HitPixels * PixelScale;
+            if ((mouse - c2).magnitude <= hit) return Uniform;
             int best = None;
-            float bestD = HitPixels;
-            if ((mouse - c2).magnitude <= HitPixels * 1.3f) return Uniform;
+            float bestD = hit;
             for (int k = 0; k < 3; k++)
             {
                 var st = cam.WorldToScreenPoint(_c + _dirs[k] * _len);
                 if (st.z <= 0f) continue;
                 var t2 = new Vector2(st.x, st.y);
-                float d = Mathf.Min(SegmentDistance(mouse, c2 + (t2 - c2) * 0.15f, t2), (mouse - t2).magnitude * 0.8f);
+                float d = Mathf.Min(SegmentDistance(mouse, c2 + (t2 - c2) * 0.2f, t2), (mouse - t2).magnitude * 0.8f);
                 if (d < bestD) { bestD = d; best = k; }
             }
             return best;
         }
 
         /// <summary>
-        /// Parameter along the axis line (<see cref="Centre"/>, <paramref name="dir"/>) of the point closest to the
-        /// mouse ray (metres from the centre). Null when the ray is parallel to the axis.
+        /// Parameter along the axis line (<paramref name="origin"/>, <paramref name="dir"/>) of the point closest to the
+        /// mouse ray (metres from the origin). Null when the ray is parallel to the axis.
         /// </summary>
         public static float? AxisParam(Ray ray, Vector3 origin, Vector3 dir)
         {
-            // Closest points of two lines: p = origin + dir t, q = ray.origin + ray.direction u.
             var w = origin - ray.origin;
             float a = Vector3.Dot(dir, dir), b = Vector3.Dot(dir, ray.direction), c = Vector3.Dot(ray.direction, ray.direction);
             float d = Vector3.Dot(dir, w), e = Vector3.Dot(ray.direction, w);
@@ -128,26 +155,52 @@ namespace MapEditor.Editor
             return (p - (a + ab * t)).magnitude;
         }
 
+        private static void Line(Image img, Vector2 from, Vector2 to, float width, Color col, bool on)
+        {
+            var d = to - from;
+            img.enabled = on && d.sqrMagnitude > 1f;
+            if (!img.enabled) return;
+            var rt = img.rectTransform;
+            rt.anchoredPosition = from;
+            rt.sizeDelta = new Vector2(d.magnitude, width);
+            rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+            img.color = col;
+        }
+
+        private static void Square(Image img, Vector2 at, float size, Color col, bool on)
+        {
+            img.enabled = on;
+            if (!on) return;
+            var rt = img.rectTransform;
+            rt.anchoredPosition = at;
+            rt.sizeDelta = new Vector2(size, size);
+            rt.localRotation = Quaternion.identity;
+            img.color = col;
+        }
+
         private bool Build()
         {
             try
             {
-                _root = new GameObject("MapEditorScaleGizmo") { layer = 2 };
-                for (int k = 0; k < 4; k++)
-                {
-                    _base[k] = k < 3 ? AxisColors[k] : UniformColor;
-                    _mats[k] = MakeMaterial(_base[k]);
-                }
+                _root = new GameObject("MapEditorScaleGizmo", typeof(RectTransform), typeof(Canvas));
+                UObject.DontDestroyOnLoad(_root);
+                var canvas = _root.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = SortingOrder;
+                _rootRect = (RectTransform)_root.transform;
                 for (int k = 0; k < 3; k++)
                 {
-                    _shafts[k] = Part(PrimitiveType.Cylinder, _mats[k], "Shaft" + k);
-                    _tips[k] = Part(PrimitiveType.Cube, _mats[k], "Tip" + k);
+                    _shaftBg[k] = Make("ShaftShadow" + k, new Vector2(0f, 0.5f));
+                    _shaft[k] = Make("Shaft" + k, new Vector2(0f, 0.5f));
+                    _tipBg[k] = Make("TipShadow" + k, new Vector2(0.5f, 0.5f));
+                    _tip[k] = Make("Tip" + k, new Vector2(0.5f, 0.5f));
                 }
-                _centre = Part(PrimitiveType.Cube, _mats[3], "Uniform");
+                _centreBg = Make("UniformShadow", new Vector2(0.5f, 0.5f));
+                _centre = Make("Uniform", new Vector2(0.5f, 0.5f));
                 _root.SetActive(false);
                 return true;
             }
-            catch (Exception e)
+            catch (System.Exception e)
             {
                 if (Logged.Add("build")) Plugin.Log.LogWarning($"[Editor] scale handles unavailable (logged once): {e}");
                 Dispose();
@@ -155,67 +208,23 @@ namespace MapEditor.Editor
             }
         }
 
-        private Transform Part(PrimitiveType type, Material mat, string name)
+        // Anchored at the screen's bottom-left: anchoredPosition is in screen pixels (overlay canvas, scale factor 1).
+        private Image Make(string name, Vector2 pivot)
         {
-            var p = GameObject.CreatePrimitive(type);
-            p.name = name;
-            foreach (var c in p.GetComponents<Collider>()) UObject.Destroy(c);
-            p.layer = 2;
-            p.transform.SetParent(_root.transform, false);
-            var r = p.GetComponent<Renderer>();
-            if (r)
-            {
-                r.shadowCastingMode = ShadowCastingMode.Off;
-                r.receiveShadows = false;
-                if (mat) r.sharedMaterial = mat;
-            }
-            return p.transform;
-        }
-
-        // Hidden/Internal-Colored draws on top (ZTest Always) and runs in URP as an unlit pass; else a plain unlit shader.
-        private Material MakeMaterial(Color color)
-        {
-            Material m = null;
-            var sh = Shader.Find("Hidden/Internal-Colored");
-            if (sh != null && sh.isSupported)
-            {
-                m = new Material(sh) { name = "MapEditorScaleGizmo" };
-                m.SetInt("_ZTest", (int)CompareFunction.Always);
-                m.SetInt("_ZWrite", 0);
-                m.SetInt("_Cull", (int)CullMode.Off);
-                m.renderQueue = 4000;
-                if (Logged.Add("shader")) Plugin.Log.LogInfo("[Editor] scale handles use 'Hidden/Internal-Colored' (drawn on top)");
-            }
-            else
-            {
-                foreach (var name in new[] { "Universal Render Pipeline/Unlit", "Unlit/Color", "Sprites/Default" })
-                {
-                    sh = Shader.Find(name);
-                    if (sh == null || !sh.isSupported) continue;
-                    m = new Material(sh) { name = "MapEditorScaleGizmo", renderQueue = 4000 };
-                    if (Logged.Add("shader")) Plugin.Log.LogInfo($"[Editor] scale handles use '{name}'");
-                    break;
-                }
-            }
-            if (m == null) return null;
-            SetColor(m, color);
-            _owned.Add(m);
-            return m;
-        }
-
-        private static void SetColor(Material m, Color c)
-        {
-            if (!m) return;
-            if (m.HasProperty("_Color")) m.SetColor("_Color", c);
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(_rootRect, false);
+            rt.anchorMin = rt.anchorMax = Vector2.zero;
+            rt.pivot = pivot;
+            var img = go.GetComponent<Image>();
+            img.raycastTarget = false;
+            return img;
         }
 
         public void Dispose()
         {
             if (_root) UObject.Destroy(_root);
             _root = null;
-            foreach (var m in _owned) if (m) UObject.Destroy(m);
-            _owned.Clear();
             _visible = false;
         }
     }

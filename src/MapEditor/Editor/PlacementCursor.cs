@@ -271,16 +271,21 @@ namespace MapEditor.Editor
 
             if (Drives) FollowSelection();
 
+            _dt = dt;
             if (_scaleHandle != ScaleGizmo.None)
             {
                 ScaleDrag(); // the piece is frozen in place while a handle is dragged
+                _recentre = true;
+                ApplyCamera(_shownPos + _shownRot * _easedC);
                 UpdateGizmo();
                 UpdateHighlight();
                 return;
             }
 
             Move(dt);
+            if (_movedByInput) _recentre = true; // move, turn, quarter turn, sphere: the camera re-centres on the piece
             ComputeOutput(dt);
+            if (_anchorLive) _recentre = true;
             Ease(dt);
             Apply();
             UpdateGizmo();
@@ -556,7 +561,7 @@ namespace MapEditor.Editor
                 best = h.distance;
                 point = h.point;
             }
-            if (point.HasValue && point.Value != _rawPos) { _rawPos = point.Value; _anchored = false; _userMoved = true; }
+            if (point.HasValue && point.Value != _rawPos) { _rawPos = point.Value; _anchored = false; _userMoved = true; _recentre = true; }
         }
 
         private void ComputeOutput(float dt)
@@ -681,7 +686,7 @@ namespace MapEditor.Editor
                     if (r)
                     {
                         r.shadowCastingMode = ShadowCastingMode.Off;
-                        var m = GizmoMaterial(new Color(1f, 0.76f, 0.18f, 0.45f));
+                        var m = OverlayMaterial(new Color(1f, 0.76f, 0.18f, 0.45f));
                         if (m) r.sharedMaterial = m;
                     }
                 }
@@ -805,7 +810,7 @@ namespace MapEditor.Editor
         /// </summary>
         private void Teleport(Vector3 pos, Quaternion rot, bool keepCamera)
         {
-            if (keepCamera) _camRebase = true;
+            if (keepCamera) { _camRebase = true; _recentre = false; } // a selection or undo never moves the camera
             else { _camOffset = Vector3.zero; _camRebase = false; }
             _rawPos = _outPos = _shownPos = pos;
             _rawRot = _outRot = _shownRot = rot;
@@ -818,14 +823,33 @@ namespace MapEditor.Editor
             _ease.Reset(pos + rot * _easedC);
         }
 
+        /// <summary>Seconds the camera takes to re-centre on the piece once you act on it (E8 feedback).</summary>
+        public const float RecentreSeconds = 0.4f;
+        private bool _recentre;
+        private float _dt;
+
+        // The camera target is the piece's eased centre plus _camOffset. Jumps that are not editing (a selection, undo,
+        // another piece) go into the offset, so the camera stays. The first real action on the piece (move, turn, snap,
+        // scale) eases the offset to zero (~RecentreSeconds), and from then on the camera orbits and follows the
+        // piece's centre, keeping it centred on screen.
+        private void ApplyCamera(Vector3 desired)
+        {
+            if (_camRebase) { _camOffset = _lastCamTarget - desired; _camRebase = false; }
+            else if (_recentre)
+            {
+                // Exponential ease (~95% after RecentreSeconds), no overshoot.
+                _camOffset *= Mathf.Exp(-3f * _dt / RecentreSeconds);
+                if (_camOffset.sqrMagnitude < 1e-6f) { _camOffset = Vector3.zero; _recentre = false; }
+            }
+            _lastCamTarget = desired + _camOffset;
+            if (_target) _target.position = _lastCamTarget;
+        }
+
         private void Apply()
         {
             // The camera orbits the piece's visual centre (eased), so rotations (centre fixed) never move it; jumps that
             // are not movement (selection, undo/redo, another piece) are absorbed into _camOffset.
-            var desired = _shownPos + _shownRot * _easedC;
-            if (_camRebase) { _camOffset = _lastCamTarget - desired; _camRebase = false; }
-            _lastCamTarget = desired + _camOffset;
-            if (_target) _target.position = _lastCamTarget;
+            ApplyCamera(_shownPos + _shownRot * _easedC);
 
             bool place = _mode == CursorMode.Place;
             if (_ghost)
@@ -1241,6 +1265,18 @@ namespace MapEditor.Editor
             root.layer = 2;
             root.SetActive(false);
             return root;
+        }
+
+        // Transparent and drawn after the level, as the selection highlight (Sprites/Default, which renders in URP).
+        private Material OverlayMaterial(Color color)
+        {
+            var sh = Shader.Find("Sprites/Default");
+            if (sh == null || !sh.isSupported) return GizmoMaterial(color);
+            var m = new Material(sh) { name = "MapEditorAnchorFace", renderQueue = 3100 };
+            m.SetColor("_Color", color);
+            _ownedMats.Add(m);
+            LogOnce("anchorshader", "[Editor] anchor face preview uses 'Sprites/Default' (transparent)");
+            return m;
         }
 
         private Material GizmoMaterial(Color color)

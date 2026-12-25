@@ -66,6 +66,11 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       it stays joined. Repeat with the target rotated 90° / 37°, with a scaled piece, with a reversed piece, with
       side-by-side, and with a corner-pivoted long piece. Holding Ctrl and moving slides to the nearest face. Report
       any piece pair that never snaps or lands off (name both pieces).
+- [ ] (E8) Camera re-centre: select a piece far from the screen centre: the camera does not move. Press W (or R,
+      Shift, Ctrl snap, a scale drag): the camera glides to the piece's centre in about 0.4 s, then follows it; MMB
+      orbit turns around the piece's centre. Same for the ghost in Place mode. Selecting another piece or undo
+      stops the glide and keeps the camera.
+- [ ] (E8) The anchor face preview is a see-through yellow slab.
 - [ ] (E8) Anchor snap in Move mode is one undo step; Ctrl+Z while holding Ctrl drops the snap (no anchor kept).
 
 ## 3. Placing, selecting, editing
@@ -76,8 +81,9 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       Place. A piece hidden behind level geometry is not selected. Delete in Move goes back to Place.
 - [ ] (E8) Grid snap is on (1 m) in a fresh editor session; G turns it off; after a test drive it stays as set.
 - [ ] (E8) Scale tool: with nothing selected, B (and the Scale button) shows "select a piece first". Select a piece,
-      press B: red, green and blue arrows with cube tips and a middle cube appear at its centre, the same size on
-      screen at any zoom, drawn over the piece; the one under the mouse lights up. Drag an arrow: the piece stretches
+      press B: red, green and blue arrows (about 110 px) with square tips and a middle square appear at its centre,
+      the same size on screen at any zoom, drawn over the piece even when the centre is inside it (also on a scale-10
+      piece); the log says "scale handles: screen overlay"; the one under the mouse lights up. Drag an arrow: the piece stretches
       along that axis only, its middle stays put; drag back to shrink. Middle cube: uniform. Shift: 0.25 steps.
       Release: one Ctrl+Z undoes the whole drag (scale and position together). Escape mid-drag cancels. Clicking an
       arrow never selects another piece; clicking another piece selects it (stays in Scale); clicking the sky goes
