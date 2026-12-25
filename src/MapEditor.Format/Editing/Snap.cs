@@ -43,6 +43,7 @@ namespace MapEditor.Format.Editing
             return new Bounds3(c - half, c + half);
         }
 
+        // Ordered -X, +X, -Y, +Y, -Z, +Z, so face i is opposite face i ^ 1.
         internal Vec3[] FaceCentres()
         {
             float x = (Min.X + Max.X) / 2, y = (Min.Y + Max.Y) / 2, z = (Min.Z + Max.Z) / 2;
@@ -65,27 +66,30 @@ namespace MapEditor.Format.Editing
         public static float Angle(float deg, float step) => Step(deg, step);
 
         /// <summary>
-        /// The translation that puts a face centre of <paramref name="moving"/> onto the nearest face centre of
-        /// <paramref name="neighbours"/>, or null if none is within <paramref name="maxDistance"/>. The neighbours
+        /// The translation that puts a face centre of <paramref name="moving"/> onto the nearest opposite face
+        /// centre of <paramref name="neighbours"/> (+X to -X and so on), or null if none is within <paramref name="maxDistance"/>. The neighbours
         /// must not include the moving piece.
         /// </summary>
         public static Vec3? Anchor(IEnumerable<Bounds3> moving, IEnumerable<Bounds3> neighbours, float maxDistance = AnchorDistance)
         {
-            var own = new List<Vec3>();
-            foreach (var b in moving) own.AddRange(b.FaceCentres());
+            var own = new List<Vec3[]>();
+            foreach (var b in moving) own.Add(b.FaceCentres());
 
             Vec3? best = null;
             float bestSq = maxDistance * maxDistance;
             foreach (var n in neighbours)
-                foreach (var target in n.FaceCentres())
-                    foreach (var source in own)
+            {
+                var targets = n.FaceCentres();
+                foreach (var sources in own)
+                    for (int face = 0; face < targets.Length; face++)
                     {
-                        var d = target - source;
+                        var d = targets[face ^ 1] - sources[face];
                         float sq = d.X * d.X + d.Y * d.Y + d.Z * d.Z;
                         if (sq > bestSq) continue;
                         bestSq = sq;
                         best = d;
                     }
+            }
             return best;
         }
 

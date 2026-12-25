@@ -49,6 +49,29 @@ namespace MapEditor.Format.Tests.Editing
         }
 
         [Fact]
+        public void Anchor_IgnoresSideToTopPairs()
+        {
+            // the side face is 0.51 m from the neighbour's top face, nearer than the bottom-to-top join at 0.6 m
+            var offset = Snap.Anchor(new[] { Box(0.6f, 1.5f, 0, 1) }, new[] { Box(0, 0.5f, 0, 1) }).Value;
+            Assert.Equal(-0.6f, offset.X, 4);
+            Assert.Equal(0f, offset.Y, 4);
+            Assert.Equal(0f, offset.Z, 4);
+        }
+
+        [Theory]
+        [InlineData(0f)]
+        [InlineData(0.1f)]
+        [InlineData(-0.1f)]
+        public void Anchor_NearlyCoincidentBoxes_EndUpTouching(float x)
+        {
+            var offset = Snap.Anchor(new[] { Box(x, 0, 0, 1) }, new[] { Box(0, 0, 0, 1) }).Value;
+            // one box width apart on some axis (all tie when exactly coincident): touching, not on top of each other
+            float apart = System.Math.Max(System.Math.Abs(x + offset.X),
+                System.Math.Max(System.Math.Abs(offset.Y), System.Math.Abs(offset.Z)));
+            Assert.Equal(1f, apart, 4);
+        }
+
+        [Fact]
         public void Anchor_TwoMetreLimit()
         {
             Assert.Equal(new Vec3(-2f, 0f, 0f), Snap.Anchor(new[] { Box(12) }, new[] { Box(0) }));
