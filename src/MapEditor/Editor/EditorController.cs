@@ -38,7 +38,9 @@ namespace MapEditor.Editor
 
         private bool _entered; // something was taken over (also during a failed TryEnter)
         private bool _rbSaved, _prevKinematic;
-        private Vector3 _prevVelocity, _prevAngularVelocity;
+        private Vector3 _prevVelocity, _prevAngularVelocity, _parkPos;
+        private Quaternion _parkRot;
+        private Rigidbody _parkedBody;
         private bool _cursorSaved, _prevCursorVisible;
         private CursorLockMode _prevLock;
         private bool _loggedUpdateError;
@@ -95,8 +97,6 @@ namespace MapEditor.Editor
                 if (Mode == EditorMode.Editing)
                 {
                     Input.Reassert();
-                    var rb = Player.controller.sphereRigidbody;
-                    if (rb && !rb.isKinematic) rb.isKinematic = true;
                     Camera?.Tick(Input);
                 }
             }
@@ -113,6 +113,20 @@ namespace MapEditor.Editor
             if (Mode != EditorMode.Editing) return;
             if (!Cursor.visible) Cursor.visible = true;
             if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
+        }
+
+        /// <summary>
+        /// Physics-step park, called from the <c>PlayerNetworking.FixedUpdate</c> postfix
+        /// (<see cref="EditorParkPatch"/>): the game rewrites <c>isKinematic</c> there every step
+        /// (PlayerNetworking.cs:437), so a write from Update never holds. Pins the car to its entry pose.
+        /// Only while Editing; a test drive must let the car move.
+        /// </summary>
+        internal void ApplyPark(Rigidbody rb)
+        {
+            if (Mode != EditorMode.Editing || !_parkedBody || !ReferenceEquals(rb, _parkedBody)) return;
+            rb.isKinematic = true;
+            rb.position = _parkPos;
+            rb.rotation = _parkRot;
         }
 
         private bool ShouldLeave(out string why)
@@ -143,6 +157,8 @@ namespace MapEditor.Editor
             var player = FindLocalPlayer();
             if (!player || !player.controller || !player.controller.sphereRigidbody || !player.inputs)
             { reason = "no local player car (enter a race first)"; return false; }
+            if (player.isDead.Value) { reason = "the car is dead (wait for the respawn)"; return false; }
+            if (player.finishedRace.Value) { reason = "the car has finished the race (restart first)"; return false; }
             if (CameraUtils.CameraManager.instance == null)
             { reason = "no level camera (enter a race first)"; return false; }
 
@@ -175,6 +191,9 @@ namespace MapEditor.Editor
             _prevKinematic = rb.isKinematic;
             _prevVelocity = rb.velocity;
             _prevAngularVelocity = rb.angularVelocity;
+            _parkPos = rb.position;
+            _parkRot = rb.rotation;
+            _parkedBody = rb;
             _rbSaved = true;
             rb.isKinematic = true;
 
@@ -220,6 +239,7 @@ namespace MapEditor.Editor
             Step("input", () => Input.Detach());
             Step("car", () =>
             {
+                _parkedBody = null;
                 if (!_rbSaved) return;
                 _rbSaved = false;
                 var rb = Player && Player.controller ? Player.controller.sphereRigidbody : null;
@@ -282,7 +302,7 @@ namespace MapEditor.Editor
                 var gm = GameManager.instance;
                 return gm && gm.networkVariables && gm.networkVariables.gameType.Value == GameManager.GameType.Online;
             }
-            catch (Exception e) { LogCheckFailure("gameType", e); return false; }
+            catch (Exception e) { LogCheckFailure("gameType", e); return true; } // fail closed: treat as online
         }
 
         private static bool _loggedCheckFailure;
@@ -290,7 +310,7 @@ namespace MapEditor.Editor
         {
             if (_loggedCheckFailure) return;
             _loggedCheckFailure = true;
-            Plugin.Log.LogWarning($"[Editor] reading GameManager {what} failed (treated as not set): {e.Message}");
+            Plugin.Log.LogWarning($"[Editor] reading GameManager {what} failed (gameType: treated as online; state: treated as not in placement): {e.Message}");
         }
 
         private static bool IsPartyPlacementPhase()

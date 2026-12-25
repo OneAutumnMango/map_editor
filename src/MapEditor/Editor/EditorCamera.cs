@@ -1,5 +1,6 @@
 using System;
 using CameraUtils;
+using Cinemachine;
 using Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -22,6 +23,9 @@ namespace MapEditor.Editor
         private CinemachineOrbitalInputBind _orbital;
         private Transform _target, _prevFollow, _prevLookAt;
         private bool _rig, _free, _brainWasEnabled;
+        private CinemachineBrain _brain;
+        private float _zoomHeld; // continuous zoom input (numpad +/-, dpad), -1..1
+        private static bool _loggedZoom;
         private float _yaw, _pitch = 30f, _distance = DefaultZoom;
         private static bool _loggedRigFailure;
 
@@ -69,8 +73,9 @@ namespace MapEditor.Editor
         private void EnableFree()
         {
             _free = true;
-            _brainWasEnabled = _switcher && _switcher.brain && _switcher.brain.enabled;
-            if (_switcher && _switcher.brain) _switcher.brain.enabled = false;
+            _brain = _switcher && _switcher.brain ? _switcher.brain : _cam.GetComponent<CinemachineBrain>();
+            _brainWasEnabled = _brain && _brain.enabled;
+            if (_brain) _brain.enabled = false;
             var e = _cam.transform.eulerAngles;
             _yaw = e.y;
             _pitch = 30f;
@@ -83,9 +88,11 @@ namespace MapEditor.Editor
             if (_free)
             {
                 _free = false;
-                if (_switcher && _switcher.brain) _switcher.brain.enabled = _brainWasEnabled;
+                if (_brain) _brain.enabled = _brainWasEnabled;
+                _brain = null;
             }
             _target = null;
+            _zoomHeld = 0f;
         }
 
         private void RestoreRig(bool instant)
@@ -104,13 +111,55 @@ namespace MapEditor.Editor
 
         // ------------------------------------------------------------ input (rig mode, from EditorInput)
         public void OnLook(InputAction.CallbackContext c) { if (_rig && _orbital) _orbital.RotateX(c); }
-        public void OnZoom(InputAction.CallbackContext c) { if (_rig && _orbital) _orbital.Zoom(c); }
+        /// <summary>
+        /// Zoom is ours, not <c>CinemachineOrbitalInputBind.Zoom</c>: the game's wheel binding is a 2DVector composite
+        /// on scroll/up|down with Scale(factor=0.1) (PlayerInputs JSON), i.e. 0.1 for the single frame of a notch, and
+        /// the bind applies <c>-input * 5 * deltaTime * clamp(d*1.25, 10, 100)</c> (CinemachineOrbitalInputBind.Update):
+        /// about 0.15 m per notch at 15 m, which reads as "nothing happens". So: a wheel notch scales the distance by
+        /// 0.85 (in) or 1/0.85 (out); a held key or dpad zooms at x2.5 per second. Applied to the active obstacle
+        /// vcam's framing transposer (and the fallback's own distance).
+        /// </summary>
+        public void OnZoom(InputAction.CallbackContext c)
+        {
+            float y = c.canceled ? 0f : c.ReadValue<Vector2>().y;
+            bool wheel = c.control?.device is Mouse;
+            if (!_loggedZoom && Mathf.Abs(y) > 0f) { _loggedZoom = true; Plugin.Log.LogInfo($"[Editor] zoom input from {c.control?.path}: {y}"); }
+            if (wheel)
+            {
+                if (c.performed && Mathf.Abs(y) > 0.0001f) SetDistance(GetDistance() * (y > 0 ? 0.85f : 1f / 0.85f));
+                return;
+            }
+            _zoomHeld = Mathf.Clamp(y * 10f, -1f, 1f); // undo Scale(factor=0.1) on the dpad/numpad composites
+        }
+
+        private CinemachineFramingTransposer ActiveBody()
+        {
+            if (!_rig || !_switcher) return null;
+            var vcam = _switcher.ActiveObstacleCamera;
+            return vcam ? vcam.GetCinemachineComponent<CinemachineFramingTransposer>() : null;
+        }
+
+        private float GetDistance()
+        {
+            var body = ActiveBody();
+            return body ? body.m_CameraDistance : _distance;
+        }
+
+        private void SetDistance(float d)
+        {
+            d = Mathf.Clamp(d, 2f, 150f);
+            if (_free) { _distance = d; return; }
+            var body = ActiveBody();
+            if (body) body.m_CameraDistance = d;
+            else if (_orbital) _orbital.SetZoomDistance(d); // no framing transposer: best effort through the bind
+        }
         public void OnVerticalZoom(InputAction.CallbackContext c) { if (_rig && _orbital) _orbital.RotateY(c); }
         public void OnOrbitReleased() { if (_rig && _orbital) _orbital.ClearRotation(); }
 
-        /// <summary>Per frame. Only the free fallback moves the camera itself.</summary>
+        /// <summary>Per frame: held zoom; the free fallback also moves the camera itself.</summary>
         public void Tick(EditorInput input)
         {
+            if (_zoomHeld != 0f && Enabled) SetDistance(GetDistance() * Mathf.Pow(2.5f, -_zoomHeld * Time.unscaledDeltaTime));
             if (!_free || !_cam || !_target) return;
             var mouse = Mouse.current;
             if (mouse != null)
@@ -121,8 +170,6 @@ namespace MapEditor.Editor
                     _yaw += d.x;
                     _pitch = Mathf.Clamp(_pitch - d.y, -80f, 89f);
                 }
-                var wheel = mouse.scroll.ReadValue().y;
-                if (wheel != 0f) _distance = Mathf.Clamp(_distance * (wheel > 0 ? 0.9f : 1.1f), 2f, 150f);
             }
             var rot = Quaternion.Euler(_pitch, _yaw, 0f);
             _cam.transform.SetPositionAndRotation(_target.position - rot * Vector3.forward * _distance, rot);

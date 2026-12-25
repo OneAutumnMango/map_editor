@@ -29,6 +29,7 @@ namespace MapEditor.Editor
         private float _placeStart;
         private int _speedFrame = -1, _quarterFrame = -1, _placedFrame = -1, _hintsFrame = -1;
         private bool _hintsAction;
+        private static readonly HashSet<string> FailedActions = new HashSet<string>();
 
         /// <summary>Camera rig handlers (EditorCamera); LookAround from the mouse is passed only while <see cref="OrbitHeld"/>.</summary>
         public event Action<InputAction.CallbackContext> LookAround;
@@ -206,7 +207,10 @@ namespace MapEditor.Editor
             Action<InputAction.CallbackContext> safe = c =>
             {
                 try { h(c); }
-                catch (Exception e) { Plugin.Log.LogError($"[Editor] input '{action}' failed: {e}"); }
+                catch (Exception e)
+                {
+                    if (FailedActions.Add(action)) Plugin.Log.LogError($"[Editor] input '{action}' failed (logged once per action): {e}");
+                }
             };
             a.performed += safe;
             if (all) { a.started += safe; a.canceled += safe; }
