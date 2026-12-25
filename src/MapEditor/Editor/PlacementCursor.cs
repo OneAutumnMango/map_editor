@@ -91,7 +91,7 @@ namespace MapEditor.Editor
         private bool _rotHold;
         // Camera target (E7 polish): eased centre + offset; see Apply.
         private Vector3 _camOffset, _lastCamTarget;
-        private bool _camRebase, _modeChanged;
+        private bool _camRebase, _restoring;
         private readonly SelectionHighlight _highlight = new SelectionHighlight();
         private InputsUtils.Sphere _grabSphere;
         private Vector3 _grabPrev, _grabStart;
@@ -167,9 +167,9 @@ namespace MapEditor.Editor
                 if (value == CursorMode.MarkerStart || value == CursorMode.MarkerFinish)
                 {
                     var p = value == CursorMode.MarkerStart ? _s.Doc.Markers?.Start : _s.Doc.Markers?.Finish;
-                    if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), keepCamera: false);
+                    // Only a switch by the user takes the camera to the marker; a restore (test drive, session change) keeps it.
+                    if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), keepCamera: _restoring);
                 }
-                _modeChanged = true; // Move's first jump to the selection follows with the camera, as before
                 RefreshMarkerGizmos();
                 Plugin.Log.LogInfo($"[Editor] mode: {value}" + (value == CursorMode.MoveSelected && _s.Selected == null ? " (click a piece to select it)" : ""));
             }
@@ -237,7 +237,6 @@ namespace MapEditor.Editor
             Apply();
 
             if (_in.PlaceCompleted) Place();
-            _modeChanged = false;
             UpdateHighlight();
         }
 
@@ -247,10 +246,13 @@ namespace MapEditor.Editor
             _highlight.Set(sel >= 0 && sel < _scene.Count ? _scene.Get(sel) : null);
         }
 
+        /// <summary>Settings are being restored (until <see cref="PlaceAt"/>): a mode switch keeps the camera.</summary>
+        public void BeginRestore() => _restoring = true;
+
         /// <summary>Puts the Place cursor's pivot at <paramref name="pivot"/> (settings restored after a test drive or a session change); the camera stays.</summary>
         public void PlaceAt(Vector3 pivot)
         {
-            _modeChanged = false; // a restored Move mode jumps to the selection with the camera kept
+            _restoring = false;
             if (_mode == CursorMode.Place) Teleport(pivot, _rawRot, keepCamera: true);
         }
 
@@ -327,7 +329,7 @@ namespace MapEditor.Editor
                 _drivenIndex = sel;
                 _lastPos = pos;
                 _lastRot = rot;
-                Teleport(pos, rot, keepCamera: !_modeChanged); // selection change, undo/redo: the camera stays
+                Teleport(pos, rot, keepCamera: true); // selection change, switch to Move, undo/redo: the camera stays
             }
         }
 
@@ -387,7 +389,8 @@ namespace MapEditor.Editor
             if (_in.QuarterTurnPressed && _anchorHeld <= 0f) // the game ignores R in anchor mode
             {
                 if (_tweenT >= 0f) _rawRot = _tweenTo;
-                _tweenFrom = _rawRot;
+                // From the rotation shown now (mid-turn too, already angle-snapped): a second R restarts smoothly.
+                _tweenFrom = _tweenT >= 0f ? _shownRot : (AngleOn && AngleStep > 0f ? SnapAngles(_rawRot) : _rawRot);
                 _tweenTo = Quaternion.Euler(0f, 90f, 0f) * _rawRot;
                 HoldGrid();
                 _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), _tweenTo); // about the centre
@@ -606,7 +609,7 @@ namespace MapEditor.Editor
             {
                 var snapped = AngleOn && AngleStep > 0f;
                 var to = snapped ? SnapAngles(_tweenTo) : _tweenTo;
-                var from = snapped ? SnapAngles(_tweenFrom) : _tweenFrom;
+                var from = _tweenFrom; // already the shown (snapped) rotation
                 rot = Quaternion.Slerp(from, to, CubicInOut(_tweenT));
             }
             _shownRot = rot;
@@ -961,7 +964,8 @@ namespace MapEditor.Editor
         /// <summary>Destroys the ghost, the marker gizmos and owned materials. The live scene stays.</summary>
         public void Dispose()
         {
-            EndSphere();
+            try { EndSphere(); }
+            catch (Exception e) { Plugin.Log.LogError($"[Editor] committing the sphere drag on dispose failed: {e}"); _sphereOn = false; }
             ReleaseDriven();
             _scene.Synced -= OnSynced;
             _sphere.Dispose();

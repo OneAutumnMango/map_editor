@@ -470,6 +470,7 @@ namespace MapEditor.Editor
                 c.GridOn = _gridOn;
                 c.AngleOn = _angleOn;
                 if (_piece != null) c.CurrentPieceId = _piece;
+                c.BeginRestore();
                 c.Mode = _mode;
                 c.PlaceAt(Pivot); // the camera target is the piece centre now, not the pivot the cursor starts from
             }

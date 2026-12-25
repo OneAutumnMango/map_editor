@@ -42,7 +42,6 @@ namespace MapEditor.Editor
         {
             var c = _ctrl;
             if (c.Mode != EditorMode.Editing || c.Session == null || !c.Player) return;
-            c.Placement?.FinishDrag(); // a sphere drag in progress is committed before the snapshot
             var doc = c.Session.Doc;
 
             string refuse = FinishedRunReason(c.Player);
@@ -54,6 +53,7 @@ namespace MapEditor.Editor
             MapDocument snap = null;
             if (refuse == null)
             {
+                c.Placement?.FinishDrag(); // a sphere drag in progress is committed before the snapshot
                 try
                 {
                     snap = MapFileRules.Snapshot(doc);

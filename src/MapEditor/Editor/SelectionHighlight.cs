@@ -11,17 +11,19 @@ namespace MapEditor.Editor
     /// <c>LayeredOutlineRenderPass</c> outline of obstacles moved to the "ObstacleDuringPlacement" layers,
     /// Obstacle.SetGizmoLayers / ObstacleManager.GetGizmoLayer) works by changing the object's layers, which would take
     /// the piece's colliders off the layer the picker and snaps use; so an overlay is used instead: a copy of each
-    /// mesh renderer, slightly inflated about its mesh centre, with a transparent unlit editor-yellow material whose
-    /// alpha pulses. The copies are children of the piece (they follow a Move), layer 2, without colliders, and are
+    /// mesh renderer, grown about its mesh centre, with a transparent unlit editor-yellow material whose
+    /// alpha pulses. Each copy is grown by a fixed world margin (<see cref="Margin"/> per side and axis, through the
+    /// renderer's lossyScale) so flat tops do not z-fight; only LOD 0 renderers are copied. The copies are children of the piece (they follow a Move), layer 2, without colliders, and are
     /// skipped by <see cref="LiveScene.WorldBounds"/>. The piece's own materials are never touched.
     /// </summary>
     internal sealed class SelectionHighlight
     {
         public const string OverlayName = "MapEditorHighlight";
-        private const float Inflate = 1.015f;
+        public const float Margin = 0.03f; // metres per side (Sprites/Default and URP Unlit have no depth offset)
+        private const float MaxFactor = 50f;
         private static readonly Color Yellow = new Color(1f, 0.76f, 0.18f, 1f); // #FFC22E
 
-        private GameObject _target;
+        private GameObject _target, _failedTarget;
         private readonly List<GameObject> _overlays = new List<GameObject>();
         private Material _mat;
         private bool _failed;
@@ -32,21 +34,30 @@ namespace MapEditor.Editor
         {
             if (go == _target && (go == null || _overlays.Count == 0 || _overlays[0])) { Pulse(); return; }
             Clear();
-            if (!go || _failed) return;
+            if (!go || _failed || go == _failedTarget) return; // a failed piece is not retried every frame
             try
             {
                 var mat = Material();
                 if (!mat) { _failed = true; return; }
+                var skip = new HashSet<Renderer>();
+                foreach (var lg in go.GetComponentsInChildren<LODGroup>())
+                {
+                    var lods = lg.GetLODs();
+                    for (int l = 1; l < lods.Length; l++)
+                        foreach (var r0 in lods[l].renderers) if (r0) skip.Add(r0);
+                }
                 foreach (var mr in go.GetComponentsInChildren<MeshRenderer>())
                 {
-                    if (!mr.enabled || mr.gameObject.name == OverlayName) continue;
+                    if (!mr.enabled || mr.gameObject.name == OverlayName || skip.Contains(mr)) continue;
                     var mf = mr.GetComponent<MeshFilter>();
                     if (!mf || !mf.sharedMesh) continue;
                     var o = new GameObject(OverlayName) { layer = 2 };
                     o.transform.SetParent(mr.transform, false);
-                    var c = mf.sharedMesh.bounds.center;
-                    o.transform.localPosition = c * (1f - Inflate);
-                    o.transform.localScale = Vector3.one * Inflate;
+                    var mb = mf.sharedMesh.bounds;
+                    var ls = mr.transform.lossyScale;
+                    var f = new Vector3(Factor(mb.extents.x, ls.x), Factor(mb.extents.y, ls.y), Factor(mb.extents.z, ls.z));
+                    o.transform.localPosition = Vector3.Scale(mb.center, Vector3.one - f);
+                    o.transform.localScale = f;
                     o.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
                     var r = o.AddComponent<MeshRenderer>();
                     r.shadowCastingMode = ShadowCastingMode.Off;
@@ -63,7 +74,16 @@ namespace MapEditor.Editor
             {
                 if (Logged.Add("build")) Plugin.Log.LogWarning($"[Editor] selection highlight failed (logged once): {e.Message}");
                 Clear();
+                _failedTarget = go;
             }
+        }
+
+        // Local scale factor that grows a half-extent (local units) by Margin metres in the world.
+        private static float Factor(float halfExtent, float lossy)
+        {
+            float world = Mathf.Abs(halfExtent * lossy);
+            if (world < 1e-4f) return 1f; // flat axis: nothing to grow
+            return Mathf.Min(MaxFactor, 1f + Margin / world);
         }
 
         public void Clear()
