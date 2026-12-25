@@ -95,7 +95,7 @@ namespace MapEditor.Editor.UI
             _nextEsScan = 0;
             EnsureEventSystem();
             _root.SetActive(true);
-            _hud.Hide(_root, Toast.CanvasObject);
+            _hud.Hide();
             _map.OnShow(_ctrl);
             _palette.OnShow(_ctrl);
             _inspector.OnShow(_ctrl);
@@ -117,8 +117,7 @@ namespace MapEditor.Editor.UI
         private void Build()
         {
             _root = new GameObject("MapEditorCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            DontDestroyOnLoad(_root);
-            _root.SetActive(false);
+            DontDestroyOnLoad(_root); // stays active while building: TMP measures text only on active objects
             var canvas = _root.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = SortingOrder;
@@ -201,7 +200,7 @@ namespace MapEditor.Editor.UI
             try
             {
                 EnsureEventSystem();
-                _hud.Tick(_root, Toast.CanvasObject);
+                _hud.Tick();
                 TextFocusAndSelection();
                 var input = _ctrl.Input;
                 if (input.ToggleHints) _hints.Toggle();
@@ -214,6 +213,11 @@ namespace MapEditor.Editor.UI
             {
                 if (!_loggedTickError) { _loggedTickError = true; Plugin.Log.LogError($"[Editor] editor UI frame failed (logged once): {e}"); }
             }
+        }
+
+        private void LateUpdate()
+        {
+            if (Visible) _hud.LateTick();
         }
 
         // Step 6: a focused TMP field suppresses every editor and game action. Buttons and closed dropdowns are
@@ -237,9 +241,11 @@ namespace MapEditor.Editor.UI
                 if (field && focus && field != _focused) _selectAllPending = field;
                 if (_selectAllPending == field && focus && (Mouse.current == null || !Mouse.current.leftButton.isPressed))
                 {
+                    // The stringPosition setter moves both anchor and focus, so it goes first (fix round 2).
+                    int len = field.text.Length;
+                    field.stringPosition = len;
                     field.selectionStringAnchorPosition = 0;
-                    field.selectionStringFocusPosition = field.text.Length;
-                    field.stringPosition = field.text.Length;
+                    field.selectionStringFocusPosition = len;
                     field.ForceLabelUpdate();
                     _selectAllPending = null;
                 }
@@ -256,59 +262,140 @@ namespace MapEditor.Editor.UI
     }
 
     /// <summary>
-    /// Hides the game's race HUD while the editor is open (fix round 1): control hints
-    /// (<c>InputDeviceHintsMenu</c> canvases), the timer and the camera hints sit on screen-space canvases that
-    /// overlap the panels. Every enabled screen-space canvas that is not the editor's or the toast's is disabled
-    /// (re-checked every 0.5 s, since the game re-enables some), and exactly those are re-enabled on
-    /// <see cref="Restore"/>. World-space canvases (in-level signs) are left alone.
+    /// Hides the game's race HUD while the editor is open (fix round 2). Only these canvases are touched:
+    /// <c>InputDeviceHintsMenu</c> (always-shown, racing, placement, spectator, hand), the root canvases of
+    /// <c>PlayerInGameStatsMenu</c> and <c>PlayerInGameObstacleMenu</c>, <c>InGameMenu.inGameCanvas</c> and the canvas
+    /// holding <c>InGameMenu.timerMenu</c>. <c>InGameMenu.transitionCanvas</c> and the settings/pause canvases are
+    /// always skipped, and other mods' canvases are never touched. <c>Canvas.enabled</c> is left to the game (it
+    /// toggles it itself); instead an editor-owned <see cref="CanvasGroup"/> with alpha 0 is added to each and removed
+    /// on <see cref="Restore"/>, and the canvas's own <see cref="GraphicRaycaster"/> is disabled meanwhile (the
+    /// group's raycast/interactable setters are stripped in this build). If a canvas object refuses a second CanvasGroup, its
+    /// existing group is overridden every LateUpdate and its values put back on restore.
     /// </summary>
     internal sealed class HudHider
     {
-        private readonly List<Canvas> _hidden = new List<Canvas>();
+        private sealed class Hidden
+        {
+            public Canvas Canvas;
+            public CanvasGroup Group;  // ours, removed on restore
+            public CanvasGroup Shared; // the game's own group (fallback), restored to the saved values
+            public float Alpha;
+            public GraphicRaycaster Raycaster; // disabled by us, re-enabled on restore
+        }
+
+        private readonly List<Hidden> _hidden = new List<Hidden>();
         private float _next;
         private bool _active, _logged;
 
-        public void Hide(GameObject editorRoot, GameObject toastRoot)
+        public void Hide()
         {
             _active = true;
             _next = 0;
-            Tick(editorRoot, toastRoot);
+            Tick();
         }
 
-        public void Tick(GameObject editorRoot, GameObject toastRoot)
+        /// <summary>Looks for HUD canvases (new players' hint menus, ...) every 0.5 s.</summary>
+        public void Tick()
         {
-            if (!_active) return;
-            foreach (var h in _hidden) if (h && h.enabled) h.enabled = false; // the game re-enabled it: hide again at once
-            if (Time.unscaledTime < _next) return;
+            if (!_active || Time.unscaledTime < _next) return;
             _next = Time.unscaledTime + 0.5f;
             try
             {
                 int before = _hidden.Count;
-                foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>())
-                {
-                    if (!c || !c.enabled || c.renderMode == RenderMode.WorldSpace) continue;
-                    var go = c.gameObject;
-                    if (editorRoot && go.transform.IsChildOf(editorRoot.transform)) continue;
-                    if (toastRoot && go.transform.IsChildOf(toastRoot.transform)) continue;
-                    c.enabled = false;
-                    if (!_hidden.Contains(c)) _hidden.Add(c);
-                }
+                foreach (var c in Targets()) Add(c);
                 if (!_logged && _hidden.Count > 0)
                 {
                     _logged = true;
-                    Plugin.Log.LogInfo($"[Editor] hid {_hidden.Count} game HUD canvas(es) while editing: {string.Join(", ", _hidden.ConvertAll(c => c ? c.name : "?"))}");
+                    Plugin.Log.LogInfo($"[Editor] hid {_hidden.Count} game HUD canvas(es) while editing: {string.Join(", ", _hidden.ConvertAll(h => h.Canvas ? h.Canvas.name : "?"))}");
                 }
-                else if (_hidden.Count > before) Plugin.Log.LogInfo($"[Editor] hid {_hidden.Count - before} more game canvas(es)");
+                else if (_hidden.Count > before) Plugin.Log.LogInfo($"[Editor] hid {_hidden.Count - before} more game HUD canvas(es)");
             }
             catch (Exception e) { UiKit.LogOnce("hudHide", $"[Editor] hiding the game HUD failed (logged once): {e.Message}"); }
+        }
+
+        /// <summary>Re-applies the fallback overrides (the game may tween its own group's alpha).</summary>
+        public void LateTick()
+        {
+            if (!_active) return;
+            foreach (var h in _hidden)
+                if (h.Shared) h.Shared.alpha = 0f;
+        }
+
+        private static IEnumerable<Canvas> Targets()
+        {
+            var skip = new HashSet<Canvas>();
+            Menus.InGameMenu menu = null;
+            try
+            {
+                var gm = Game.GameManager.instance;
+                menu = gm ? gm.inGameMenu : null;
+                if (menu && menu.transitionCanvas) skip.Add(menu.transitionCanvas);
+                var sm = Menus.SettingsMenu.instance;
+                if (sm) { if (sm.canvas) skip.Add(sm.canvas); if (sm.pauseMenuCanvas) skip.Add(sm.pauseMenuCanvas); }
+            }
+            catch (Exception e) { UiKit.LogOnce("hudSkip", $"[Editor] reading the game's menu canvases failed (logged once): {e.Message}"); }
+
+            var list = new List<Canvas>();
+            void Take(Canvas c) { if (c && c.renderMode != RenderMode.WorldSpace && !skip.Contains(c) && !list.Contains(c)) list.Add(c); }
+            Try("hints", () =>
+            {
+                foreach (var m in UnityEngine.Object.FindObjectsOfType<global::UI.Inputs.InputDeviceHintsMenu>())
+                {
+                    Take(m.alwaysShownCanvas); Take(m.racingCanvas); Take(m.obstaclePlacementCanvas);
+                    Take(m.spectatorCanvas); Take(m.obstacleHandCanvas);
+                }
+            });
+            Try("stats", () => { foreach (var m in UnityEngine.Object.FindObjectsOfType<global::UI.PlayerInGameStatsMenu>()) Take(m.rootCanvas); });
+            Try("obstacleMenu", () => { foreach (var m in UnityEngine.Object.FindObjectsOfType<global::UI.PlayerInGameObstacleMenu>()) Take(m.rootCanvas); });
+            Try("inGame", () => { if (menu) Take(menu.inGameCanvas); });
+            Try("timer", () => { if (menu && menu.timerMenu) Take(menu.timerMenu.GetComponentInParent<Canvas>()); });
+            return list;
+        }
+
+        private static void Try(string what, Action a)
+        {
+            try { a(); }
+            catch (Exception e) { UiKit.LogOnce("hud" + what, $"[Editor] HUD canvas lookup '{what}' failed (logged once): {e.Message}"); }
+        }
+
+        private void Add(Canvas c)
+        {
+            foreach (var x in _hidden) if (x.Canvas == c) return;
+            var go = c.gameObject;
+            var existing = go.GetComponent<CanvasGroup>();
+            CanvasGroup ours = null;
+            try { ours = go.AddComponent<CanvasGroup>(); } catch { }
+            Hidden h;
+            if (ours)
+            {
+                ours.alpha = 0f;
+                h = new Hidden { Canvas = c, Group = ours };
+            }
+            else if (existing)
+            {
+                h = new Hidden { Canvas = c, Shared = existing, Alpha = existing.alpha };
+                existing.alpha = 0f;
+                UiKit.LogOnce("hudShared", $"[Editor] canvas '{c.name}' already has a CanvasGroup: overriding its alpha while editing", false);
+            }
+            else return;
+            // CanvasGroup.blocksRaycasts/interactable setters are stripped in this build: stop raycasts on the
+            // canvas's own raycaster instead.
+            var rc = go.GetComponent<GraphicRaycaster>();
+            if (rc && rc.enabled) { rc.enabled = false; h.Raycaster = rc; }
+            _hidden.Add(h);
         }
 
         public void Restore()
         {
             _active = false;
-            foreach (var c in _hidden)
+            foreach (var h in _hidden)
             {
-                try { if (c) c.enabled = true; }
+                try
+                {
+                    if (h.Group) UnityEngine.Object.Destroy(h.Group);
+                    if (h.Shared) h.Shared.alpha = h.Alpha;
+                    if (h.Raycaster) h.Raycaster.enabled = true;
+                }
                 catch (Exception e) { UiKit.LogOnce("hudRestore", $"[Editor] restoring a game canvas failed (logged once): {e.Message}"); }
             }
             _hidden.Clear();

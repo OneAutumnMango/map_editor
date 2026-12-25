@@ -52,10 +52,10 @@ namespace MapEditor.Editor.UI
             UiKit.Column(bg.gameObject, 6, 8);
 
             // Row 1: metadata.
-            var r1 = UiKit.Row(bg.transform, "Meta", 32).transform;
+            var r1 = UiKit.Row(bg.transform, "Meta", 32, 10).transform;
             var title = UiKit.Text(r1, "MAP", 20, TextAlignmentOptions.MidlineLeft, UiKit.Accent);
             title.fontStyle = FontStyles.Bold;
-            UiKit.Size(title.gameObject, 52, -1);
+            UiKit.Size(title.gameObject, UiKit.LabelWidth(title, "MAP", 12), -1);
             Label(r1, "Name");
             _name = UiKit.Input(r1, "Map name", OnName);
             Label(r1, "Id");
@@ -70,7 +70,7 @@ namespace MapEditor.Editor.UI
             UiKit.Size(_dirty.gameObject, 110, -1);
 
             // Row 2: files, mode, snaps, test.
-            var r2 = UiKit.Row(bg.transform, "Tools", 32).transform;
+            var r2 = UiKit.Row(bg.transform, "Tools", 32, 10).transform;
             UiKit.Button(r2, "New", () => EditorUiActions.Run(EditorUiActions.New, "New"), 70);
             _load = UiKit.Dropdown(r2, "Load", OnLoadPicked, 190);
             UiKit.Button(r2, "Save", () => EditorUiActions.Run(EditorUiActions.Save, "Save"), 70);
@@ -96,7 +96,7 @@ namespace MapEditor.Editor.UI
 
         private static void Label(Transform row, string text)
         {
-            var t = UiKit.Text(row, text, 15, TextAlignmentOptions.MidlineRight, UiKit.DimText);
+            var t = UiKit.Text(row, text, 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
             t.overflowMode = TextOverflowModes.Overflow; // labels are never truncated (fix round 1)
             UiKit.Size(t.gameObject, UiKit.LabelWidth(t, text), -1);
         }

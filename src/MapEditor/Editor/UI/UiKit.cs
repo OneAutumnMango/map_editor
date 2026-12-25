@@ -141,7 +141,15 @@ namespace MapEditor.Editor.UI
         // ------------------------------------------------------------ widgets
 
         /// <summary>Width a single-line label needs in the UI font, plus <paramref name="pad"/>.</summary>
-        public static float LabelWidth(TextMeshProUGUI t, string text, float pad = 8) => Mathf.Ceil(t.GetPreferredValues(text).x) + pad;
+        /// TMP can report 0 for an object that has not been laid out yet, so a per-character estimate is the floor
+        /// (fix round 2: labels overlapped their neighbours at 1456x819).
+        public static float LabelWidth(TextMeshProUGUI t, string text, float pad = 8)
+        {
+            float measured = 0;
+            try { measured = t.GetPreferredValues(text, 10000, 1000).x; } catch { }
+            float estimate = text.Length * t.fontSize * (t.fontStyle.HasFlag(FontStyles.Bold) ? 0.68f : 0.6f);
+            return Mathf.Ceil(Mathf.Max(measured, estimate)) + pad;
+        }
 
         public static TextMeshProUGUI Text(Transform parent, string text, float size = 18, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft, Color? color = null)
         {
@@ -174,6 +182,7 @@ namespace MapEditor.Editor.UI
             var t = Text(img.transform, label, fontSize, TextAlignmentOptions.Center);
             Stretch(t.rectTransform, 6, 6, 0, 0);
             if (onClick != null) b.onClick.AddListener(() => Safe("button " + label, onClick));
+            if (width > 0 && label.IndexOf('<') < 0) width = Mathf.Max(width, LabelWidth(t, label, 16)); // never truncate a label
             Size(img.gameObject, width, height);
             return b;
         }

@@ -58,33 +58,38 @@ namespace MapEditor.Editor.UI
             _panel.pivot = new Vector2(0, 1);
             _panel.offsetMin = new Vector2(8, HintsRow.Height + 16);
             _panel.offsetMax = new Vector2(8 + Width, -(MapPanel.Height + 16));
-            UiKit.Column(bg.gameObject, 6, 8);
-
-            var header = UiKit.Row(bg.transform, "Header", 30).transform;
+            // Explicit anchors, no layout groups (fix round 2: the column layout left a gap under the header and
+            // stretched the collapse button into a tall bar). Top to bottom: header, search, tree, info, cards.
+            const float Pad = 8, HeaderH = 30, SearchH = 30, TreeH = 250, InfoH = 22, Gap = 6;
+            var header = UiKit.Rect(bg.transform, "Header");
+            TopStrip(header, Pad, HeaderH, Pad);
             var title = UiKit.Text(header, "PIECES", 20, TextAlignmentOptions.MidlineLeft, UiKit.Accent);
             title.fontStyle = FontStyles.Bold;
-            UiKit.Size(title.gameObject, 0, -1, 1);
+            UiKit.Stretch(title.rectTransform, 0, 44, 0, 0);
             var collapse = UiKit.Button(header, "\u25C0", ToggleCollapsed, 36);
+            UiKit.Anchor((RectTransform)collapse.transform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), Vector2.zero, new Vector2(36, HeaderH));
             _collapseLabel = collapse.GetComponentInChildren<TextMeshProUGUI>();
 
             _body = UiKit.Rect(bg.transform, "Body");
-            var bodyLayout = UiKit.Column(_body.gameObject, 6, 0);
-            bodyLayout.childForceExpandHeight = false;
-            UiKit.Size(_body.gameObject, -1, -1).flexibleHeight = 1;
+            UiKit.Stretch(_body, Pad, Pad, Pad + HeaderH + Gap, Pad);
 
+            float y = 0;
             _search = UiKit.Input(_body, "Search label, code, track...", null);
-            UiKit.Size(_search.gameObject, -1, 30);
+            TopStrip((RectTransform)_search.transform, y, SearchH);
+            y += SearchH + Gap;
             _search.onValueChanged.AddListener(q => { _pendingQuery = q; _pendingAt = Time.unscaledTime; }); // debounced in Tick
 
             _treeContent = UiKit.Scroll(_body, "Tree", out var treeScroll, 40);
-            UiKit.Size(treeScroll.gameObject, -1, 250);
+            TopStrip((RectTransform)treeScroll.transform, y, TreeH);
+            y += TreeH + Gap;
             UiKit.Column(_treeContent.gameObject, 1, 2);
 
             _info = UiKit.Text(_body, "", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
-            UiKit.Size(_info.gameObject, -1, 22);
+            TopStrip(_info.rectTransform, y, InfoH);
+            y += InfoH + Gap;
 
             _gridContent = UiKit.Scroll(_body, "Cards", out var gridScroll, 60);
-            UiKit.Size(gridScroll.gameObject, -1, 200).flexibleHeight = 1;
+            UiKit.Stretch((RectTransform)gridScroll.transform, 0, 0, y, 0);
             _gridViewport = gridScroll.viewport;
             var grid = _gridContent.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(CellW, CellH);
@@ -92,6 +97,16 @@ namespace MapEditor.Editor.UI
             grid.padding = new RectOffset(6, 6, 6, 6);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 3;
+        }
+
+        // Full width of the parent, fixed height, <paramref name="top"/> below the parent's top edge.
+        private static void TopStrip(RectTransform rt, float top, float height, float side = 0)
+        {
+            rt.anchorMin = new Vector2(0, 1);
+            rt.anchorMax = new Vector2(1, 1);
+            rt.pivot = new Vector2(0.5f, 1);
+            rt.offsetMin = new Vector2(side, -top - height);
+            rt.offsetMax = new Vector2(-side, -top);
         }
 
         // ------------------------------------------------------------ lifecycle
