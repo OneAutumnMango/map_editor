@@ -16,8 +16,8 @@ The editor runs inside a race on your own machine. It is **solo / local only**: 
 
 1. Start a solo race (time trial recommended) on the level you want to build on. That level is the map's host.
 2. Press **F7**. The car is parked, the race HUD is hidden and the editor appears. If it cannot open, a message says why (on the first start, wait for the piece catalog: it is built shortly after the main menu loads).
-3. Pick a piece in the palette on the left, move the ghost into place and **hold Enter** for half a second to place it.
-4. Choose **Mode: Start** and hold Enter to set the start marker, then do the same with **Mode: Finish**. Both are needed to save and to test drive.
+3. Pick a piece in the palette on the left, move the ghost into place and press **Enter** to place it.
+4. Choose **Mode: Start** and press Enter to set the start marker, then do the same with **Mode: Finish**. Both are needed to save and to test drive.
 5. Type a name in the top bar and press **Save** (Ctrl+S).
 6. Press **Test drive**, and F7 to come back.
 7. Press **Set active** to make this the map that normal races on that level load.
@@ -26,7 +26,7 @@ Press F7 to close the editor. With unsaved changes you have to press it twice; t
 
 ### Controls
 
-The placement keys are the game's own obstacle placement bindings, so rebinds apply and a gamepad works for them. The hints row at the bottom shows your current bindings. The defaults are:
+The placement keys are the game's own obstacle placement bindings, so rebinds apply and a gamepad works for them. The hints row at the bottom shows the main keys with your current bindings; its arrow button expands it to the full list (and collapses it again). The defaults are:
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
@@ -35,11 +35,12 @@ The placement keys are the game's own obstacle placement bindings, so rebinds ap
 | Cycle speed (slow, standard, fast) | F | X |
 | Snap to the surface below (hold) | Shift | LB |
 | Anchor snap to a neighbouring piece (hold) | Ctrl | LT |
-| Quarter turn | R | B |
+| Quarter turn (90° yaw) | R | B |
+| 90° pitch / 90° roll (tilt) | Shift+R / Alt+R | - |
 | Rotation sphere (hold): the camera locks and a sphere appears around the piece | RMB or Alt | RT |
 | Grab the sphere (hold, while the sphere is shown) and move the mouse or W A S D to rotate freely | LMB or Space | A |
 | Yaw / pitch | numpad 7, 9 / numpad 1, 3 | d-pad |
-| Place (hold 0.5 s) | Enter | Start |
+| Place (one press, one piece) | Enter | Start |
 | Restart the test drive replay near the cursor | X | R3 |
 | Show or hide the hints row | T | L3 |
 
@@ -47,33 +48,44 @@ Editor keys (mouse and keyboard):
 
 | Action | Key |
 |---|---|
-| Select a piece | LMB |
+| Select a piece (it becomes the piece you move) | LMB |
+| Deselect and go back to Place | Escape, or LMB on empty space |
+| Scale tool on / off (needs a selected piece) | B |
 | Orbit the camera | hold MMB and move |
 | Zoom / camera pitch | mouse wheel or numpad + - / numpad 8, 2 |
 | Undo / redo | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) |
 | Copy / paste / duplicate the selected piece | Ctrl+C / Ctrl+V / Ctrl+D |
 | Delete the selected piece | Delete |
-| Grid snap on / off | G |
+| Grid snap on / off (on by default, 1 m) | G |
 | Smaller / bigger grid | [ / ] |
 | Collapse the palette | Tab |
 | Save | Ctrl+S |
 | Test drive from the cursor | F5 |
-| Clear the test drive replay and trail | Backspace |
+| Clear the test drive replay | Backspace |
 | Open or close the editor | F7 |
 
 The camera also orbits with the gamepad right stick or numpad 4, 6, 8, 2, and zooms with the d-pad.
 
-Every rotation (sphere, yaw / pitch, quarter turn, angle snap and the Selection panel's rotation fields) turns a piece about its centre, so it stays in place instead of swinging round a corner. With angle snap on, the sphere still turns smoothly underneath and the piece shows and keeps the snapped angle. A sphere drag on a selected piece is one undo step. The Start and Finish markers only turn about the vertical axis: holding RMB or Alt turns them with the mouse or A / D. The quarter turn eases in and out without overshooting.
+Every rotation (sphere, yaw / pitch, quarter turn, angle snap and the Selection panel's rotation fields) turns a piece about its centre, so it stays in place instead of swinging round a corner. With angle snap on, the sphere still turns smoothly underneath and the piece shows and keeps the snapped angle. A sphere drag on a selected piece is one undo step. The Start and Finish markers only turn about the vertical axis: holding RMB or Alt turns them with the mouse or A / D. The quarter turns (R, Shift+R, Alt+R) ease in and out over 0.4 s without overshooting; Shift+R pitches about the world axis nearest the camera's right, Alt+R rolls about the one nearest its forward, so the piece stays square. Alt held alone is the rotation sphere; Alt+R rolls and keeps the sphere off for that hold, and Shift+R does not snap to the surface.
 
 The camera orbits the middle of the piece you are moving. Rotating never moves it, and selecting a piece, undo and redo leave it where it is; only moving the piece (W A S D, E / Q, snaps) carries it along. The selected piece glows yellow.
+
+Clicking a placed piece selects it and switches to **Move**, so W A S D, E / Q, R and the snaps act on it at once. Clicking empty space or pressing Escape deselects it and goes back to **Place**. Deleting the moved piece also goes back to Place.
+
+**Scale tool (B, or Mode: Scale):** three arrows with cube tips appear at the selected piece's centre, along its own axes (red, green, blue for its X, Y, Z, coloured by the direction they point in), with a cube in the middle for uniform scale. They stay the same size on screen and light up under the mouse. Drag an arrow to stretch or shrink the piece along that axis, or drag the middle cube to scale it evenly. The piece's centre stays where it is. Hold Shift to snap the scale to steps of 0.25. Each drag is one undo step; Escape during a drag cancels it. The scale is kept between 0.05 and 100 (negative scales keep their sign). W A S D and the other move keys still move the piece in this mode.
+
+**Grid snap** is on by default with a 1 m step (G toggles it, [ and ] change the step; the choice is kept while the editor stays open).
+
+**Anchor snap (hold Ctrl):** bring a piece near the open end (or side) of another and hold Ctrl. The piece turns to the nearest square heading of that neighbour, sits flush against its face with no gap or overlap, is centred across it and has its top surface level with the neighbour's. A yellow slab shows the face it joins. You can keep moving while Ctrl is held: the piece jumps to whichever face is nearest (within about 4 m). Releasing Ctrl keeps the join. Faces on top and underneath are not used. A piece that is tilted on purpose is squared up to the neighbour when it snaps.
 
 F7 and F5 can be changed in the `[Editor]` section of the config file (`ToggleKey`, `TestDriveKey`).
 
 ### Panels
 
-- **Top bar:** name, id (follows the name until you type your own), author, version and death depth; New, Load, Save, Save As, Set active; the mode (**Place**, **Move** the selected piece, **Start**, **Finish**); grid and angle snap with their step sizes; Clear trail; Test drive.
+- **Top bar:** name, id (follows the name until you type your own), author, version and death depth; New, Load, Save, Save As, Set active; the mode (**Place**, **Move** the selected piece, **Scale** it, **Start**, **Finish**); grid and angle snap with their step sizes; Clear replay; Test drive.
 - **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece.
-- **Selection (right):** position, rotation, scale and surface of the selected piece, and Delete.
+- **Selection (right):** position, rotation, scale and surface of the selected piece, and Delete. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
+- **Tree arrows:** branches in the piece tree (and other sections that fold, such as PIECES) show `>` when folded and `v` when open.
 
 ### Saving and loading
 
@@ -86,7 +98,7 @@ F7 and F5 can be changed in the `[Editor]` section of the config file (`ToggleKe
 
 ### Test drive
 
-**Test drive** builds the map and starts you at the Start marker; **F5** starts you at the cursor instead. F7 or F5 returns to the editor. Back in the editor, the game's own race recap shows your run: the line in your car's colours and a ghost car that keeps driving it. Press X (the game's restart ghosts key) to restart the ghost from the point of the run nearest the cursor. The replay stays until you clear it (Backspace or Clear trail), start another test drive, load or start a map, or close the editor. A run that did not reach the finish is replayed as far as it went. If the game's recap cannot be shown, the editor draws its own trail of the path instead. A test drive run is marked as not counting (the timer shows it). After a finished run outside a test drive, close the editor and press Close on the results before test driving again.
+**Test drive** builds the map and starts you at the Start marker; **F5** starts you at the cursor instead. F7 or F5 returns to the editor. Back in the editor, the game's own race recap shows your run: the line in your car's colours and a ghost car that keeps driving it. Press X (the game's restart ghosts key) to restart the ghost from the point of the run nearest the cursor. The replay is always on while you edit: it stays until you clear it (Backspace or Clear replay), start another test drive, load or start a map, or close the editor, and the game's round resets no longer hide it. A run that did not reach the finish is replayed as far as it went. If the car died or you restarted, the replay is the last stretch in which the car really moved (not the car waiting at the start after the reset). X with no run yet says "Test drive first". A test drive run is marked as not counting (the timer shows it). After a finished run outside a test drive, close the editor and press Close on the results before test driving again.
 
 ### Records
 

@@ -14,7 +14,7 @@ namespace MapEditor.Editor
     public class EditorInput
     {
         public const string PlacementMap = "ObstaclePlacement";
-        public const float PlaceHoldSeconds = 0.5f; // PlaceObstacle is Hold(duration=0.5) in PlayerInputs
+        // PlaceObstacle is Hold(duration=0.5) in PlayerInputs; the editor places on the press (E8: tap, no hold).
 
         private PlayerInput _inputs;
         private string _prevMap;
@@ -25,8 +25,7 @@ namespace MapEditor.Editor
         // Polled/latched state from the action callbacks.
         private Vector2 _move, _rotateAxis;
         private float _vertical, _yaw, _pitch;
-        private bool _surfaceSnap, _anchorSnap, _rotate, _grab, _placing;
-        private float _placeStart;
+        private bool _surfaceSnap, _anchorSnap, _rotate, _rotateSuppressed, _grab;
         private int _speedFrame = -1, _quarterFrame = -1, _placedFrame = -1, _hintsFrame = -1, _resetGhostsFrame = -1;
         private bool _hintsAction;
         private static readonly HashSet<string> FailedActions = new HashSet<string>();
@@ -48,7 +47,10 @@ namespace MapEditor.Editor
         public bool SurfaceSnapHeld => !Blocked && _surfaceSnap;
         public bool AnchorSnapHeld => !Blocked && _anchorSnap;
         public bool QuarterTurnPressed => !Blocked && _quarterFrame == Time.frameCount;
-        public bool RotateHeld => !Blocked && _rotate;
+        /// <summary>EnableRotation held (RMB / Alt / RT), unless <see cref="SuppressRotateHold"/> was called during this hold.</summary>
+        public bool RotateHeld => !Blocked && _rotate && !_rotateSuppressed;
+        /// <summary>Alt+R (roll) used the Alt hold: the rotation sphere stays off until EnableRotation is released (E8).</summary>
+        public void SuppressRotateHold() { if (_rotate) _rotateSuppressed = true; }
         /// <summary>The map's Grab action held (LMB / Space / A): drags the rotation sphere while <see cref="RotateHeld"/> (E7).</summary>
         public bool GrabHeld => !Blocked && _grab;
         /// <summary>The map's ResetGhosts action (X / R3) fired this frame: restart the replay ghost near the cursor (E7).</summary>
@@ -56,9 +58,14 @@ namespace MapEditor.Editor
         public Vector2 RotateAxis => Blocked ? Vector2.zero : _rotateAxis;
         public float YawAxis => Blocked ? 0f : _yaw;
         public float PitchAxis => Blocked ? 0f : _pitch;
-        /// <summary>0..1 while the place action is held (0.5 s), 0 otherwise.</summary>
-        public float PlaceHoldProgress => Blocked || !_placing ? 0f : Mathf.Clamp01((Time.unscaledTime - _placeStart) / PlaceHoldSeconds);
+        /// <summary>The place action was pressed this frame (Enter / Start): one place per press, no hold, no repeat (E8).</summary>
         public bool PlaceCompleted => !Blocked && _placedFrame == Time.frameCount;
+        /// <summary>Shift held (keyboard): with R, a 90° pitch (E8).</summary>
+        public bool ShiftHeld => Key(Shift);
+        /// <summary>Alt held (keyboard): with R, a 90° roll (E8).</summary>
+        public bool AltHeld => Key(k => k.leftAltKey.isPressed || k.rightAltKey.isPressed);
+        /// <summary>R pressed on the keyboard this frame (the action may not fire with a modifier on some bindings).</summary>
+        public bool RawRPressed => Key(k => k.rKey.wasPressedThisFrame && !Ctrl(k));
 
         // ------------------------------------------------------------ editor keys (keyboard, not in the map)
         public bool GridSmaller => Key(k => k.leftBracketKey.wasPressedThisFrame);
@@ -72,8 +79,14 @@ namespace MapEditor.Editor
         public bool Save => Key(k => Ctrl(k) && k.sKey.wasPressedThisFrame);
         /// <summary>G: toggle grid snap (the spec's key; same as the map panel's Grid button). Not with Ctrl.</summary>
         public bool ToggleGrid => Key(k => k.gKey.wasPressedThisFrame && !Ctrl(k));
-        /// <summary>Backspace: clear the test-drive replay and trail (E5, E7). Not in the ObstaclePlacement map.</summary>
-        public bool ClearTrail => Key(k => k.backspaceKey.wasPressedThisFrame && !Ctrl(k));
+        /// <summary>Backspace: clear the test-drive replay (E5, E7, E8). Not in the ObstaclePlacement map.</summary>
+        public bool ClearTrail => Key(k => k.backspaceKey.wasPressedThisFrame && !Ctrl(k)); // clears the replay (E8: no trail)
+        /// <summary>B: toggle the scale tool (E8). Not with Ctrl.</summary>
+        public bool ScaleTogglePressed => Key(k => k.bKey.wasPressedThisFrame && !Ctrl(k));
+        /// <summary>Escape: deselect and go back to Place (E8); also cancels a scale drag. The game does nothing with it here (spike §1).</summary>
+        public bool EscapePressed => Key(k => k.escapeKey.wasPressedThisFrame);
+        /// <summary>LMB held (scale handle drag).</summary>
+        public bool ClickHeld => !_uiHasTextFocus && Mouse.current != null && Mouse.current.leftButton.isPressed;
         /// <summary>Tab: show or hide the palette (E4).</summary>
         public bool TogglePalette => Key(k => k.tabKey.wasPressedThisFrame && !Ctrl(k));
         /// <summary>The map's ToggleInputHints action (T / L3, rebinds kept); T on the keyboard if the action is missing.</summary>
@@ -196,14 +209,14 @@ namespace MapEditor.Editor
         {
             _move = _rotateAxis = Vector2.zero;
             _vertical = _yaw = _pitch = 0f;
-            _surfaceSnap = _anchorSnap = _rotate = _grab = _placing = false;
+            _surfaceSnap = _anchorSnap = _rotate = _rotateSuppressed = _grab = false;
         }
 
+        // The Hold interaction raises started on the press (then performed after 0.5 s, canceled on an early
+        // release): place on started only, so one press is one place and holding never repeats.
         private void OnPlace(InputAction.CallbackContext c)
         {
-            if (c.started) { _placing = true; _placeStart = Time.unscaledTime; return; }
-            _placing = false;
-            if (c.performed) _placedFrame = Time.frameCount;
+            if (c.started) _placedFrame = Time.frameCount;
         }
 
         // EnableRotation (hold): the camera is locked while it is held, as the game's _cameraBind.SetIsLocked
@@ -212,6 +225,7 @@ namespace MapEditor.Editor
         {
             bool was = _rotate;
             _rotate = !c.canceled;
+            if (!_rotate) _rotateSuppressed = false;
             if (_rotate && !was) { _mouseOrbiting = false; OrbitReleased?.Invoke(); }
         }
 
@@ -228,7 +242,7 @@ namespace MapEditor.Editor
         private bool _mouseOrbiting;
         private void OnLook(InputAction.CallbackContext c)
         {
-            if (_rotate && !c.canceled) return; // camera locked while rotating
+            if (_rotate && !_rotateSuppressed && !c.canceled) return; // camera locked while rotating
             bool mouse = c.control?.device is Mouse;
             if (mouse && !c.canceled && !OrbitHeld)
             {

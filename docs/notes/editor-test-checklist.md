@@ -54,19 +54,40 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] Modes Start and Finish: holding RMB and moving the mouse (or A/D) yaws the marker, no sphere.
 - [ ] Inspector: change only a rotation value of a corner-pivoted piece: it turns about its middle (its position
       fields change); change position and rotation together: the typed position is kept.
-- [ ] Shift drops the ghost onto the surface below. Ctrl near a piece (within 2 m) joins it flush against a side.
-- [ ] Gamepad: left stick moves, right stick orbits, Start (hold) places.
+- [ ] Shift drops the ghost onto the surface below.
+- [ ] Gamepad: left stick moves, right stick orbits, Start (one press) places.
+- [ ] (E8) R yaws, Shift+R pitches and Alt+R rolls by 90°, each a smooth 0.4 s accelerate/decelerate turn with no
+      overshoot, about the piece's middle; the camera does not move. Pressing again mid-turn continues smoothly.
+      Shift+R does not drop the piece onto the surface; Alt+R does not show the rotation sphere (Alt alone still
+      does, and orbiting works again after Alt+R). Try in Place, Move and Scale, with Grid on and off.
+- [ ] (E8) Anchor snap, end to end: place a straight road, bring a second one within a few metres of its open end
+      (a little sideways, a bit high, turned 10-20°) and hold Ctrl: the yellow slab shows the joined face, the piece
+      turns to line up, sits flush (no gap, no overlap, no step in the road surface) and is centred. Release Ctrl:
+      it stays joined. Repeat with the target rotated 90° / 37°, with a scaled piece, with a reversed piece, with
+      side-by-side, and with a corner-pivoted long piece. Holding Ctrl and moving slides to the nearest face. Report
+      any piece pair that never snaps or lands off (name both pieces).
+- [ ] (E8) Anchor snap in Move mode is one undo step; Ctrl+Z while holding Ctrl drops the snap (no anchor kept).
 
 ## 3. Placing, selecting, editing
 
-- [ ] Hold Enter for 0.5 s places a piece.
-- [ ] LMB on a piece selects it; on the sky clears the selection; on a piece hidden behind level geometry does not
-      select it.
+- [ ] (E8) One Enter press places exactly one piece, at once; holding Enter places no more.
+- [ ] (E8) LMB on a placed piece in Place mode selects it and switches to Move (the Move button lights up); W A S D,
+      E / Q and R act on it immediately; the camera does not move. LMB on the sky or Escape deselects and returns to
+      Place. A piece hidden behind level geometry is not selected. Delete in Move goes back to Place.
+- [ ] (E8) Grid snap is on (1 m) in a fresh editor session; G turns it off; after a test drive it stays as set.
+- [ ] (E8) Scale tool: with nothing selected, B (and the Scale button) shows "select a piece first". Select a piece,
+      press B: red, green and blue arrows with cube tips and a middle cube appear at its centre, the same size on
+      screen at any zoom, drawn over the piece; the one under the mouse lights up. Drag an arrow: the piece stretches
+      along that axis only, its middle stays put; drag back to shrink. Middle cube: uniform. Shift: 0.25 steps.
+      Release: one Ctrl+Z undoes the whole drag (scale and position together). Escape mid-drag cancels. Clicking an
+      arrow never selects another piece; clicking another piece selects it (stays in Scale); clicking the sky goes
+      back to Place. B again returns to Move. Scale a road piece, test drive: the collider matches. Palette
+      thumbnails never show the arrows.
 - [ ] Delete removes the selected piece. Ctrl+D duplicates it to the right. Ctrl+C then Ctrl+V pastes at the cursor.
 - [ ] Ctrl+Z / Ctrl+Y undo and redo. Ctrl+S, Ctrl+D and Ctrl+Z never nudge or snap the ghost.
 - [ ] Mode Move: the cursor jumps to the selected piece; one Ctrl+Z undoes a whole drag.
 - [ ] Mode Move: hold Ctrl near a neighbour, press Z, release: exactly one undo, no anchor snap, redo still works.
-- [ ] Modes Start and Finish: hold Enter sets the green and red markers; Ctrl+Z undoes and the cursor follows.
+- [ ] Modes Start and Finish: Enter sets the green and red markers; Ctrl+Z undoes and the cursor follows.
 - [ ] Moving the ghost below the level's fog plane tints it invalid and placing is refused.
 - [ ] G toggles grid snap on and off, the same as the Grid button (Ctrl+G and G while typing in a field do nothing).
 - [ ] Grid on: 1 m steps; `[` `]` and the size button change the step. Angle on: 15 degree steps; the button cycles.
@@ -89,9 +110,19 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       changed (and is not selected by that click).
 - [ ] Name field: clicking selects all; the id follows the name. An invalid id ("A B") is refused. Depth takes
       numbers only.
-- [ ] After clicking a button, holding Enter places a piece and does not press the button again.
+- [ ] After clicking a button, Enter places a piece and does not press the button again.
 - [ ] No labels overlap or end in "..." at your resolution (also try a narrow window).
 - [ ] Rebind a placement key in the game's settings and reopen: the hints row shows the new key.
+- [ ] (E8) Hints row: by default only the main keys (Move, Up/down, Turn R, Place Enter, Select click, Orbit, Zoom,
+      Undo/redo, Delete, Test drive F5 / F7 exit); the arrow button expands to the full list (with Shift+R pitch,
+      Alt+R tilt, B scale, Enter place without "(hold)") and collapses again; the state is kept while the game runs.
+- [ ] (E8) Key caps: Ctrl, Shift, Alt, Bksp, Wheel, Tab, Del, Enter are readable (no tiny text) and never cut off
+      ("Whe..." / "Backspa..." must not appear).
+- [ ] (E8) Inspector Surface: the whole row opens the list; the list shows the hovered item and the current surface
+      clearly (accent background, dark text), items are tall enough, a long list scrolls.
+- [ ] (E8) Palette tree: branches show `>` folded and `v` open (no square boxes); PIECES and other folding sections
+      use the same arrows.
+- [ ] (E8) Map panel: a Scale button between Move and Start (lit while scaling); the replay button reads "Clear replay".
 
 ## 5. Save, load, new
 
@@ -115,22 +146,24 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] F5: the car drops at the cursor, facing the ghost's way.
 - [ ] F7 or F5 returns to the editor with the same cursor, camera, piece, mode and snaps. The game's race recap
       shows the run: its line in the car's colours, and a ghost car that drives the run and loops. The log says
-      "recap: showing the test-drive run" (if it says the recap failed, the editor's own trail shows instead:
-      report it).
+      "replay: showing the test-drive run ... private copy" (if it says showing the run failed, report it).
 - [ ] Back in the editor, move the cursor next to a point of the line and press X: the ghost car restarts from
-      there. X with no replay shows a toast; Ctrl+X does nothing. Clicking the ghost car does not clear the
+      there. X with no run says "Test drive first"; Ctrl+X does nothing. Clicking the ghost car does not clear the
       selection, and Shift (surface snap) never lands the ghost on the ghost car.
-- [ ] With the replay showing, let the game reset the round (e.g. a finished normal run closed from the results):
-      the editor's trail shows at once, the log says "the game hid the replay", and once the race runs again the
-      replay comes back ("replay shown again"). If it does not, X says "Replay unavailable (trail only)".
+- [ ] (E8) Replay always on: with the replay showing, let the game reset the round (death, finish): the replay
+      stays up and X keeps working. No "trail" ever appears.
+- [ ] (E8) Die in a test drive (drive off), wait for the countdown, F7: the replay shows the drive up to the death
+      (the log lists a "segment ... kept as the run"), not a car standing at the start. Same after dying 3 times.
 - [ ] Stop a test drive half-way (F7 before the finish): the partial run is replayed.
 - [ ] Test drive, F7, test drive, F7: one copy of each piece, no doubled colliders, one car, one ghost car, no
       exceptions. The second test drive hides the first replay while driving; back in the editor only the new run
       shows.
-- [ ] Drive off the map: respawn; back in the editor the replay starts from the respawn (as the game's recap does).
+- [ ] Drive off the map: respawn and drive on; back in the editor the replay starts from the respawn. Respawn and
+      return at once (car not moved since): the replay is the drive before the respawn.
 - [ ] Cross the finish in a test drive: no results panel, the car returns to the start and counts down, the timer
-      stays shown as forbidden. Back in the editor the replay ends at the finish line.
-- [ ] Backspace and "Clear trail" remove the replay (line and ghost car).
+      stays shown as forbidden. F7 during the countdown: the replay ends at the finish line. Driving on after the
+      restart and then F7: the replay is that newer drive (the last stretch driven).
+- [ ] Backspace and "Clear replay" remove the replay (line and ghost car); X then says "Test drive first".
 - [ ] With a replay showing: New, Load and F7 (closing the editor) each remove it; it never shows in a normal race
       afterwards, and the game's own recap in a party obstacle phase still works.
 - [ ] No new file under `ghosts/` after any of the above.

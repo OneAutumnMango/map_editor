@@ -250,6 +250,24 @@ namespace MapEditor.Format.Tests.Editing
         }
 
         [Fact]
+        public void SetTransform_PoseAndScale_OneUndoStep()
+        {
+            var s = Session();
+            var p = s.Doc.Pieces[1];
+            var beforePose = new Pose { Pos = p.Pos, Rot = p.Rot };
+            var beforeScale = p.Scale;
+            var afterPose = new Pose { Pos = new[] { 7f, 8f, 9f }, Rot = new[] { 0f, 0f, 0f, 1f } };
+            s.Execute(new SetTransform(1, beforePose, beforeScale, afterPose, new[] { 2f, 1f, 1f }));
+            Assert.Equal(new[] { 7f, 8f, 9f }, s.Doc.Pieces[1].Pos);
+            Assert.Equal(new[] { 2f, 1f, 1f }, s.Doc.Pieces[1].Scale);
+            AssertLast(EditChangeKind.Updated, 1);
+            s.Undo();
+            Assert.Equal(new[] { 1f, 1f, 1f }, s.Doc.Pieces[1].Scale);
+            Assert.Equal(beforePose.Pos, s.Doc.Pieces[1].Pos);
+            Assert.False(s.Undo() && s.Doc.Pieces[1].Scale[0] != 1f);
+        }
+
+        [Fact]
         public void SetMarkers_DoUndo_DeepCopies()
         {
             var s = Session();

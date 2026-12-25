@@ -55,6 +55,46 @@ namespace MapEditor.Format.Editing
             return new Vec3(v.X + 2f * (q.W * cx + ccx), v.Y + 2f * (q.W * cy + ccy), v.Z + 2f * (q.W * cz + ccz));
         }
 
+        public static float Dot(Quat a, Quat b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z + a.W * b.W;
+
+        /// <summary>Angle in degrees between two rotations (0..180), as Unity's <c>Quaternion.Angle</c>.</summary>
+        public static float Angle(Quat a, Quat b)
+        {
+            double d = Math.Min(Math.Abs(Dot(a, b)), 1.0);
+            return (float)(2.0 * Math.Acos(d) * 180.0 / Math.PI);
+        }
+
+        /// <summary>The 24 rotations that map the axes onto the axes (each listed at least once).</summary>
+        public static readonly Quat[] CubeRotations = BuildCube();
+
+        private static Quat[] BuildCube()
+        {
+            var list = new System.Collections.Generic.List<Quat>();
+            for (int x = 0; x < 4; x++)
+                for (int y = 0; y < 4; y++)
+                    for (int z = 0; z < 4; z++)
+                    {
+                        var q = AngleAxis(90f * y, new Vec3(0, 1, 0)) * AngleAxis(90f * x, new Vec3(1, 0, 0)) * AngleAxis(90f * z, new Vec3(0, 0, 1));
+                        bool dup = false;
+                        foreach (var o in list) if (Math.Abs(Dot(o, q)) > 0.999f) { dup = true; break; }
+                        if (!dup) list.Add(q);
+                    }
+            return list.ToArray();
+        }
+
+        /// <summary>The cube rotation nearest to <paramref name="q"/>.</summary>
+        public static Quat NearestCube(Quat q)
+        {
+            Quat best = Identity;
+            float bestDot = -1f;
+            foreach (var c in CubeRotations)
+            {
+                float d = Math.Abs(Dot(c, q));
+                if (d > bestDot) { bestDot = d; best = c; }
+            }
+            return best;
+        }
+
         public override string ToString() => "(" + X + ", " + Y + ", " + Z + ", " + W + ")";
     }
 
@@ -67,7 +107,41 @@ namespace MapEditor.Format.Editing
     /// </summary>
     public static class PoseMath
     {
+        /// <summary>Smallest and largest scale magnitude the editor's scale tool allows (the validator only refuses 0).</summary>
+        public const float MinScale = 0.05f, MaxScale = 100f;
+
         public static Vec3 Scale(Vec3 a, Vec3 b) => new Vec3(a.X * b.X, a.Y * b.Y, a.Z * b.Z);
+
+        /// <summary>Clamps the magnitude to [<see cref="MinScale"/>, <see cref="MaxScale"/>], keeping the sign (0 becomes +MinScale).</summary>
+        public static float ClampScale(float s)
+        {
+            if (float.IsNaN(s)) return 1f;
+            float sign = s < 0f ? -1f : 1f;
+            float m = Math.Abs(s);
+            return sign * Math.Max(MinScale, Math.Min(MaxScale, m));
+        }
+
+        /// <summary>Rounds to a multiple of <paramref name="step"/> (sign kept, never 0), then clamps.</summary>
+        public static float SnapScale(float s, float step)
+        {
+            if (step <= 0f) return ClampScale(s);
+            float sign = s < 0f ? -1f : 1f;
+            float m = (float)(Math.Round(Math.Abs(s) / step, MidpointRounding.AwayFromZero) * step);
+            if (m < step) m = step;
+            return ClampScale(sign * m);
+        }
+
+        /// <summary>
+        /// The pivot position after changing the map scale from <paramref name="oldScale"/> to
+        /// <paramref name="newScale"/> with the visual centre fixed (<paramref name="boundsCentre"/>: the centre at
+        /// scale 1 in the pose frame, as for <see cref="LocalCentre"/>).
+        /// </summary>
+        public static Vec3 ScaleAbout(Vec3 pos, Quat rot, Vec3 boundsCentre, Quat nativeRotation, Vec3 oldScale, Vec3 newScale)
+        {
+            var before = LocalCentre(boundsCentre, nativeRotation, oldScale);
+            var after = LocalCentre(boundsCentre, nativeRotation, newScale);
+            return pos + rot * (before - after);
+        }
 
         /// <summary>
         /// The piece's visual centre relative to its pivot, in the pose frame (before <c>rot</c>): the catalog

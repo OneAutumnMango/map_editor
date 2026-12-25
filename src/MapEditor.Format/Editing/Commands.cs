@@ -153,6 +153,35 @@ namespace MapEditor.Format.Editing
         }
     }
 
+    /// <summary>Sets a piece's pose and scale in one undo step (the scale tool: scaling keeps the centre, so the position moves too).</summary>
+    public sealed class SetTransform : IEditCommand
+    {
+        private readonly int _index;
+        private readonly Pose _beforePose, _afterPose;
+        private readonly float[] _beforeScale, _afterScale;
+
+        public SetTransform(int index, Pose beforePose, float[] beforeScale, Pose afterPose, float[] afterScale)
+        {
+            _index = index;
+            _beforePose = Copies.Of(beforePose ?? throw new ArgumentNullException(nameof(beforePose)));
+            _afterPose = Copies.Of(afterPose ?? throw new ArgumentNullException(nameof(afterPose)));
+            _beforeScale = Copies.Of(beforeScale ?? throw new ArgumentNullException(nameof(beforeScale)));
+            _afterScale = Copies.Of(afterScale ?? throw new ArgumentNullException(nameof(afterScale)));
+        }
+
+        public void Do(MapDocument d, List<EditChange> ch) => Apply(d, _afterPose, _afterScale, ch);
+        public void Undo(MapDocument d, List<EditChange> ch) => Apply(d, _beforePose, _beforeScale, ch);
+
+        private void Apply(MapDocument d, Pose pose, float[] scale, List<EditChange> ch)
+        {
+            var piece = d.Pieces[_index];
+            piece.Pos = Copies.Of(pose.Pos);
+            piece.Rot = Copies.Of(pose.Rot);
+            piece.Scale = Copies.Of(scale);
+            ch.Add(new EditChange(EditChangeKind.Updated, _index));
+        }
+    }
+
     public sealed class SetMarkers : IEditCommand
     {
         private readonly Markers _before, _after;

@@ -52,7 +52,7 @@ namespace MapEditor.Editor
         public string SessionFile { get; internal set; }
         /// <summary>Save, load and new (E5).</summary>
         public MapFiles Files { get; private set; }
-        /// <summary>Test drive and its trail (E5).</summary>
+        /// <summary>Test drive and its replay (E5, E8).</summary>
         public TestDrive Drive { get; private set; }
 
         private bool _entered; // something was taken over (also during a failed TryEnter)
@@ -548,7 +548,7 @@ namespace MapEditor.Editor
             if (Scene == null) Scene = new LiveScene(PieceCatalog.Instance);
             Session = new EditSession(doc);
             SessionFile = file;
-            Step("trail", () => Drive?.ForgetTrail()); // the replay belongs to the previous map
+            Step("replay", () => Drive?.ForgetTrail()); // the replay belongs to the previous map
             try
             {
                 if (build)
@@ -715,7 +715,7 @@ namespace MapEditor.Editor
             var placement = Placement;
             Placement = null;
             Step("placement", () => placement?.Dispose());
-            Step("trail", () => Drive?.ForgetTrail()); // the replay must not stay up in a normal race
+            Step("replay", () => Drive?.ForgetTrail()); // the replay must not stay up in a normal race
 
             _suspended = null;
             ReleaseCameraAndInput();

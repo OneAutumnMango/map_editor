@@ -6,9 +6,15 @@
 - Palette with a searchable piece tree and thumbnails; selection inspector (position, rotation, scale, surface); Start and Finish markers.
 - Placement uses the game's own obstacle placement controls, with surface, anchor, grid and angle snap, undo / redo, copy, paste and duplicate.
 - New, Load, Save, Save As and Set active. Saved maps use the same format as before (version 1).
-- Test drive from the Start marker or the cursor (F5). Back in the editor, the game's own race recap replays the run: its line and a looping ghost car, which X restarts near the cursor. If the recap cannot be shown, the editor draws its own trail instead.
+- Test drive from the Start marker or the cursor (F5). Back in the editor, the game's own race recap replays the run: its line and a looping ghost car, which X restarts near the cursor. The replay is always on while editing (the game's round resets can't hide it), keeps the last stretch the car actually drove after a death or restart, and replaces the old trail.
 - Free rotation with the game's rotation sphere (hold RMB / Alt, then grab with LMB / Space and drag). Every rotation turns a piece about its centre, and the quarter turn eases in and out without overshooting.
 - The camera orbits the moved piece's centre: rotating, selecting, undo and redo do not move it. The selected piece is highlighted.
+- Scale tool (B or Mode: Scale): Unity-style X / Y / Z handles and a uniform centre handle; drag to scale about the piece's centre, Shift snaps to 0.25; one undo step per drag.
+- Shift+R pitches and Alt+R rolls a piece by 90° (R still yaws), with the same smooth 0.4 s turn.
+- Clicking a piece selects it and makes it the piece you move; clicking empty space or Escape goes back to Place.
+- Enter places on a single press (no hold, no repeat). Grid snap is on by default (1 m).
+- Anchor snap (Ctrl) now joins pieces flush end to end: no gaps or overlaps, the heading lines up, the top surfaces are level, and a yellow slab shows the face it joins. It works with rotated and scaled pieces and keeps the join when Ctrl is released.
+- Editor UI: the hints row shows the main keys and expands to the full list; readable key caps; a larger Surface list with clear highlights; arrows on the piece tree branches.
 - Runs on a custom map never save personal bests or ghosts.
 - New `[Editor]` config entries: `ToggleKey` (F7) and `TestDriveKey` (F5).
 
