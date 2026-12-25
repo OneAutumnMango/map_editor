@@ -85,7 +85,7 @@ F7 and F5 can be changed in the `[Editor]` section of the config file (`ToggleKe
 - **Top bar:** name, id (follows the name until you type your own), author, version and death depth; New, Load, Save, Save As, Set active; the mode (**Place**, **Move** the selected piece, **Scale** it, **Start**, **Finish**); grid and angle snap with their step sizes; Clear replay; Test drive.
 - **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece.
 - **Selection (right):** position, rotation, scale and surface of the selected piece, and Delete. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
-- **Tree arrows:** branches in the piece tree (and other sections that fold, such as PIECES) show `>` when folded and `v` when open.
+- **Tree arrows:** branches in the piece tree (and other sections that fold, such as PIECES) show an arrow pointing right when folded and down when open.
 
 ### Saving and loading
 

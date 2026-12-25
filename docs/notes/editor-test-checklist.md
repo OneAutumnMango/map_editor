@@ -120,7 +120,7 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       ("Whe..." / "Backspa..." must not appear).
 - [ ] (E8) Inspector Surface: the whole row opens the list; the list shows the hovered item and the current surface
       clearly (accent background, dark text), items are tall enough, a long list scrolls.
-- [ ] (E8) Palette tree: branches show `>` folded and `v` open (no square boxes); PIECES and other folding sections
+- [ ] (E8) Palette tree: branches show an arrow pointing right when folded and down when open (no square boxes); PIECES and other folding sections
       use the same arrows.
 - [ ] (E8) Map panel: a Scale button between Move and Start (lit while scaling); the replay button reads "Clear replay".
 

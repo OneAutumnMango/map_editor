@@ -498,14 +498,25 @@ namespace MapEditor.Editor
                 _ghost = PlayerGhostUtils.CreateGhost(player, run);
                 if (_ghost.ghostContents == null || _ghost.ghostContents.Length < 2) throw new InvalidOperationException("the run has fewer than 2 samples");
 
-                var go = UObject.Instantiate(src.gameObject);
+                // Cloned under an inactive holder so its Awake waits until we are ready.
+                var holder = new GameObject("MapEditorReplayHolder");
+                holder.SetActive(false);
+                var go = UObject.Instantiate(src.gameObject, holder.transform);
                 go.name = "MapEditorReplay";
                 var display = go.GetComponent<PlayerRaceRecapDisplay>();
-                if (!display) { UObject.Destroy(go); throw new InvalidOperationException("the recap display clone has no PlayerRaceRecapDisplay"); }
+                if (!display) { UObject.Destroy(holder); throw new InvalidOperationException("the recap display clone has no PlayerRaceRecapDisplay"); }
                 // A clone of a displayed source carries its _displayed flag and line: start from a hidden state.
                 DisplayedField?.SetValue(display, false);
                 GhostCarField?.SetValue(display, null); // never share the source's ghost car
-                if (display.lineRenderer) display.lineRenderer.positionCount = 0;
+                if (display.lineRenderer)
+                {
+                    display.lineRenderer.positionCount = 0;
+                    // Awake does material = Instantiate(material) (PlayerRaceRecapDisplay.cs:37-40); the getter makes a
+                    // renderer-owned copy first. Make that copy now and keep it, so both copies are ours to destroy.
+                    _ownedMaterial = display.lineRenderer.material;
+                }
+                go.transform.SetParent(null, true);
+                UObject.Destroy(holder);
                 go.SetActive(true);
                 _display = display;
                 _player = player;
@@ -556,21 +567,30 @@ namespace MapEditor.Editor
             DestroyDisplay();
         }
 
+        private Material _ownedMaterial;
+
         private void DestroyDisplay()
         {
             var d = _display;
             _display = null;
             _player = null;
-            if (!d) return;
+            if (!d)
+            {
+                if (_ownedMaterial) UObject.Destroy(_ownedMaterial);
+                _ownedMaterial = null;
+                return;
+            }
             try
             {
                 var car = GhostCarField?.GetValue(d) as GhostCarController;
                 if (car) UObject.Destroy(car.gameObject);
                 var mat = d.lineRenderer ? d.lineRenderer.sharedMaterial : null;
-                if (mat) UObject.Destroy(mat); // Awake made it for this clone
+                if (mat) UObject.Destroy(mat); // Awake's copy
+                if (_ownedMaterial && _ownedMaterial != mat) UObject.Destroy(_ownedMaterial); // the getter's copy
                 UObject.Destroy(d.gameObject);
             }
             catch (Exception e) { LogOnce("destroy", $"[Editor] replay: removing the replay failed (logged once): {e.Message}"); }
+            _ownedMaterial = null;
         }
 
         /// <summary>Hides and forgets the run.</summary>

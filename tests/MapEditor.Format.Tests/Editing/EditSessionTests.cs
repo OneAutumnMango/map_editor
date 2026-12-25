@@ -264,7 +264,9 @@ namespace MapEditor.Format.Tests.Editing
             s.Undo();
             Assert.Equal(new[] { 1f, 1f, 1f }, s.Doc.Pieces[1].Scale);
             Assert.Equal(beforePose.Pos, s.Doc.Pieces[1].Pos);
-            Assert.False(s.Undo() && s.Doc.Pieces[1].Scale[0] != 1f);
+            s.Redo(); // one step: redo restores both pose and scale
+            Assert.Equal(new[] { 7f, 8f, 9f }, s.Doc.Pieces[1].Pos);
+            Assert.Equal(new[] { 2f, 1f, 1f }, s.Doc.Pieces[1].Scale);
         }
 
         [Fact]

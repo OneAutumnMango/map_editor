@@ -114,6 +114,7 @@ namespace MapEditor.Editor
         private Vector3 _scalePos0, _scalePosNow;
         private Quaternion _scaleRot0;
         private float _scaleT0, _scaleExtent0;
+        private int _scaleIndex = -1; // the piece the drag started on
         private Vector2 _scaleMouse0;
         public const float ScaleSnapStep = 0.25f;
 
@@ -310,19 +311,27 @@ namespace MapEditor.Editor
 
         private void Shortcuts()
         {
-            if (_in.Undo) { if (_s.Undo()) Plugin.Log.LogInfo("[Editor] undo"); return; }
-            if (_in.Redo) { if (_s.Redo()) Plugin.Log.LogInfo("[Editor] redo"); return; }
-            if (_in.Copy) { if (_s.Copy()) Plugin.Log.LogInfo($"[Editor] copied [{_s.Selected}]"); return; }
-            if (_in.Paste) { PasteAt(_outPos); return; }
-            if (_in.Duplicate) { Duplicate(); return; }
+            // A document shortcut first ends any drag: a scale drag is dropped, a sphere drag is committed (so the
+            // document, the live scene and undo stay in step).
+            if (_in.Undo) { EndDrags(); if (_s.Undo()) Plugin.Log.LogInfo("[Editor] undo"); return; }
+            if (_in.Redo) { EndDrags(); if (_s.Redo()) Plugin.Log.LogInfo("[Editor] redo"); return; }
+            if (_in.Copy) { EndDrags(); if (_s.Copy()) Plugin.Log.LogInfo($"[Editor] copied [{_s.Selected}]"); return; }
+            if (_in.Paste) { EndDrags(); PasteAt(_outPos); return; }
+            if (_in.Duplicate) { EndDrags(); Duplicate(); return; }
             if (_in.Delete && _s.Selected is int sel)
             {
                 string id = _s.Doc.Pieces[sel].Piece;
-                CancelScaleDrag();
+                EndDrags();
                 _s.Execute(new RemovePiece(sel));
                 Plugin.Log.LogInfo($"[Editor] deleted [{sel}] {id}");
                 if (Drives) { _drivenIndex = -1; Mode = CursorMode.Place; }
             }
+        }
+
+        private void EndDrags()
+        {
+            CancelScaleDrag();
+            EndSphere();
         }
 
         private void PasteAt(Vector3 at)
@@ -427,7 +436,9 @@ namespace MapEditor.Editor
             var camRight = right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
 
             // R with a modifier (E8): Shift+R pitch, Alt+R roll. Read before the sphere: Alt+R ends the Alt hold's sphere.
-            bool rPressed = (_in.QuarterTurnPressed || ((_in.ShiftHeld || _in.AltHeld) && _in.RawRPressed)) && _anchorHeld <= 0f; // the game ignores R in anchor mode
+            bool modR = _in.ShiftHeld || _in.AltHeld;
+            bool rPressed = (_in.QuarterTurnPressed || (modR && _in.RawRPressed)) && _anchorHeld <= 0f; // the game ignores R in anchor mode
+            if (rPressed && modR && !SphereAvailable) rPressed = false; // pitch / roll only for pieces, never markers
             bool rollR = rPressed && _in.AltHeld;
             bool pitchR = rPressed && !rollR && _in.ShiftHeld;
             if (rollR) _in.SuppressRotateHold(); // Alt held alone = sphere; Alt+R = roll, the sphere stays off for this hold
@@ -618,7 +629,7 @@ namespace MapEditor.Editor
             {
                 if (i == skip) continue; // never snap a piece to itself
                 var p = _s.Doc.Pieces[i];
-                var tb = TargetBox(p);
+                var tb = TargetBox(i, p);
                 if (!tb.HasValue) continue;
                 var pos = HostLevelAdapter.ToVec(p.Pos);
                 var rot = HostLevelAdapter.ToQuat(p.Rot);
@@ -638,21 +649,18 @@ namespace MapEditor.Editor
             _anchorRot = _outRot;
             _anchorLive = true;
             _anchorFace = (ToV(f.FaceCentre), ToV(f.FaceNormal), ToV(f.FaceU), ToV(f.FaceV));
-            _anchorTarget = indexes[f.Target];
         }
 
         private (Vector3 c, Vector3 n, Vector3 u, Vector3 v) _anchorFace;
-        private int _anchorTarget = -1;
-        private readonly Dictionary<string, Bounds?> _boxCache = new Dictionary<string, Bounds?>();
+        // Per document index; OnSynced drops updated indexes and clears on adds, removes and resets.
+        private readonly Dictionary<int, Bounds?> _boxCache = new Dictionary<int, Bounds?>();
 
-        private Bounds? TargetBox(PieceRef p)
+        private Bounds? TargetBox(int index, PieceRef p)
         {
+            if (_boxCache.TryGetValue(index, out var b)) return b;
             var sc = p.Scale;
-            string key = sc != null && sc.Length == 3 ? $"{p.Piece}|{sc[0]}|{sc[1]}|{sc[2]}" : p.Piece;
-            if (_boxCache.TryGetValue(key, out var b)) return b;
             b = CentrePivot.LocalBox(_cat, p.Piece, sc != null && sc.Length == 3 ? HostLevelAdapter.ToVec(sc) : Vector3.one);
-            if (_boxCache.Count > 4096) _boxCache.Clear();
-            _boxCache[key] = b;
+            _boxCache[index] = b;
             return b;
         }
 
@@ -727,6 +735,8 @@ namespace MapEditor.Editor
 
         private void OnSynced(EditChange c)
         {
+            if (c.Kind == EditChangeKind.Updated) foreach (int i in c.Indexes) _boxCache.Remove(i);
+            else if (c.Kind != EditChangeKind.MarkersChanged && c.Kind != EditChangeKind.MetaChanged) _boxCache.Clear();
             if (c.Kind == EditChangeKind.MarkersChanged)
             {
                 // Undo/redo (or our own commit) of the marker being edited: the cursor goes to the document marker.
@@ -1031,6 +1041,7 @@ namespace MapEditor.Editor
             _scaleOrigin = _scalePos0 + _scaleRot0 * CentrePivot.LocalCentre(_cat, piece.Piece, _scale0);
             _scaleMouse0 = _in.MousePos;
             _scaleHandle = handle;
+            _scaleIndex = _drivenIndex;
             if (handle != ScaleGizmo.Uniform)
             {
                 _scaleDir = (_scaleRot0 * (t.Info.NativeRotation * Axis(handle))).normalized;
@@ -1049,7 +1060,7 @@ namespace MapEditor.Editor
         // Mouse ray projected on the handle's axis line: the extent grows by the distance dragged along the axis.
         private void ScaleDrag()
         {
-            if (!DrivingPiece) { CancelScaleDrag(); return; }
+            if (!DrivingPiece || _drivenIndex != _scaleIndex) { CancelScaleDrag(); return; }
             var piece = _s.Doc.Pieces[_drivenIndex];
             if (!_in.ClickHeld) { CommitScaleDrag(); return; }
             bool snap = _in.ShiftHeld;
@@ -1084,7 +1095,7 @@ namespace MapEditor.Editor
         {
             int i = _drivenIndex;
             _scaleHandle = ScaleGizmo.None;
-            if (i < 0 || i >= _s.Doc.Pieces.Count) return;
+            if (i < 0 || i >= _s.Doc.Pieces.Count || i != _scaleIndex) return;
             if (_scaleNow == _scale0) { ScaleLive(i, _scalePos0, _scaleRot0, _scale0); return; }
             var rotArr = ToArr(_scaleRot0);
             _s.Execute(new SetTransform(i,
@@ -1099,7 +1110,12 @@ namespace MapEditor.Editor
         {
             if (_scaleHandle == ScaleGizmo.None) return;
             _scaleHandle = ScaleGizmo.None;
-            if (_drivenIndex >= 0 && _drivenIndex < _s.Doc.Pieces.Count) ScaleLive(_drivenIndex, _scalePos0, _scaleRot0, _scale0);
+            int i = _scaleIndex; // back to whatever the document holds at that index (it may have changed under the drag)
+            if (i >= 0 && i < _s.Doc.Pieces.Count)
+            {
+                var p = _s.Doc.Pieces[i];
+                ScaleLive(i, HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), HostLevelAdapter.ToVec(p.Scale));
+            }
             Plugin.Log.LogInfo("[Editor] scale drag cancelled");
         }
 
