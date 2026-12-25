@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Game;
 using Game.Levels;
+using HarmonyLib;
 using MapEditor.Building;
 using MapEditor.Format;
 using MapEditor.Format.Editing;
@@ -41,11 +42,11 @@ namespace MapEditor.Editor
             if (c.Mode != EditorMode.Editing || c.Session == null || !c.Player) return;
             var doc = c.Session.Doc;
 
-            string refuse = null;
-            if (doc.Pieces.Count == 0) refuse = "place at least one piece first";
-            else if (doc.Markers?.Start == null || doc.Markers.Finish == null)
+            string refuse = FinishedRunReason(c.Player);
+            if (refuse == null && doc.Pieces.Count == 0) refuse = "place at least one piece first";
+            else if (refuse == null && (doc.Markers?.Start == null || doc.Markers.Finish == null))
                 refuse = "set the Start and Finish markers first (Mode: Start / Finish); the game needs both";
-            else if (!InitLevelPatch.IsHostLevel(doc.Host, LiveScene.LevelDef()))
+            else if (refuse == null && !InitLevelPatch.IsHostLevel(doc.Host, LiveScene.LevelDef()))
                 refuse = $"the map is for level '{doc.Host}', not this one";
             MapDocument snap = null;
             if (refuse == null)
@@ -101,6 +102,7 @@ namespace MapEditor.Editor
             }
 
             ResetRaceObjects();
+            MarkRunForbidden();
             PlaceCar(c.Player, pos, rot);
             _trail.BeginSegment();
             string back = Plugin.EditorToggleKey.Value.ToString();
@@ -122,6 +124,24 @@ namespace MapEditor.Editor
             var p = _ctrl.Player;
             var rb = p && p.controller ? p.controller.sphereRigidbody : null;
             if (rb) _trail.Record(rb.position, Time.unscaledTime, p);
+            KeepRunForbidden();
+        }
+
+        // The time trial clears _hasUsedRewindSpot when a new countdown starts (GameModeStateMachineTimeTrial.cs:125-129),
+        // e.g. after a finished test-drive run resets: keep it set for as long as the test drive lasts.
+        private static void KeepRunForbidden()
+        {
+            try
+            {
+                var gm = GameManager.instance;
+                var sm = gm && gm.currentGameMode ? gm.currentGameMode.stateMachine as Game.GameMode.GameModeStateMachineTimeTrial : null;
+                if (sm == null || UsedRewindSpot == null) return;
+                if (!(bool)UsedRewindSpot.GetValue(sm)) UsedRewindSpot.SetValue(sm, true);
+            }
+            catch (Exception e)
+            {
+                if (Logged.Add("keepForbidden")) Plugin.Log.LogWarning($"[Editor] test drive: keeping the run marked failed (logged once): {e.Message}");
+            }
         }
 
         public void ClearTrail()
@@ -133,6 +153,53 @@ namespace MapEditor.Editor
 
         /// <summary>The level is going away (its objects go with it).</summary>
         internal void ForgetTrail() => _trail.Clear();
+
+        /// <summary>
+        /// The run has ended (the car crossed the finish, or the game is in its ScoreBoard / reset states): the game
+        /// waits for its results panel's Close, and a teleported car cannot drive (the timer is stopped and car
+        /// control is off, GameModeStateMachineTimeTrial.cs:163-171). A test drive is refused until the round restarts.
+        /// </summary>
+        private static string FinishedRunReason(Player.PlayerData player)
+        {
+            try
+            {
+                var gm = GameManager.instance;
+                var state = gm && gm.networkVariables ? gm.networkVariables.state.Value : GameManager.GameState.Racing;
+                bool finished = player && player.finishedRace.Value;
+                if (finished || state == GameManager.GameState.ScoreBoard || state == GameManager.GameState.ResetPlayers)
+                    return $"the run has finished: close the editor ({Plugin.EditorToggleKey.Value}), press Close on the results to restart, then test drive again";
+            }
+            catch (Exception e)
+            {
+                if (Logged.Add("finishedCheck")) Plugin.Log.LogWarning($"[Editor] test drive: reading the race state failed (logged once): {e.Message}");
+            }
+            return null;
+        }
+
+        private static readonly System.Reflection.FieldInfo UsedRewindSpot =
+            AccessTools.Field(typeof(Game.GameMode.GameModeStateMachineTimeTrial), "_hasUsedRewindSpot");
+
+        /// <summary>
+        /// Marks the run as not a clean run, exactly as the time trial's rewind does (HandlePlayerReset,
+        /// GameModeStateMachineTimeTrial.cs:445-458): timer stopped, timer shown as forbidden, and
+        /// <c>_hasUsedRewindSpot</c> set. At the finish the ScoreBoard then saves no ghost, fires no Steam event and
+        /// skips the results panel, going straight to ResetPlayers (:198, :218, :238-241), so the car is put back at
+        /// the start and can drive again.
+        /// </summary>
+        private static void MarkRunForbidden()
+        {
+            var gm = GameManager.instance;
+            if (!gm) return;
+            Try("Timer.Stop", () => { if (gm.Timer != null && gm.Timer.IsRunning) gm.Timer.Stop(); });
+            Try("timerMenu.SetForbidden", () => { if (gm.inGameMenu && gm.inGameMenu.timerMenu) gm.inGameMenu.timerMenu.SetForbidden(forbidden: true); });
+            Try("_hasUsedRewindSpot", () =>
+            {
+                var sm = gm.currentGameMode ? gm.currentGameMode.stateMachine as Game.GameMode.GameModeStateMachineTimeTrial : null;
+                if (sm == null) return; // classic modes: the custom-map record guard still blocks ghost saves
+                if (UsedRewindSpot == null) throw new MissingFieldException("GameModeStateMachineTimeTrial._hasUsedRewindSpot");
+                UsedRewindSpot.SetValue(sm, true);
+            });
+        }
 
         // As GameManager.ResetPlayers does for the owner (GameManager.cs:600-603).
         private static void ResetRaceObjects()

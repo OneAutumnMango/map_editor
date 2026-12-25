@@ -303,6 +303,8 @@ namespace MapEditor.Editor.UI
             {
                 int before = _hidden.Count;
                 foreach (var c in Targets()) Add(c);
+                // One line per show with the full list (Restore empties the list, so a re-entry is a fresh show, not
+                // "more"); later rescans only report canvases that appeared since.
                 if (!_logged && _hidden.Count > 0)
                 {
                     _logged = true;
@@ -349,6 +351,15 @@ namespace MapEditor.Editor.UI
             Try("obstacleMenu", () => { foreach (var m in UnityEngine.Object.FindObjectsOfType<global::UI.PlayerInGameObstacleMenu>()) Take(m.rootCanvas); });
             Try("inGame", () => { if (menu) Take(menu.inGameCanvas); });
             Try("timer", () => { if (menu && menu.timerMenu) Take(menu.timerMenu.GetComponentInParent<Canvas>()); });
+            // Results panels (InGameMenu.ShowTimeTrialScores enables timeTrialScoreBoardCanvas, InGameMenu.cs:795-799):
+            // a finished run's panel must not sit over the editor. Hidden by alpha only; the game still owns them.
+            Try("scores", () =>
+            {
+                if (!menu) return;
+                Take(menu.timeTrialScoreBoardCanvas);
+                Take(menu.scoreBoardCanvas);
+                Take(menu.endGameCanvas);
+            });
             return list;
         }
 
@@ -399,6 +410,7 @@ namespace MapEditor.Editor.UI
                 catch (Exception e) { UiKit.LogOnce("hudRestore", $"[Editor] restoring a game canvas failed (logged once): {e.Message}"); }
             }
             _hidden.Clear();
+            _logged = false;
         }
     }
 }

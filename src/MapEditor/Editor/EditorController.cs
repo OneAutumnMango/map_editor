@@ -77,6 +77,8 @@ namespace MapEditor.Editor
             Instance = this;
             USceneManager.sceneUnloaded += OnSceneUnloaded;
             InitLevelPatch.Rebuilt += OnLevelRebuilt;
+            InitLevelPatch.PendingMapChanged += OnMapSourceChanged;
+            if (Plugin.ActiveMap != null) Plugin.ActiveMap.SettingChanged += OnActiveMapSetting;
             Files = new MapFiles(this);
             Drive = new TestDrive(this);
             UI.EditorCanvas.Init(this);
@@ -86,6 +88,8 @@ namespace MapEditor.Editor
         {
             USceneManager.sceneUnloaded -= OnSceneUnloaded;
             InitLevelPatch.Rebuilt -= OnLevelRebuilt;
+            InitLevelPatch.PendingMapChanged -= OnMapSourceChanged;
+            if (Plugin.ActiveMap != null) Plugin.ActiveMap.SettingChanged -= OnActiveMapSetting;
             Exit();
             if (Instance == this) Instance = null;
         }
@@ -162,6 +166,7 @@ namespace MapEditor.Editor
                     Placement?.Tick(Time.unscaledDeltaTime);
                     Camera?.Tick(Input);
                     if (Input.ClearTrail) Drive.ClearTrail();
+                    if (Session != null && Session.Dirty && !InitLevelPatch.EditorOverride) ArmOverride("unsaved edits");
                 }
                 else if (Mode == EditorMode.TestDrive) Drive.Tick();
             }
@@ -205,6 +210,45 @@ namespace MapEditor.Editor
             _parkRot = rb.rotation;
             _prevVelocity = _prevAngularVelocity = Vector3.zero;
             Plugin.Log.LogInfo($"[Editor] the game moved the car to {_parkPos}: parked there, saved motion cleared");
+        }
+
+        /// <summary>
+        /// Makes the level keep this session's build (the same document reference, so no rebuild) from now on, so a
+        /// rescan or round restart does not swap the level under the edits.
+        /// </summary>
+        private void ArmOverride(string why)
+        {
+            if (Session == null || InitLevelPatch.EditorOverride) return;
+            var doc = Scene != null && Scene.Adopted && Scene.Root ? InitLevelPatch.BuiltDoc : null;
+            InitLevelPatch.SetEditorMap(doc);
+            Plugin.Log.LogInfo($"[Editor] the level now keeps the editor's map ({(doc != null ? $"built '{doc.Id}'" : "stock + live pieces")}; {why})");
+        }
+
+        private void OnActiveMapSetting(object sender, EventArgs e) => OnMapSourceChanged();
+
+        /// <summary>
+        /// The ActiveMap changed or a rescan replaced <see cref="InitLevelPatch.PendingMap"/>. With the editor open
+        /// the editor keeps the level (a save rescans). With it closed, a clean session lets the ActiveMap decide
+        /// again; unsaved edits keep the level and say so.
+        /// </summary>
+        private void OnMapSourceChanged()
+        {
+            try
+            {
+                if (Session == null) return;
+                if (Mode != EditorMode.Off) { ArmOverride("map list changed while editing"); return; }
+                if (!InitLevelPatch.EditorOverride) return;
+                if (Session.Dirty)
+                {
+                    UI.Toast.Show("The ActiveMap changed, but the editor has unsaved changes on this level: the level keeps them " +
+                                  "until you save or discard them (editor: New) or reload the level", 7);
+                    Plugin.Log.LogInfo("[Editor] ActiveMap/map list changed with unsaved editor changes: the editor's build override stays");
+                    return;
+                }
+                InitLevelPatch.ClearEditorMap();
+                Plugin.Log.LogInfo("[Editor] ActiveMap/map list changed while the editor is closed: the ActiveMap decides the next build again");
+            }
+            catch (Exception e) { Plugin.Log.LogError($"[Editor] map source change handling failed: {e}"); }
         }
 
         /// <summary>Runs <paramref name="a"/> at the start of the next editor frame (UI callbacks must not rebuild the level mid-click).</summary>
@@ -474,6 +518,15 @@ namespace MapEditor.Editor
                 bool sameSession = ReferenceEquals(Scene.Session, Session);
                 if (sameSession && Scene.Root && (Scene.Adopted ? Scene.Root == builtRoot : !built)) return; // unchanged
 
+                // Not the editor's build and nothing to keep (editor closed, no unsaved edits): let the session go; the
+                // next open starts from whatever the level has now.
+                if (!InitLevelPatch.EditorOverride && Mode == EditorMode.Off && !Session.Dirty)
+                {
+                    Plugin.Log.LogInfo("[Editor] the level was rebuilt while the editor is closed: dropping the clean editor session");
+                    DropSession();
+                    return;
+                }
+
                 var oldRoot = Scene.Root;
                 bool oldOwn = oldRoot && !Scene.Adopted;
                 bool ours = built && InitLevelPatch.EditorOverride && InitLevelPatch.BuiltDoc != null &&
@@ -519,8 +572,8 @@ namespace MapEditor.Editor
                 if (repo != null && repo.TryGet(builtDoc.Id, out var entry)) SessionFile = entry.FilePath;
             }
             else doc = NewDoc(player);
-            // The level keeps showing this session's build (the same document: no rebuild) until the session ends.
-            InitLevelPatch.SetEditorMap(root ? builtDoc : null);
+            // No build override yet: a bare open changes nothing about which map the level builds. It is armed once the
+            // editor rebuilds the level (test drive, Load, New) or the document changes (ArmOverride).
             Session = new EditSession(doc);
             Scene = new LiveScene(PieceCatalog.Instance);
             Scene.Attach(Session, root);

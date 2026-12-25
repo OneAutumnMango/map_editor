@@ -30,7 +30,21 @@ namespace MapEditor.Patches
     public static class InitLevelPatch
     {
         /// <summary>Map to build when its host level loads (set from the ActiveMap config by <see cref="Plugin"/>).</summary>
-        public static MapDocument PendingMap;
+        public static MapDocument PendingMap
+        {
+            get => _pendingMap;
+            set
+            {
+                if (ReferenceEquals(_pendingMap, value)) return;
+                _pendingMap = value;
+                try { PendingMapChanged?.Invoke(); }
+                catch (Exception e) { Plugin.Log.LogError($"PendingMap change handler failed: {e}"); }
+            }
+        }
+        private static MapDocument _pendingMap;
+
+        /// <summary>Raised when <see cref="PendingMap"/> is replaced (ActiveMap change, rescan, MapSync refresh).</summary>
+        public static event Action PendingMapChanged;
 
         /// <summary>Report of the last build attempt, or null.</summary>
         public static BuildReport LastReport;
@@ -60,7 +74,10 @@ namespace MapEditor.Patches
         public static void SetEditorMap(MapDocument doc) { EditorOverride = true; EditorMap = doc; }
         public static void ClearEditorMap() { EditorOverride = false; EditorMap = null; }
 
-        /// <summary>Raised after each <c>LevelManager.InitLevel</c> that ran (not held): the map root may have changed.</summary>
+        /// <summary>
+        /// Raised after each <c>LevelManager.InitLevel</c> that ran (not held), also when it threw (a finalizer): the
+        /// map root may have changed.
+        /// </summary>
         public static event Action Rebuilt;
         private static bool _loggedOverrideIgnored;
 
@@ -96,12 +113,17 @@ namespace MapEditor.Patches
             return true;
         }
 
-        [HarmonyPostfix]
-        private static void Postfix()
+        // A finalizer, not a postfix: it also runs when InitLevel (or LevelDefinition.Init) throws, so the editor
+        // never keeps a live scene on a destroyed root. The exception is passed on unchanged.
+        [HarmonyFinalizer]
+        private static Exception Finalizer(Exception __exception)
         {
-            if (_held) return;
-            try { Rebuilt?.Invoke(); }
-            catch (Exception e) { Plugin.Log.LogError($"InitLevel rebuilt handler failed: {e}"); }
+            if (!_held)
+            {
+                try { Rebuilt?.Invoke(); }
+                catch (Exception e) { Plugin.Log.LogError($"InitLevel rebuilt handler failed: {e}"); }
+            }
+            return __exception;
         }
 
         private static void BuildForLevel(LevelDefinition def)

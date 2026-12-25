@@ -108,26 +108,20 @@ namespace MapEditor.Editor
             Func<string, string> repoPath = id => repo != null && repo.TryGet(id, out var e) ? e.FilePath : null;
             string origin = _ctrl.SessionFile;
 
+            var doc = s.Doc;
+            string id = doc.Id;
             if (saveAs)
             {
                 var ids = repo?.Maps.Select(m => m.Doc?.Id) ?? Enumerable.Empty<string>();
-                string id = MapFileRules.SaveAsId(s.Doc, userDir, origin, ids, File.Exists);
-                if (id != s.Doc.Id)
-                {
-                    var before = MapMeta.From(s.Doc);
-                    var after = MapMeta.From(s.Doc);
-                    after.Id = id;
-                    s.Execute(new SetMeta(before, after));
-                }
+                id = MapFileRules.SaveAsId(doc, userDir, origin, ids, File.Exists);
                 origin = null; // a new file
             }
 
-            var doc = s.Doc;
-            if (string.IsNullOrEmpty(doc.GameBuild)) doc.GameBuild = Application.buildGUID;
             if (string.IsNullOrWhiteSpace(doc.Name)) { Toast.Show("Can't save: the map needs a name", 5); return; }
 
+            // Everything is checked before the document changes: Save As applies its new id only once accepted.
             var v = MapValidator.Validate(doc, HostExists());
-            var errors = v.Issues.Where(i => i.IsError).ToList();
+            var errors = v.Issues.Where(i => i.IsError && !(saveAs && i.Path == "id")).ToList();
             if (errors.Count > 0)
             {
                 Toast.Show("Can't save: " + string.Join("; ", errors.Take(2).Select(Friendly)) + (errors.Count > 2 ? $" (+{errors.Count - 2} more)" : ""), 6);
@@ -135,8 +129,17 @@ namespace MapEditor.Editor
                 return;
             }
 
-            var refused = MapFileRules.CheckSaveTarget(doc.Id, userDir, origin, repoPath, File.Exists, out var target);
+            var refused = MapFileRules.CheckSaveTarget(id, userDir, origin, repoPath, File.Exists, out var target);
             if (refused != null) { Toast.Show("Can't save: " + refused, 6); return; }
+
+            if (id != doc.Id)
+            {
+                var before = MapMeta.From(doc);
+                var after = MapMeta.From(doc);
+                after.Id = id;
+                s.Execute(new SetMeta(before, after)); // one undo step
+            }
+            if (string.IsNullOrEmpty(doc.GameBuild)) doc.GameBuild = Application.buildGUID;
 
             try
             {
