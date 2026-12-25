@@ -151,6 +151,12 @@ namespace MapEditor.Patches
         /// <summary>Id of the map currently built on the level, or null.</summary>
         public static string BuiltMapId => MapBuilder.LastRoot ? _builtDoc?.Id : null;
 
+        /// <summary>Document currently built on the level (the editor edits a copy of it), or null.</summary>
+        public static MapDocument BuiltDoc => MapBuilder.LastRoot ? _builtDoc : null;
+
+        /// <summary>Host level name for the level of <paramref name="def"/> (the <c>Level</c> asset name, else the scene name).</summary>
+        public static string HostNameFor(LevelDefinition def) => def == null ? null : LevelNameForScene(def.gameObject.scene.name);
+
         private static string LevelNameForScene(string scene)
         {
             var levels = LevelManager.instance != null ? LevelManager.instance.levels : null;

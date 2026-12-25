@@ -1,0 +1,100 @@
+using System;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+
+namespace MapEditor.Editor
+{
+    /// <summary>
+    /// Mouse picking of live pieces (spike §5): a ray from the editor camera through the mouse against layer 0
+    /// (Default, where the tile colliders live; layer 16 copies and the cars are masked out), walked up to the direct
+    /// child of <see cref="LiveScene.Root"/>. Pieces without a layer-0 collider (some scenery) are found by a second
+    /// pass on their renderer bounds.
+    /// </summary>
+    public sealed class Picker
+    {
+        public const int PickMask = 1 << 0;
+        public const float MaxDistance = 2000f;
+
+        private readonly LiveScene _scene;
+        private readonly Func<Camera> _camera;
+        private readonly RaycastHit[] _hits = new RaycastHit[64];
+        private static bool _loggedError;
+
+        public Picker(LiveScene scene, Func<Camera> camera)
+        {
+            _scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            _camera = camera ?? (() => Camera.main);
+        }
+
+        /// <summary>True when the pointer is over uGUI (null-safe: there may be no EventSystem).</summary>
+        public static bool PointerOverUi()
+        {
+            try
+            {
+                var es = EventSystem.current;
+                return es != null && es.IsPointerOverGameObject();
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Index of the piece under the mouse, or -1 (nothing, over UI, no camera).</summary>
+        public int PickPieceIndex()
+        {
+            if (Mouse.current == null || PointerOverUi()) return -1;
+            return PickPieceIndex(Mouse.current.position.ReadValue());
+        }
+
+        /// <summary>Index of the piece under <paramref name="screenPos"/> (pixels), or -1.</summary>
+        public int PickPieceIndex(Vector2 screenPos)
+        {
+            try
+            {
+                var cam = _camera();
+                if (!cam || !_scene.Root) return -1;
+                var ray = cam.ScreenPointToRay(new Vector3(screenPos.x, screenPos.y, 0f));
+
+                int n = Physics.RaycastNonAlloc(ray, _hits, MaxDistance, PickMask, QueryTriggerInteraction.Ignore);
+                int best = -1;
+                float bestDist = float.MaxValue;
+                for (int i = 0; i < n; i++)
+                {
+                    var h = _hits[i];
+                    if (h.distance >= bestDist || !h.collider) continue;
+                    int index = _scene.IndexOf(h.collider.gameObject);
+                    if (index < 0) continue;
+                    best = index;
+                    bestDist = h.distance;
+                }
+                if (best >= 0) return best;
+
+                // No collider hit: nearest renderer bounds along the ray (collider-less scenery).
+                // Only pieces with no pickable collider, so a click on empty space still selects nothing.
+                for (int i = 0; i < _scene.Count; i++)
+                {
+                    var go = _scene.Get(i);
+                    if (!go || HasPickableCollider(go)) continue;
+                    var b = LiveScene.WorldBounds(go);
+                    if (b.HasValue && b.Value.IntersectRay(ray, out float d) && d < bestDist && d <= MaxDistance)
+                    {
+                        best = i;
+                        bestDist = d;
+                    }
+                }
+                return best;
+            }
+            catch (Exception e)
+            {
+                if (!_loggedError) { _loggedError = true; Plugin.Log.LogError($"[Editor] picking failed (logged once): {e}"); }
+                return -1;
+            }
+        }
+
+        private static bool HasPickableCollider(GameObject go)
+        {
+            foreach (var c in go.GetComponentsInChildren<Collider>())
+                if (c.enabled && ((1 << c.gameObject.layer) & PickMask) != 0) return true;
+            return false;
+        }
+    }
+}

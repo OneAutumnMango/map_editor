@@ -1,0 +1,811 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using MapEditor.Building;
+using MapEditor.Catalog;
+using MapEditor.Format;
+using MapEditor.Format.Catalog;
+using MapEditor.Format.Editing;
+using Obstacles;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UObject = UnityEngine.Object;
+using Pose = MapEditor.Format.Pose;
+
+namespace MapEditor.Editor
+{
+    public enum CursorMode { Place, MoveSelected, MarkerStart, MarkerFinish }
+
+    /// <summary>The game's <c>ObstacleSpeedMode</c>: move 1 / 8 / 30 m/s, world-Y turn 5 / 20 / 50 (× 5) °/s.</summary>
+    public enum CursorSpeed { Slow, Standard, Fast }
+
+    /// <summary>
+    /// The placement cursor (spec "Architecture", spike §8). Reproduces <c>Obstacles.Obstacle</c>'s movement on an
+    /// invisible target: camera-relative XZ at speed × 2 and Y at speed × 1, the speed cycle, Shift surface snap
+    /// (ray down 11 m from 1 m above), the R quarter turn (0.75 s BackOut tween), numpad yaw/pitch and
+    /// rotate-while-held. The shown pose follows the target through the game's second-order easing (position;
+    /// rotation is hard-locked as in <c>Obstacle.OnValidate</c>). Grid/angle snap (ours) and anchor snap
+    /// (<see cref="Snap.Anchor"/>) apply on top.
+    /// <list type="bullet">
+    /// <item><b>Place</b>: a ghost of <see cref="CurrentPieceId"/>; holding place 0.5 s runs <see cref="AddPiece"/>.</item>
+    /// <item><b>MoveSelected</b>: the cursor drives the selected piece, committed as merged <see cref="SetPose"/>s.</item>
+    /// <item><b>MarkerStart / MarkerFinish</b>: the cursor drives that marker's gizmo; holding place commits <see cref="SetMarkers"/>.</item>
+    /// </list>
+    /// LMB picks (not over UI), Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+Z / Ctrl+Y go through the session.
+    /// The editor <see cref="EditorController.Target"/> (what the camera orbits) follows the shown position.
+    /// </summary>
+    public sealed class PlacementCursor
+    {
+        // ---- game values (Obstacle.cs) ----
+        public const float SurfaceRayUp = 1f, SurfaceRayLength = 11f;
+        public const int SurfaceMask = 1 << 0; // brief: layer 0
+        public const float QuarterTurnSeconds = 0.75f;
+        public const float EaseFrequency = 2f, EaseDamping = 1f; // EasedPosition defaults
+        public const float MouseRotateScale = 0.035f; // Obstacle.HandleMouseOrbitalInputs
+        public const float DeathPlaneBelowFog = 3.5f; // PlayerNetworking.FixedUpdate
+        // ---- ours ----
+        public const float AnchorHoldDelay = 0.15f; // Ctrl must be held this long before anchor snap (Ctrl+Z etc.)
+        private const float PosEpsilon = 1e-4f, AngleEpsilon = 0.01f;
+
+        private readonly EditSession _s;
+        private readonly LiveScene _scene;
+        private readonly Picker _picker;
+        private readonly EditorInput _in;
+        private readonly EditorCamera _cam;
+        private readonly Transform _target;
+        private readonly IPieceCatalog _cat;
+        private readonly List<string> _roadPieces;
+
+        private string _pieceId;
+        private CursorMode _mode = CursorMode.Place;
+        private Vector3 _rawPos;               // the invisible target
+        private Quaternion _rawRot = Quaternion.identity; // map rotation (native rotation excluded)
+        private Vector3 _outPos;               // after snaps
+        private Quaternion _outRot = Quaternion.identity;
+        private readonly Ease3 _ease = new Ease3(EaseFrequency, EaseDamping);
+        private Vector3 _shownPos;
+        private Quaternion _shownRot = Quaternion.identity;
+        private bool _anchored, _shortcutLatch;
+        private bool _userMoved; // input changed the target since the last teleport (MoveSelected commits only then)
+        private float _anchorHeld;
+        private Quaternion _tweenFrom, _tweenTo;
+        private float _tweenT = -1f;
+
+        private int _drivenIndex = -1;          // MoveSelected: piece being driven
+        private Vector3 _lastPos;               // ... and its last committed / seen pose
+        private Quaternion _lastRot;
+
+        private GameObject _ghost;
+        private Renderer[] _ghostRenderers = Array.Empty<Renderer>();
+        private bool _ghostInvalid;
+        private Material _validMat, _invalidMat;
+        private readonly List<Material> _ownedMats = new List<Material>();
+        private GameObject _startGizmo, _finishGizmo;
+        private readonly Dictionary<int, Bounds?> _boundsCache = new Dictionary<int, Bounds?>();
+        private static readonly HashSet<string> Logged = new HashSet<string>();
+
+        public PlacementCursor(EditSession session, LiveScene scene, Picker picker, EditorInput input, EditorCamera camera,
+                               Transform target, IPieceCatalog catalog, Quaternion initialYaw)
+        {
+            _s = session ?? throw new ArgumentNullException(nameof(session));
+            _scene = scene ?? throw new ArgumentNullException(nameof(scene));
+            _picker = picker ?? throw new ArgumentNullException(nameof(picker));
+            _in = input ?? throw new ArgumentNullException(nameof(input));
+            _cam = camera;
+            _target = target;
+            _cat = catalog ?? PieceCatalog.Instance;
+
+            _roadPieces = _cat.All.Where(p => p.Kind == PieceKind.Tile && p.Usage == PieceUsage.Road).Select(p => p.Id).ToList();
+            if (_roadPieces.Count == 0) _roadPieces = _cat.All.Select(p => p.Id).ToList();
+
+            _rawPos = target ? target.position : Vector3.zero;
+            _rawRot = initialYaw;
+            _outPos = _shownPos = _rawPos;
+            _outRot = _shownRot = _rawRot;
+            _ease.Reset(_rawPos);
+
+            _scene.Synced += OnSynced;
+            CreateMarkerGizmos();
+            CurrentPieceId = _roadPieces.Count > 0 ? _roadPieces[0] : null;
+            Plugin.Log.LogInfo($"[Editor] cursor ready: {_roadPieces.Count} road pieces, mode {_mode}, speed {Speed}; " +
+                               "debug keys: [ ] piece, G grid, M mode");
+        }
+
+        // ------------------------------------------------------------ public state
+
+        /// <summary>Piece shown by the ghost and placed in <see cref="CursorMode.Place"/>. Unknown ids show no ghost.</summary>
+        public string CurrentPieceId
+        {
+            get => _pieceId;
+            set
+            {
+                if (_pieceId == value && _ghost) return;
+                _pieceId = value;
+                RebuildGhost();
+                int i = _roadPieces.IndexOf(value);
+                Plugin.Log.LogInfo($"[Editor] piece: {value ?? "(none)"}" + (i >= 0 ? $" ({i + 1}/{_roadPieces.Count})" : ""));
+            }
+        }
+
+        public CursorMode Mode
+        {
+            get => _mode;
+            set
+            {
+                if (_mode == value) return;
+                _mode = value;
+                _drivenIndex = -1;
+                _anchored = false;
+                if (value == CursorMode.MarkerStart || value == CursorMode.MarkerFinish)
+                {
+                    var p = value == CursorMode.MarkerStart ? _s.Doc.Markers?.Start : _s.Doc.Markers?.Finish;
+                    if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot));
+                }
+                RefreshMarkerGizmos();
+                Plugin.Log.LogInfo($"[Editor] mode: {value}" + (value == CursorMode.MoveSelected && _s.Selected == null ? " (click a piece to select it)" : ""));
+            }
+        }
+
+        public CursorSpeed Speed { get; set; } = CursorSpeed.Standard;
+        /// <summary>Grid snap of the position (and, with <see cref="AngleStep"/> &gt; 0, of the rotation angles).</summary>
+        public bool GridOn { get; set; }
+        public float GridSize { get; set; } = 1f;
+        /// <summary>Degrees; applied to each Euler angle while <see cref="GridOn"/>. 0 or less: no angle snap.</summary>
+        public float AngleStep { get; set; } = 15f;
+
+        /// <summary>0..1 fill while place is held (Place and marker modes), 0 otherwise.</summary>
+        public float PlaceHoldProgress => _mode == CursorMode.MoveSelected ? 0f : _in.PlaceHoldProgress;
+        /// <summary>True when the cursor pose is below the death plane (placing is refused, the ghost shows red).</summary>
+        public bool IsInvalid { get; private set; }
+        /// <summary>Snapped target pose (what Place commits); <see cref="ShownPosition"/> is the eased one.</summary>
+        public Vector3 Position => _outPos;
+        public Quaternion Rotation => _outRot;
+        public Vector3 ShownPosition => _shownPos;
+
+        // ------------------------------------------------------------ frame
+
+        public void Tick(float dt)
+        {
+            dt = Mathf.Clamp(dt, 0f, 0.1f);
+            DebugKeys();
+            Shortcuts();
+            if (_in.SpeedCyclePressed)
+            {
+                Speed = Speed == CursorSpeed.Slow ? CursorSpeed.Standard : Speed == CursorSpeed.Standard ? CursorSpeed.Fast : CursorSpeed.Slow;
+                Plugin.Log.LogInfo($"[Editor] speed: {Speed} ({MoveSpeed} m/s)");
+            }
+            if (_in.ClickPressed)
+            {
+                if (!Picker.PointerOverUi()) Pick();
+                else Plugin.Log.LogInfo("[Editor] click ignored: the pointer is over UI");
+            }
+
+            if (_mode == CursorMode.MoveSelected) FollowSelection();
+
+            Move(dt);
+            ComputeOutput(dt);
+            Ease(dt);
+            Apply();
+
+            if (_in.PlaceCompleted) Place();
+        }
+
+        private float MoveSpeed => Speed == CursorSpeed.Slow ? 1f : Speed == CursorSpeed.Fast ? 30f : 8f;
+        private float TurnSpeed => (Speed == CursorSpeed.Slow ? 5f : Speed == CursorSpeed.Fast ? 50f : 20f) * 5f;
+
+        // Temporary keyboard controls until the UI (E4).
+        private void DebugKeys()
+        {
+            var kb = Keyboard.current;
+            bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            if (kb != null && !ctrl && _roadPieces.Count > 0)
+            {
+                int step = kb.rightBracketKey.wasPressedThisFrame ? 1 : kb.leftBracketKey.wasPressedThisFrame ? -1 : 0;
+                if (step != 0)
+                {
+                    int i = _roadPieces.IndexOf(_pieceId);
+                    i = i < 0 ? 0 : (i + step + _roadPieces.Count) % _roadPieces.Count;
+                    CurrentPieceId = _roadPieces[i];
+                }
+            }
+            if (_in.Grid)
+            {
+                GridOn = !GridOn;
+                Plugin.Log.LogInfo($"[Editor] grid: {(GridOn ? $"on ({GridSize} m, {AngleStep}°)" : "off")}");
+            }
+            if (kb != null && !ctrl && kb.mKey.wasPressedThisFrame)
+                Mode = _mode == CursorMode.MarkerFinish ? CursorMode.Place : _mode + 1;
+        }
+
+        private void Shortcuts()
+        {
+            if (_in.Undo) { if (_s.Undo()) Plugin.Log.LogInfo("[Editor] undo"); return; }
+            if (_in.Redo) { if (_s.Redo()) Plugin.Log.LogInfo("[Editor] redo"); return; }
+            if (_in.Copy) { if (_s.Copy()) Plugin.Log.LogInfo($"[Editor] copied [{_s.Selected}]"); return; }
+            if (_in.Paste) { PasteAt(_outPos); return; }
+            if (_in.Duplicate) { Duplicate(); return; }
+            if (_in.Delete && _s.Selected is int sel)
+            {
+                string id = _s.Doc.Pieces[sel].Piece;
+                _s.Execute(new RemovePiece(sel));
+                Plugin.Log.LogInfo($"[Editor] deleted [{sel}] {id}");
+            }
+        }
+
+        private void PasteAt(Vector3 at)
+        {
+            var clip = _s.Clipboard;
+            if (clip.Count == 0) { Plugin.Log.LogInfo("[Editor] paste: the clipboard is empty (Ctrl+C a selected piece)"); return; }
+            var p0 = HostLevelAdapter.ToVec(clip[0].Pos);
+            var off = at - p0;
+            int before = _s.Doc.Pieces.Count;
+            _s.Execute(new Paste(clip, new Vec3(off.x, off.y, off.z)));
+            AfterAdd(before, "pasted");
+        }
+
+        private void Duplicate()
+        {
+            if (!(_s.Selected is int sel)) { Plugin.Log.LogInfo("[Editor] duplicate: nothing selected"); return; }
+            var piece = _s.Doc.Pieces[sel];
+            var b = PieceBounds(piece.Piece, HostLevelAdapter.ToVec(piece.Pos), HostLevelAdapter.ToQuat(piece.Rot), HostLevelAdapter.ToVec(piece.Scale));
+            float step = Mathf.Max(2f, b.HasValue ? Mathf.Max(b.Value.size.x, b.Value.size.z) : 2f);
+            var right = _cam != null ? _cam.Right : Vector3.right;
+            right = right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
+            var off = right * step;
+            int before = _s.Doc.Pieces.Count;
+            _s.Execute(new Paste(new[] { piece }, new Vec3(off.x, off.y, off.z)));
+            AfterAdd(before, "duplicated");
+        }
+
+        private void AfterAdd(int before, string what)
+        {
+            int after = _s.Doc.Pieces.Count;
+            if (after == before) { Plugin.Log.LogWarning($"[Editor] {what}: nothing added (piece limit {MapSerializer.MaxPieces})"); return; }
+            _s.Selected = after - 1;
+            Plugin.Log.LogInfo($"[Editor] {what} {after - before} piece(s), selected [{after - 1}]");
+        }
+
+        private void Pick()
+        {
+            int i = _picker.PickPieceIndex();
+            _s.Selected = i >= 0 ? i : (int?)null;
+            Plugin.Log.LogInfo(i >= 0 ? $"[Editor] selected [{i}] {_s.Doc.Pieces[i].Piece}" : "[Editor] selection cleared");
+        }
+
+        // MoveSelected: drive the selected piece; re-seed when the selection changes or the document moved it
+        // (undo, redo, another tool).
+        private void FollowSelection()
+        {
+            int sel = _s.Selected ?? -1;
+            if (sel < 0) { _drivenIndex = -1; return; }
+            var piece = _s.Doc.Pieces[sel];
+            var pos = HostLevelAdapter.ToVec(piece.Pos);
+            var rot = HostLevelAdapter.ToQuat(piece.Rot);
+            if (sel != _drivenIndex || !Same(pos, rot, _lastPos, _lastRot))
+            {
+                _drivenIndex = sel;
+                _lastPos = pos;
+                _lastRot = rot;
+                Teleport(pos, rot);
+            }
+        }
+
+        private void Move(float dt)
+        {
+            var kb = Keyboard.current;
+            bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            bool letter = kb != null && (kb.zKey.isPressed || kb.yKey.isPressed || kb.cKey.isPressed || kb.vKey.isPressed ||
+                                         kb.dKey.isPressed || kb.sKey.isPressed);
+            // Ctrl+Z/Y/C/V/D/S: S and D are also movement and Ctrl is anchor snap. Suppress both until all are released.
+            if (ctrl && letter) _shortcutLatch = true;
+            else if (!ctrl && !letter) _shortcutLatch = false;
+
+            Vector2 move = _shortcutLatch ? Vector2.zero : _in.Move;
+            float vertical = _shortcutLatch ? 0f : _in.Vertical;
+            _anchorHeld = _in.AnchorSnapHeld && !_shortcutLatch ? _anchorHeld + dt : 0f;
+
+            var right = _cam != null ? _cam.Right : Vector3.right;
+            var fwd = _cam != null ? _cam.Forward : Vector3.forward;
+            var camRight = right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
+
+            if (_in.RotateHeld)
+            {
+                // Rotate-while-held: movement input becomes rotation (Obstacle.MoveHorizontalWithInput ignores it).
+                var v = _in.RotateAxis;
+                var md = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
+                if (md.sqrMagnitude > 0f && (v - md).sqrMagnitude < 0.25f) v *= MouseRotateScale; // mouse delta, as the game
+                v = Vector2.ClampMagnitude(v, 1f);
+                if (Mathf.Abs(v.x) > 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * v.x, Vector3.up));
+            }
+            else
+            {
+                var projected = Vector3.ProjectOnPlane(right * move.x + fwd * move.y, Vector3.up);
+                var delta = new Vector3(projected.x * MoveSpeed * 2f, vertical * MoveSpeed * 1f, projected.z * MoveSpeed * 2f) * dt;
+                if (delta.sqrMagnitude > 0f) { _rawPos += delta; _anchored = false; _userMoved = true; }
+            }
+            if (_in.YawAxis != 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * _in.YawAxis, Vector3.up));
+            if (_in.PitchAxis != 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * _in.PitchAxis, camRight));
+
+            if (_in.QuarterTurnPressed && _anchorHeld <= 0f) // the game ignores R in anchor mode
+            {
+                if (_tweenT >= 0f) _rawRot = _tweenTo;
+                _tweenFrom = _rawRot;
+                _tweenTo = Quaternion.Euler(0f, 90f, 0f) * _rawRot;
+                _rawRot = _tweenTo;
+                _tweenT = 0f;
+                _userMoved = true;
+            }
+
+            if (_in.SurfaceSnapHeld) SurfaceSnap();
+        }
+
+        private void Turn(Quaternion q)
+        {
+            _rawRot = q * _rawRot;
+            _userMoved = true;
+            if (_tweenT >= 0f) { _tweenFrom = q * _tweenFrom; _tweenTo = q * _tweenTo; }
+        }
+
+        // Obstacle.LateUpdate: ray down from 1 m above the target, 11 m long; the moving piece itself is skipped.
+        private readonly RaycastHit[] _hits = new RaycastHit[32];
+        private void SurfaceSnap()
+        {
+            int n = Physics.RaycastNonAlloc(_rawPos + Vector3.up * SurfaceRayUp, Vector3.down, _hits, SurfaceRayLength, SurfaceMask, QueryTriggerInteraction.Ignore);
+            int skip = _mode == CursorMode.MoveSelected ? _drivenIndex : -1;
+            float best = float.MaxValue;
+            Vector3? point = null;
+            for (int i = 0; i < n; i++)
+            {
+                var h = _hits[i];
+                if (h.distance >= best || !h.collider) continue;
+                if (skip >= 0 && _scene.IndexOf(h.collider.gameObject) == skip) continue;
+                best = h.distance;
+                point = h.point;
+            }
+            if (point.HasValue && point.Value != _rawPos) { _rawPos = point.Value; _anchored = false; _userMoved = true; }
+        }
+
+        private void ComputeOutput(float dt)
+        {
+            _outPos = GridOn && !_anchored && GridSize > 0f ? ToV(Snap.Grid(ToVec3(_rawPos), GridSize)) : _rawPos;
+            _outRot = GridOn && AngleStep > 0f ? SnapAngles(_rawRot) : _rawRot;
+
+            if (_anchorHeld >= AnchorHoldDelay) AnchorSnap();
+
+            IsInvalid = BelowDeathPlane();
+        }
+
+        private Quaternion SnapAngles(Quaternion q)
+        {
+            var e = q.eulerAngles;
+            return Quaternion.Euler(Snap.Angle(e.x, AngleStep), Snap.Angle(e.y, AngleStep), Snap.Angle(e.z, AngleStep));
+        }
+
+        private void AnchorSnap()
+        {
+            var moving = MovingBounds(_outPos, _outRot);
+            if (!moving.HasValue) return;
+            var reach = moving.Value;
+            reach.Expand(2f * Snap.AnchorDistance + 0.1f);
+            var neighbours = new List<Bounds3>();
+            int skip = _mode == CursorMode.MoveSelected ? _drivenIndex : -1;
+            for (int i = 0; i < _scene.Count; i++)
+            {
+                if (i == skip) continue; // never snap a piece to itself
+                var b = CachedBounds(i);
+                if (b.HasValue && reach.Intersects(b.Value)) neighbours.Add(ToBounds3(b.Value));
+            }
+            if (neighbours.Count == 0) return;
+            var off = Snap.Anchor(new[] { ToBounds3(moving.Value) }, neighbours);
+            if (!off.HasValue) return;
+            var o = ToV(off.Value);
+            if (o.sqrMagnitude < 1e-10f) { _anchored = true; return; }
+            _outPos += o;
+            _rawPos = _outPos; // stays joined after Ctrl is released
+            _anchored = true;
+            _userMoved = true;
+        }
+
+        private Bounds? MovingBounds(Vector3 pos, Quaternion rot)
+        {
+            switch (_mode)
+            {
+                case CursorMode.Place:
+                    return PieceBounds(_pieceId, pos, rot, Vector3.one);
+                case CursorMode.MoveSelected when _drivenIndex >= 0 && _drivenIndex < _s.Doc.Pieces.Count:
+                    var p = _s.Doc.Pieces[_drivenIndex];
+                    return PieceBounds(p.Piece, pos, rot, HostLevelAdapter.ToVec(p.Scale));
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// World AABB of a piece at a map pose, from the catalog bounds (relative to the pivot, native rotation and
+        /// scale applied). Map scale is applied in the native frame (exact for axis-aligned scaling).
+        /// </summary>
+        private Bounds? PieceBounds(string pieceId, Vector3 pos, Quaternion rot, Vector3 scale)
+        {
+            if (pieceId == null || !_cat.TryGet(pieceId, out var t) || t?.Info == null) return null;
+            var info = t.Info;
+            var nb = info.Bounds;
+            var inv = Quaternion.Inverse(info.NativeRotation);
+            bool scaled = scale != Vector3.one;
+            var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            var max = -min;
+            for (int c = 0; c < 8; c++)
+            {
+                var corner = new Vector3((c & 1) == 0 ? nb.min.x : nb.max.x, (c & 2) == 0 ? nb.min.y : nb.max.y, (c & 4) == 0 ? nb.min.z : nb.max.z);
+                if (scaled) corner = info.NativeRotation * Vector3.Scale(scale, inv * corner);
+                var w = pos + rot * corner;
+                min = Vector3.Min(min, w);
+                max = Vector3.Max(max, w);
+            }
+            var b = new Bounds();
+            b.SetMinMax(min, max);
+            return b;
+        }
+
+        private Bounds? CachedBounds(int i)
+        {
+            if (_boundsCache.TryGetValue(i, out var b)) return b;
+            b = LiveScene.WorldBounds(_scene.Get(i));
+            _boundsCache[i] = b;
+            return b;
+        }
+
+        private void OnSynced(EditChange c)
+        {
+            if (c.Kind == EditChangeKind.Updated) foreach (int i in c.Indexes) _boundsCache.Remove(i);
+            else if (c.Kind == EditChangeKind.MarkersChanged) RefreshMarkerGizmos();
+            else if (c.Kind != EditChangeKind.MetaChanged) _boundsCache.Clear();
+        }
+
+        private bool BelowDeathPlane()
+        {
+            float? deathY = DeathPlaneY();
+            if (!deathY.HasValue) return false;
+            var b = MovingBounds(_outPos, _outRot);
+            float lowest = b.HasValue ? b.Value.min.y : _outPos.y;
+            return lowest < deathY.Value;
+        }
+
+        private static float? DeathPlaneY()
+        {
+            try
+            {
+                var def = LiveScene.LevelDef();
+                if (def && def.fogPlane) return def.fogPlane.transform.position.y - DeathPlaneBelowFog;
+            }
+            catch (Exception e) { LogOnce("fog", $"[Editor] death plane unavailable (logged once): {e.Message}"); }
+            return null;
+        }
+
+        private void Ease(float dt)
+        {
+            _shownPos = _ease.Update(dt, _outPos);
+            if ((_shownPos - _outPos).sqrMagnitude < 1e-6f) { _shownPos = _outPos; _ease.Reset(_outPos); }
+            if (_tweenT >= 0f)
+            {
+                _tweenT += dt / QuarterTurnSeconds;
+                if (_tweenT >= 1f) _tweenT = -1f;
+            }
+            var rot = _outRot;
+            if (_tweenT >= 0f)
+            {
+                var snapped = GridOn && AngleStep > 0f;
+                var to = snapped ? SnapAngles(_tweenTo) : _tweenTo;
+                var from = snapped ? SnapAngles(_tweenFrom) : _tweenFrom;
+                rot = Quaternion.SlerpUnclamped(from, to, BackOut(_tweenT));
+            }
+            _shownRot = rot;
+        }
+
+        private static float BackOut(float t)
+        {
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            float u = t - 1f;
+            return 1f + c3 * u * u * u + c1 * u * u;
+        }
+
+        private void Teleport(Vector3 pos, Quaternion rot)
+        {
+            _rawPos = _outPos = _shownPos = pos;
+            _rawRot = _outRot = _shownRot = rot;
+            _tweenT = -1f;
+            _userMoved = false;
+            _ease.Reset(pos);
+        }
+
+        private void Apply()
+        {
+            if (_target) _target.position = _shownPos; // the camera orbits the cursor
+
+            bool place = _mode == CursorMode.Place;
+            if (_ghost)
+            {
+                if (_ghost.activeSelf != place) _ghost.SetActive(place);
+                if (place && _cat.TryGet(_pieceId, out var t))
+                {
+                    _ghost.transform.SetPositionAndRotation(_shownPos, _shownRot * t.Info.NativeRotation);
+                    _ghost.transform.localScale = t.Info.NativeScale;
+                    SetGhostInvalid(IsInvalid);
+                }
+            }
+
+            if (_mode == CursorMode.MoveSelected && _userMoved && _drivenIndex >= 0 && _drivenIndex < _s.Doc.Pieces.Count &&
+                !Same(_shownPos, _shownRot, _lastPos, _lastRot))
+            {
+                var piece = _s.Doc.Pieces[_drivenIndex];
+                var before = new Pose { Pos = piece.Pos, Rot = piece.Rot }; // SetPose copies
+                var after = new Pose { Pos = ToArr(_shownPos), Rot = ToArr(_shownRot) };
+                _lastPos = _shownPos;
+                _lastRot = _shownRot;
+                _s.Execute(new SetPose(_drivenIndex, before, after)); // consecutive moves merge (EditSession.MergeWindow)
+            }
+
+            if (_mode == CursorMode.MarkerStart || _mode == CursorMode.MarkerFinish)
+            {
+                var g = _mode == CursorMode.MarkerStart ? _startGizmo : _finishGizmo;
+                if (g)
+                {
+                    if (!g.activeSelf) g.SetActive(true);
+                    g.transform.SetPositionAndRotation(_shownPos, Yaw(_shownRot));
+                }
+            }
+        }
+
+        private void Place()
+        {
+            if (_mode == CursorMode.MoveSelected) return;
+            if (_mode == CursorMode.Place)
+            {
+                if (string.IsNullOrEmpty(_pieceId) || !_cat.TryGet(_pieceId, out _)) { Plugin.Log.LogWarning("[Editor] place: no current piece"); return; }
+                if (IsInvalid) { Plugin.Log.LogWarning("[Editor] place refused: below the death plane"); return; }
+                int before = _s.Doc.Pieces.Count;
+                _s.Execute(new AddPiece(new PieceRef
+                {
+                    Piece = _pieceId,
+                    Pos = ToArr(_outPos),
+                    Rot = ToArr(_outRot),
+                    Scale = new[] { 1f, 1f, 1f },
+                }, null));
+                AfterAdd(before, $"placed {_pieceId} at {HostLevelAdapter.V(_outPos)}:");
+                return;
+            }
+            var m = _s.Doc.Markers ?? new Markers();
+            var pose = new Pose { Pos = ToArr(_outPos), Rot = ToArr(Yaw(_outRot)) };
+            var after = new Markers
+            {
+                Start = _mode == CursorMode.MarkerStart ? pose : m.Start,
+                Finish = _mode == CursorMode.MarkerFinish ? pose : m.Finish,
+                Podium = m.Podium,
+                Checkpoints = m.Checkpoints ?? new List<Pose>(),
+            };
+            _s.Execute(new SetMarkers(m, after)); // copies both
+            Plugin.Log.LogInfo($"[Editor] {(_mode == CursorMode.MarkerStart ? "start" : "finish")} marker set at {HostLevelAdapter.V(_outPos)}");
+        }
+
+        // ------------------------------------------------------------ ghost
+
+        private void RebuildGhost()
+        {
+            if (_ghost) UObject.Destroy(_ghost);
+            _ghost = null;
+            _ghostRenderers = Array.Empty<Renderer>();
+            if (string.IsNullOrEmpty(_pieceId) || !_cat.TryGet(_pieceId, out var t) || t?.Prototype == null) return;
+            try
+            {
+                var go = UObject.Instantiate(t.Prototype); // inactive like the prototype: configure before activating
+                go.name = "MapEditorGhost";
+                foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true)) mb.enabled = false; // no game logic (tile Start, culling)
+                foreach (var c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                foreach (var tr in go.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = 2; // Ignore Raycast
+                _ghostRenderers = go.GetComponentsInChildren<Renderer>(true);
+                foreach (var r in _ghostRenderers) r.shadowCastingMode = ShadowCastingMode.Off;
+                _ghost = go;
+                _ghostInvalid = !IsInvalid; // force the material write
+                SetGhostInvalid(IsInvalid);
+                go.SetActive(_mode == CursorMode.Place);
+            }
+            catch (Exception e)
+            {
+                LogOnce("ghost", $"[Editor] building the ghost failed (logged once): {e}");
+                if (_ghost) UObject.Destroy(_ghost);
+                _ghost = null;
+            }
+        }
+
+        private void SetGhostInvalid(bool invalid)
+        {
+            if (!_ghost || invalid == _ghostInvalid) return;
+            _ghostInvalid = invalid;
+            var mat = GhostMaterial(invalid);
+            if (mat == null) return;
+            foreach (var r in _ghostRenderers)
+            {
+                if (!r) continue;
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+                r.sharedMaterials = mats;
+            }
+        }
+
+        // The game's overlay materials (ObstacleManager); a tinted copy of a piece material if they are missing.
+        private Material GhostMaterial(bool invalid)
+        {
+            if (invalid ? _invalidMat : _validMat) return invalid ? _invalidMat : _validMat;
+            Material m = null;
+            try
+            {
+                var om = ObstacleManager.instance;
+                if (om)
+                    m = invalid ? (om.invalidPlacementMaterial ? om.invalidPlacementMaterial : om.surfaceSwapPreviewMaterialInvalid)
+                                : (om.surfaceSwapPreviewMaterialValid ? om.surfaceSwapPreviewMaterialValid : om.animatedObstaclePreviewMaterial);
+            }
+            catch (Exception e) { LogOnce("om", $"[Editor] ObstacleManager preview materials unavailable (logged once): {e.Message}"); }
+            if (!m)
+            {
+                LogOnce("ghostmat", "[Editor] no ObstacleManager preview material in this level; the ghost uses a tinted material");
+                var src = _ghostRenderers.FirstOrDefault(r => r && r.sharedMaterial)?.sharedMaterial;
+                if (src)
+                {
+                    m = new Material(src) { name = invalid ? "MapEditorGhostInvalid" : "MapEditorGhostValid" };
+                    var col = invalid ? new Color(1f, 0.15f, 0.15f, 0.5f) : new Color(0.3f, 0.8f, 1f, 0.5f);
+                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
+                    if (m.HasProperty("_Color")) m.SetColor("_Color", col);
+                    _ownedMats.Add(m);
+                }
+            }
+            if (invalid) _invalidMat = m; else _validMat = m;
+            return m;
+        }
+
+        // ------------------------------------------------------------ markers
+
+        private void CreateMarkerGizmos()
+        {
+            try
+            {
+                _startGizmo = MarkerGizmo("MapEditorStartMarker", new Color(0.2f, 0.9f, 0.3f));
+                _finishGizmo = MarkerGizmo("MapEditorFinishMarker", new Color(0.95f, 0.2f, 0.2f));
+            }
+            catch (Exception e) { LogOnce("gizmo", $"[Editor] marker gizmos unavailable (logged once): {e}"); }
+            RefreshMarkerGizmos();
+        }
+
+        /// <summary>A post (2 m) with an arrow along +Z at its top. Layer 2, no colliders.</summary>
+        private GameObject MarkerGizmo(string name, Color color)
+        {
+            var root = new GameObject(name);
+            var mat = GizmoMaterial(color);
+            void Part(PrimitiveType type, Vector3 pos, Vector3 scale)
+            {
+                var p = GameObject.CreatePrimitive(type);
+                foreach (var c in p.GetComponents<Collider>()) UObject.Destroy(c);
+                p.layer = 2;
+                p.transform.SetParent(root.transform, false);
+                p.transform.localPosition = pos;
+                p.transform.localScale = scale;
+                var r = p.GetComponent<Renderer>();
+                if (r) { r.shadowCastingMode = ShadowCastingMode.Off; if (mat) r.sharedMaterial = mat; }
+            }
+            Part(PrimitiveType.Cylinder, new Vector3(0f, 1f, 0f), new Vector3(0.3f, 1f, 0.3f)); // post
+            Part(PrimitiveType.Cube, new Vector3(0f, 2f, 0.9f), new Vector3(0.25f, 0.25f, 1.8f)); // arrow shaft
+            Part(PrimitiveType.Cube, new Vector3(0f, 2f, 1.9f), new Vector3(0.7f, 0.25f, 0.25f)); // arrow head
+            root.layer = 2;
+            root.SetActive(false);
+            return root;
+        }
+
+        private Material GizmoMaterial(Color color)
+        {
+            foreach (var name in new[] { "Universal Render Pipeline/Unlit", "Unlit/Color", "Sprites/Default" })
+            {
+                var sh = Shader.Find(name);
+                if (sh == null || !sh.isSupported) continue;
+                var m = new Material(sh) { name = "MapEditorGizmo" };
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+                if (m.HasProperty("_Color")) m.SetColor("_Color", color);
+                _ownedMats.Add(m);
+                LogOnce("gizmoshader", $"[Editor] marker gizmos use shader '{name}'");
+                return m;
+            }
+            LogOnce("gizmoshader", "[Editor] no unlit shader found; marker gizmos keep the primitive material");
+            return null;
+        }
+
+        private void RefreshMarkerGizmos()
+        {
+            var m = _s.Doc.Markers;
+            Show(_startGizmo, _mode == CursorMode.MarkerStart ? null : m?.Start, _mode == CursorMode.MarkerStart);
+            Show(_finishGizmo, _mode == CursorMode.MarkerFinish ? null : m?.Finish, _mode == CursorMode.MarkerFinish);
+
+            void Show(GameObject g, Pose p, bool editing)
+            {
+                if (!g || editing) return; // the edited one follows the cursor in Apply
+                g.SetActive(p != null);
+                if (p != null) g.transform.SetPositionAndRotation(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot));
+            }
+        }
+
+        // ------------------------------------------------------------ teardown
+
+        /// <summary>Destroys the ghost, the marker gizmos and owned materials. The live scene stays.</summary>
+        public void Dispose()
+        {
+            _scene.Synced -= OnSynced;
+            if (_ghost) UObject.Destroy(_ghost);
+            if (_startGizmo) UObject.Destroy(_startGizmo);
+            if (_finishGizmo) UObject.Destroy(_finishGizmo);
+            foreach (var m in _ownedMats) if (m) UObject.Destroy(m);
+            _ownedMats.Clear();
+            _ghost = _startGizmo = _finishGizmo = null;
+        }
+
+        // ------------------------------------------------------------ helpers
+
+        private static Quaternion Yaw(Quaternion q)
+        {
+            var f = q * Vector3.forward;
+            f.y = 0f;
+            return f.sqrMagnitude < 1e-6f ? Quaternion.identity : Quaternion.LookRotation(f.normalized, Vector3.up);
+        }
+
+        private static bool Same(Vector3 p, Quaternion r, Vector3 p2, Quaternion r2) =>
+            (p - p2).sqrMagnitude <= PosEpsilon * PosEpsilon && Quaternion.Angle(r, r2) <= AngleEpsilon;
+
+        private static float[] ToArr(Vector3 v) => new[] { v.x, v.y, v.z };
+        private static float[] ToArr(Quaternion q) => new[] { q.x, q.y, q.z, q.w };
+        private static Vec3 ToVec3(Vector3 v) => new Vec3(v.x, v.y, v.z);
+        private static Vector3 ToV(Vec3 v) => new Vector3(v.X, v.Y, v.Z);
+        private static Bounds3 ToBounds3(Bounds b) => new Bounds3(ToVec3(b.min), ToVec3(b.max));
+
+        private static void LogOnce(string key, string msg)
+        {
+            if (Logged.Add(key)) Plugin.Log.LogWarning(msg);
+        }
+
+        /// <summary>Port of the game's <c>SecondOrderEulerSystemValue</c> (initialization factor 0) on three axes.</summary>
+        private sealed class Ease3
+        {
+            private readonly float _w, _z, _wd, _k1, _k2;
+            private Vector3 _value, _delta;
+
+            public Ease3(float frequencyHz, float damping)
+            {
+                _w = Mathf.PI * 2f * frequencyHz;
+                _z = damping;
+                _wd = _w * Mathf.Sqrt(Mathf.Abs(damping * damping - 1f));
+                _k1 = damping / (Mathf.PI * frequencyHz);
+                _k2 = 1f / (_w * _w);
+            }
+
+            public void Reset(Vector3 v) { _value = v; _delta = Vector3.zero; }
+
+            public Vector3 Update(float dt, Vector3 target)
+            {
+                if (dt <= 0f) return _value;
+                float k1, k2;
+                if (_w * dt < _z)
+                {
+                    k1 = _k1;
+                    k2 = Mathf.Max(_k2, Mathf.Max(dt * dt / 2f + dt * _k1 / 2f, dt * _k1));
+                }
+                else
+                {
+                    float e = Mathf.Exp(-_z * _w * dt);
+                    float b = 2f * e * (_z <= 1f ? Mathf.Cos(dt * _wd) : (float)Math.Cosh(dt * _wd));
+                    float a = e * e;
+                    float t = dt / (1f + a - b);
+                    k1 = (1f - a) * t;
+                    k2 = dt * t;
+                }
+                _value += dt * _delta;
+                _delta += dt * (target - _value - k1 * _delta) / k2;
+                return _value;
+            }
+        }
+    }
+}

@@ -1,12 +1,17 @@
 using System;
 using System.Linq;
 using Game;
+using MapEditor.Building;
 using MapEditor.Catalog;
+using MapEditor.Format;
+using MapEditor.Format.Editing;
 using MapEditor.Network;
+using MapEditor.Patches;
 using Player;
 using Unity.Netcode;
 using UnityEngine;
 using UScene = UnityEngine.SceneManagement.Scene;
+using Pose = MapEditor.Format.Pose;
 using USceneManager = UnityEngine.SceneManagement.SceneManager;
 
 namespace MapEditor.Editor
@@ -35,6 +40,13 @@ namespace MapEditor.Editor
         public Transform Target { get; private set; }
         /// <summary>The local player the editor borrowed; null when Off.</summary>
         public PlayerData Player { get; private set; }
+        /// <summary>The edited document. Kept across F7 while the level stays loaded; null before the first open.</summary>
+        public EditSession Session { get; private set; }
+        /// <summary>Live objects of <see cref="Session"/>; kept with it.</summary>
+        public LiveScene Scene { get; private set; }
+        /// <summary>Placement cursor while Editing; null otherwise.</summary>
+        public PlacementCursor Placement { get; private set; }
+        public Picker Picker { get; private set; }
 
         private bool _entered; // something was taken over (also during a failed TryEnter)
         private bool _rbSaved, _prevKinematic;
@@ -66,9 +78,22 @@ namespace MapEditor.Editor
 
         private void OnSceneUnloaded(UScene scene)
         {
-            if (Mode == EditorMode.Off && !_entered) return;
-            Plugin.Log.LogInfo($"[Editor] scene '{scene.name}' unloaded: leaving the editor");
-            Exit();
+            if (Mode != EditorMode.Off || _entered)
+            {
+                Plugin.Log.LogInfo($"[Editor] scene '{scene.name}' unloaded: leaving the editor");
+                Exit();
+            }
+            DropSession();
+        }
+
+        private void DropSession()
+        {
+            if (Scene == null && Session == null) return;
+            try { Scene?.Detach(); }
+            catch (Exception e) { Plugin.Log.LogError($"[Editor] detaching the live scene failed: {e}"); }
+            Scene = null;
+            Session = null;
+            Picker = null;
         }
 
         // ------------------------------------------------------------ frame
@@ -97,6 +122,7 @@ namespace MapEditor.Editor
                 if (Mode == EditorMode.Editing)
                 {
                     Input.Reassert();
+                    Placement?.Tick(Time.unscaledDeltaTime);
                     Camera?.Tick(Input);
                 }
             }
@@ -213,6 +239,79 @@ namespace MapEditor.Editor
             Input.VerticalZoom += Camera.OnVerticalZoom;
             Input.OrbitReleased += Camera.OnOrbitReleased;
             Camera.Enable(Target);
+
+            // 5. Document, live scene and placement cursor.
+            OpenSession(player);
+            var cam = Camera;
+            Picker = new Picker(Scene, () => cam != null && cam.Camera ? cam.Camera : UnityEngine.Camera.main);
+            var fwd = Vector3.ProjectOnPlane(rb.rotation * Vector3.forward, Vector3.up);
+            var yaw = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
+            Placement = new PlacementCursor(Session, Scene, Picker, Input, Camera, Target, PieceCatalog.Instance, yaw);
+        }
+
+        /// <summary>
+        /// Reuses the session from the last open while its live root is still the right one (same build, or no
+        /// build); otherwise edits a copy of the built map (adopting its root), or a new document.
+        /// </summary>
+        private void OpenSession(PlayerData player)
+        {
+            var built = MapBuilder.LastRoot;
+            if (Scene != null && Session != null && Scene.Root && (Scene.Adopted ? built && Scene.Root == built.transform : !built))
+            {
+                Plugin.Log.LogInfo($"[Editor] continuing '{Session.Doc.Id}' ({Session.Doc.Pieces.Count} pieces)");
+                return;
+            }
+            DropSession();
+            var builtDoc = InitLevelPatch.BuiltDoc;
+            MapDocument doc;
+            Transform root = null;
+            if (builtDoc != null && built)
+            {
+                doc = CloneDoc(builtDoc);
+                root = built.transform;
+            }
+            else doc = NewDoc(player);
+            Session = new EditSession(doc);
+            Scene = new LiveScene(PieceCatalog.Instance);
+            Scene.Attach(Session, root);
+            Plugin.Log.LogInfo($"[Editor] editing '{doc.Id}' ({doc.Pieces.Count} pieces, {(root ? "built map" : "new map")})");
+        }
+
+        private static MapDocument NewDoc(PlayerData player)
+        {
+            var rb = player.controller.sphereRigidbody;
+            var fwd = Vector3.ProjectOnPlane(rb.rotation * Vector3.forward, Vector3.up);
+            var rot = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
+            var p = rb.position;
+            return new MapDocument
+            {
+                Id = "untitled",
+                Name = "Untitled",
+                Author = "",
+                Version = "1.0.0",
+                Host = InitLevelPatch.HostNameFor(LiveScene.LevelDef()),
+                GameBuild = Application.buildGUID,
+                Markers = new Markers { Start = new Pose { Pos = new[] { p.x, p.y, p.z }, Rot = new[] { rot.x, rot.y, rot.z, rot.w } } },
+            };
+        }
+
+        // The built document stays untouched (InitLevelPatch compares it by reference); the editor edits a copy.
+        private static MapDocument CloneDoc(MapDocument d)
+        {
+            float[] A(float[] a) => (float[])a?.Clone();
+            Pose P(Pose x) => x == null ? null : new Pose { Pos = A(x.Pos), Rot = A(x.Rot) };
+            return new MapDocument
+            {
+                FormatVersion = d.FormatVersion, Id = d.Id, Name = d.Name, Author = d.Author, Version = d.Version,
+                Host = d.Host, GameBuild = d.GameBuild, Difficulty = d.Difficulty, IsReversible = d.IsReversible,
+                DeathDepth = d.DeathDepth,
+                Pieces = d.Pieces.Select(x => new PieceRef { Piece = x.Piece, Pos = A(x.Pos), Rot = A(x.Rot), Scale = A(x.Scale), Surface = x.Surface }).ToList(),
+                Markers = d.Markers == null ? new Markers() : new Markers
+                {
+                    Start = P(d.Markers.Start), Finish = P(d.Markers.Finish), Podium = P(d.Markers.Podium),
+                    Checkpoints = d.Markers.Checkpoints?.Select(P).ToList() ?? new System.Collections.Generic.List<Pose>(),
+                },
+            };
         }
 
         /// <summary>
@@ -225,6 +324,10 @@ namespace MapEditor.Editor
             var was = Mode;
             Mode = EditorMode.Off;
             _entered = false;
+
+            var placement = Placement;
+            Placement = null;
+            Step("placement", () => placement?.Dispose());
 
             var cam = Camera;
             Step("camera", () =>

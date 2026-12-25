@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+using Game.Levels;
+using MapEditor.Building;
+using MapEditor.Catalog;
+using MapEditor.Format;
+using MapEditor.Format.Editing;
+using UnityEngine;
+using World;
+using UObject = UnityEngine.Object;
+using USceneManager = UnityEngine.SceneManagement.SceneManager;
+
+namespace MapEditor.Editor
+{
+    /// <summary>
+    /// Live objects for the edited document (spec "Architecture"): one child of <see cref="Root"/> per piece, named
+    /// <c>"{index}:{pieceId}"</c>, kept in sync with <see cref="EditSession.Changed"/>. On attach it adopts the built
+    /// map root's children (the map is already built) or creates its own root. New pieces are instantiated from the
+    /// catalog prototype posed as <see cref="MapBuilder"/> does (rot = map rot × native rotation, scale = map scale ×
+    /// native scale), active, without tile registration (that happens at the next rebuild). A piece whose prototype
+    /// is missing has a null slot, so indexes always match the document.
+    /// </summary>
+    public sealed class LiveScene
+    {
+        private readonly List<GameObject> _objects = new List<GameObject>();
+        private readonly Dictionary<GameObject, string> _surfaces = new Dictionary<GameObject, string>(); // last applied
+        private EditSession _session;
+        private IPieceCatalog _catalog;
+        private static readonly HashSet<string> Logged = new HashSet<string>();
+
+        /// <summary>Parent of the live pieces; null before <see cref="Attach"/> or once the scene unloaded.</summary>
+        public Transform Root { get; private set; }
+        /// <summary>True when <see cref="Root"/> is the built map root (<see cref="MapBuilder.LastRoot"/>).</summary>
+        public bool Adopted { get; private set; }
+        public EditSession Session => _session;
+        public int Count => _objects.Count;
+
+        /// <summary>Raised after the live objects were updated for a change (markers and meta changes included).</summary>
+        public event Action<EditChange> Synced;
+
+        public LiveScene(IPieceCatalog catalog = null) { _catalog = catalog ?? PieceCatalog.Instance; }
+
+        /// <summary>Live object of piece <paramref name="index"/>, or null (missing prototype, out of range).</summary>
+        public GameObject Get(int index) => index >= 0 && index < _objects.Count ? _objects[index] : null;
+
+        /// <summary>Index of the piece <paramref name="go"/> belongs to (it or one of its parents is a live piece), or -1.</summary>
+        public int IndexOf(GameObject go)
+        {
+            if (!go || !Root) return -1;
+            var t = go.transform;
+            while (t && t.parent != Root) t = t.parent;
+            return t ? _objects.IndexOf(t.gameObject) : -1;
+        }
+
+        public void Attach(EditSession s, Transform builtRootOrNull)
+        {
+            Detach();
+            _session = s ?? throw new ArgumentNullException(nameof(s));
+            var doc = s.Doc;
+            _objects.Clear();
+            for (int i = 0; i < doc.Pieces.Count; i++) _objects.Add(null);
+
+            if (builtRootOrNull)
+            {
+                Root = builtRootOrNull;
+                Adopted = true;
+                foreach (Transform child in Root)
+                {
+                    int colon = child.name.IndexOf(':');
+                    if (colon > 0 && int.TryParse(child.name.Substring(0, colon), out int i) && i >= 0 && i < _objects.Count && !_objects[i])
+                        _objects[i] = child.gameObject;
+                }
+            }
+            else
+            {
+                var go = new GameObject("MapEditorLive");
+                var def = LevelDef();
+                if (def) USceneManager.MoveGameObjectToScene(go, def.gameObject.scene); // unloads with the level
+                Root = go.transform;
+                Adopted = false;
+            }
+
+            int spawned = 0, adopted = 0;
+            for (int i = 0; i < _objects.Count; i++)
+            {
+                if (_objects[i]) { adopted++; continue; }
+                _objects[i] = Spawn(i);
+                if (_objects[i]) spawned++;
+            }
+            _session.Changed += OnChanged;
+            Plugin.Log.LogInfo($"[Editor] live scene: {(Adopted ? "adopted the built map root" : "new root")}, {adopted} adopted, {spawned} spawned, {_objects.Count} pieces");
+        }
+
+        /// <summary>Stops following the session. The live objects stay (they are the visible map).</summary>
+        public void Detach()
+        {
+            if (_session != null) _session.Changed -= OnChanged;
+            _session = null;
+        }
+
+        /// <summary>World AABB of the live object's renderers, or null.</summary>
+        public static Bounds? WorldBounds(GameObject go)
+        {
+            if (!go) return null;
+            Bounds? b = null;
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled) continue;
+                if (b.HasValue) { var x = b.Value; x.Encapsulate(r.bounds); b = x; }
+                else b = r.bounds;
+            }
+            return b;
+        }
+
+        // ------------------------------------------------------------ sync
+
+        private void OnChanged(EditChange c)
+        {
+            try
+            {
+                if (!Root) return; // level unloaded
+                var doc = _session.Doc;
+                switch (c.Kind)
+                {
+                    case EditChangeKind.Added: // ascending final positions
+                        foreach (int i in c.Indexes) _objects.Insert(Mathf.Clamp(i, 0, _objects.Count), Spawn(i));
+                        RenameFrom(Min(c.Indexes));
+                        break;
+                    case EditChangeKind.Removed: // ascending pre-removal positions
+                        for (int n = c.Indexes.Count - 1; n >= 0; n--)
+                        {
+                            int i = c.Indexes[n];
+                            if (i < 0 || i >= _objects.Count) continue;
+                            DestroyPiece(_objects[i]);
+                            _objects.RemoveAt(i);
+                        }
+                        RenameFrom(Min(c.Indexes));
+                        break;
+                    case EditChangeKind.Updated:
+                        foreach (int i in c.Indexes)
+                            if (i >= 0 && i < _objects.Count && i < doc.Pieces.Count) ApplyPose(_objects[i], doc.Pieces[i], i, surface: true);
+                        break;
+                    case EditChangeKind.Reset:
+                        foreach (var go in _objects) DestroyPiece(go);
+                        _objects.Clear();
+                        for (int i = 0; i < doc.Pieces.Count; i++) _objects.Add(Spawn(i));
+                        break;
+                }
+                if (_objects.Count != doc.Pieces.Count) // never expected; resync rather than drift
+                {
+                    LogOnce("count", $"[Editor] live scene out of sync ({_objects.Count} objects, {doc.Pieces.Count} pieces): respawning");
+                    foreach (var go in _objects) DestroyPiece(go);
+                    _objects.Clear();
+                    for (int i = 0; i < doc.Pieces.Count; i++) _objects.Add(Spawn(i));
+                }
+            }
+            catch (Exception e) { LogOnce("sync", $"[Editor] live scene update failed (logged once): {e}"); }
+            try { Synced?.Invoke(c); }
+            catch (Exception e) { LogOnce("synced", $"[Editor] live scene Synced handler failed (logged once): {e}"); }
+        }
+
+        private static int Min(IReadOnlyList<int> xs) => xs.Count == 0 ? 0 : xs[0];
+
+        private void RenameFrom(int start)
+        {
+            var doc = _session.Doc;
+            for (int i = Mathf.Max(0, start); i < _objects.Count; i++)
+                if (_objects[i] && i < doc.Pieces.Count) _objects[i].name = $"{i}:{doc.Pieces[i].Piece}";
+        }
+
+        private GameObject Spawn(int i)
+        {
+            var piece = _session.Doc.Pieces[i];
+            if (!_catalog.TryGet(piece.Piece, out var template) || template?.Prototype == null)
+            {
+                LogOnce("missing:" + piece.Piece, $"[Editor] piece '{piece.Piece}' is not in the catalog; no live object");
+                return null;
+            }
+            try
+            {
+                var go = UObject.Instantiate(template.Prototype, Root, false); // inactive like the prototype
+                go.name = $"{i}:{piece.Piece}";
+                ApplyPose(go, piece, i, surface: false);
+                go.SetActive(true);
+                string surface = !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : template.Info.DefaultSurface;
+                if (!string.IsNullOrEmpty(surface)) ApplySurface(go, surface);
+                _surfaces[go] = surface;
+                return go;
+            }
+            catch (Exception e)
+            {
+                LogOnce("spawn:" + piece.Piece, $"[Editor] spawning '{piece.Piece}' failed (logged once per piece): {e}");
+                return null;
+            }
+        }
+
+        private void ApplyPose(GameObject go, PieceRef piece, int i, bool surface)
+        {
+            if (!go) return;
+            if (!_catalog.TryGet(piece.Piece, out var template) || template == null) return;
+            var info = template.Info;
+            var t = go.transform;
+            t.localPosition = HostLevelAdapter.ToVec(piece.Pos);
+            t.localRotation = HostLevelAdapter.ToQuat(piece.Rot) * info.NativeRotation;
+            t.localScale = Vector3.Scale(HostLevelAdapter.ToVec(piece.Scale), info.NativeScale);
+            if (surface)
+            {
+                // Updated covers moves too: swap materials only when the surface actually changed.
+                string s = !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : info.DefaultSurface;
+                _surfaces.TryGetValue(go, out var last);
+                if (!string.Equals(s, last, StringComparison.Ordinal) && !string.IsNullOrEmpty(s)) ApplySurface(go, s);
+                _surfaces[go] = s;
+            }
+        }
+
+        // Visual-only surface: the material swap of MapBuilder.ApplySurface, without the tile bookkeeping.
+        private static void ApplySurface(GameObject go, string surfaceName)
+        {
+            try
+            {
+                var surfaces = SurfaceManager.instance != null ? SurfaceManager.instance.surfaces : null;
+                Surface surface = null;
+                if (surfaces != null)
+                    foreach (var s in surfaces)
+                        if (s && (string.Equals(s.name, surfaceName, StringComparison.OrdinalIgnoreCase) ||
+                                  string.Equals(s.name, surfaceName + "Surface", StringComparison.OrdinalIgnoreCase)))
+                        { surface = s; break; }
+                var tile = go.GetComponent<LevelTileObject>();
+                if (tile == null || surface == null || surface.effects?.material == null) return;
+                var material = surface.effects.material; // shared: no instance to free
+                foreach (var info in tile.GetComponents<SurfaceInfo>())
+                    foreach (var mr in info.GetComponents<MeshRenderer>())
+                    {
+                        var mats = mr.sharedMaterials;
+                        for (int m = 0; m < mats.Length; m++)
+                            if (mats[m] != null && SurfaceManager.IsSwappableMaterial(mats[m])) mats[m] = material;
+                        mr.sharedMaterials = mats;
+                    }
+            }
+            catch (Exception e) { LogOnce("surface", $"[Editor] live surface swap failed (logged once): {e.Message}"); }
+        }
+
+        private void DestroyPiece(GameObject go)
+        {
+            if (!go) return;
+            _surfaces.Remove(go);
+            try
+            {
+                // Adopted built pieces are registered in LevelDefinition.tiles: unregister before destroying.
+                var def = LevelDef();
+                if (def)
+                    foreach (var tile in go.GetComponentsInChildren<LevelTileObject>(true)) def.RemoveTile(tile);
+            }
+            catch (Exception e) { LogOnce("untile", $"[Editor] unregistering tiles failed (logged once): {e.Message}"); }
+            go.SetActive(false);
+            UObject.Destroy(go);
+        }
+
+        internal static LevelDefinition LevelDef()
+        {
+            try
+            {
+                var lm = LevelManager.instance;
+                if (lm != null && lm.levelDefinition) return lm.levelDefinition;
+            }
+            catch (Exception e) { LogOnce("lm", $"[Editor] LevelManager.levelDefinition unavailable (logged once): {e.Message}"); }
+            return UObject.FindObjectOfType<LevelDefinition>();
+        }
+
+        private static void LogOnce(string key, string msg)
+        {
+            if (Logged.Add(key)) Plugin.Log.LogWarning(msg);
+        }
+    }
+}
