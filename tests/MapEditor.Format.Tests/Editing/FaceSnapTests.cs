@@ -203,5 +203,116 @@ namespace MapEditor.Format.Tests.Editing
                 Assert.True(Math.Abs(m.Area - b.Area) < 1e-3f);
             }
         }
+
+        // ---------------------------------------------------------------- faces from ray hits (unreadable meshes)
+
+        // An analytic ray cast against oriented boxes (world = rot * local + offset): the nearest entry hit and its normal.
+        private static FaceSnap.SurfaceCast BoxCaster(params (Quat rot, Vec3 offset, Vec3 min, Vec3 max)[] boxes) => (o, d, len) =>
+        {
+            float bestT = float.MaxValue;
+            Vec3 bestN = default;
+            foreach (var b in boxes)
+            {
+                var inv = b.rot.Inverse();
+                var lo = inv * (o - b.offset);
+                var ld = inv * d;
+                float t0 = float.MinValue, t1 = float.MaxValue;
+                Vec3 n = default;
+                bool miss = false;
+                for (int a = 0; a < 3 && !miss; a++)
+                {
+                    float oa = Get(lo, a), da = Get(ld, a), mn = Get(b.min, a), mx = Get(b.max, a);
+                    if (Math.Abs(da) < 1e-9f) { if (oa < mn || oa > mx) miss = true; continue; }
+                    float ta = (mn - oa) / da, tb = (mx - oa) / da;
+                    var na = Set(default, a, -1f);
+                    if (ta > tb) { (ta, tb) = (tb, ta); na = Set(default, a, 1f); }
+                    if (ta > t0) { t0 = ta; n = na; }
+                    t1 = Math.Min(t1, tb);
+                }
+                if (miss || t0 > t1 || t0 < 0 || t0 > len) continue;
+                if (t0 < bestT) { bestT = t0; bestN = b.rot * n; }
+            }
+            if (bestT == float.MaxValue) return null;
+            return (o + V3.Mul(d, bestT), bestN);
+        };
+
+        private static (Vec3 min, Vec3 max) Bounds(Quat rot, Vec3 offset, Vec3 min, Vec3 max)
+        {
+            var lo = new Vec3(float.MaxValue, float.MaxValue, float.MaxValue);
+            var hi = new Vec3(float.MinValue, float.MinValue, float.MinValue);
+            for (int i = 0; i < 8; i++)
+            {
+                var c = rot * new Vec3((i & 1) == 0 ? min.X : max.X, (i & 2) == 0 ? min.Y : max.Y, (i & 4) == 0 ? min.Z : max.Z) + offset;
+                lo = new Vec3(Math.Min(lo.X, c.X), Math.Min(lo.Y, c.Y), Math.Min(lo.Z, c.Z));
+                hi = new Vec3(Math.Max(hi.X, c.X), Math.Max(hi.Y, c.Y), Math.Max(hi.Z, c.Z));
+            }
+            return (lo, hi);
+        }
+
+        // The slope slab of Slope(), as ray faces.
+        private static List<FacePatch> RaySlope(float widthScale = 1f)
+        {
+            var tilt = Quat.AngleAxis(-45f, X);
+            var pivot = new Vec3(0.3f, 0.2f, -0.5f);
+            var min = new Vec3(-widthScale, 0, 0);
+            var max = new Vec3(widthScale, 0.5f, 4);
+            var bb = Bounds(tilt, pivot, min, max);
+            return FaceSnap.FromRays(bb.min, bb.max, BoxCaster((tilt, pivot, min, max)));
+        }
+
+        [Fact]
+        public void Ray_hits_on_a_box_cluster_into_its_six_faces()
+        {
+            var faces = FaceSnap.FromRays(new Vec3(0, 0, 0), new Vec3(2, 1, 4), BoxCaster((Quat.Identity, default, new Vec3(0, 0, 0), new Vec3(2, 1, 4))));
+            var mesh = Faces(BoxMesh(new Vec3(0, 0, 0), new Vec3(2, 1, 4)));
+            Assert.Equal(6, faces.Count);
+            foreach (var m in mesh)
+            {
+                var r = faces.Find(f => V3.Dot(f.Normal, m.Normal) > 0.999f);
+                Assert.NotNull(r);
+                Near(m.Centre, r.Centre);
+                Assert.True(Math.Abs(m.HalfLength - r.HalfLength) < 2e-3f && Math.Abs(m.HalfWidth - r.HalfWidth) < 2e-3f, $"extents {r.HalfLength}x{r.HalfWidth} vs {m.HalfLength}x{m.HalfWidth}");
+                Assert.True(Math.Abs(m.Area - r.Area) / m.Area < 0.02f, $"area {r.Area} vs {m.Area}");
+            }
+        }
+
+        [Fact]
+        public void Ray_hits_on_a_slope_give_its_sloped_top_bottom_end_caps_and_sides()
+        {
+            var faces = RaySlope();
+            var mesh = Slope();
+            Assert.Equal(6, faces.Count);
+            foreach (var m in mesh)
+            {
+                var r = faces.Find(f => V3.Dot(f.Normal, m.Normal) > 0.999f);
+                Assert.NotNull(r);
+                Near(m.Centre, r.Centre);
+                Assert.True(Math.Abs(m.HalfLength - r.HalfLength) < 2e-3f && Math.Abs(m.HalfWidth - r.HalfWidth) < 2e-3f, $"extents {r.HalfLength}x{r.HalfWidth} vs {m.HalfLength}x{m.HalfWidth}");
+            }
+        }
+
+        [Fact]
+        public void Ray_faces_drop_tiny_clusters()
+        {
+            var cast = BoxCaster((Quat.Identity, default, new Vec3(0, 0, 0), new Vec3(4, 1, 4)), (Quat.Identity, default, new Vec3(1.9f, 1f, 1.9f), new Vec3(2.0f, 1.1f, 2.0f)));
+            var faces = FaceSnap.FromRays(new Vec3(0, 0, 0), new Vec3(4, 1.1f, 4), cast);
+            Assert.DoesNotContain(faces, f => f.Area < FaceSnap.MinArea);
+        }
+
+        [Theory]
+        [InlineData(1f)]
+        [InlineData(1.5f)]
+        public void Ray_faced_slopes_chain_into_one_slope(float widthScale)
+        {
+            var faces = RaySlope(widthScale);
+            var tRot = Quat.AngleAxis(35f, Y);
+            var tPos = new Vec3(-4, 3, 7);
+            var target = new FacedPiece(tPos, tRot, faces);
+            var run = Quat.AngleAxis(-45f, X) * new Vec3(0, 0, 4);
+            var start = tPos + tRot * (run + new Vec3(-0.2f, 0.3f, 0.2f));
+            var fit = JoinOne(start, Quat.AngleAxis(27f, Y), faces, target);
+            Assert.True(Quat.Angle(tRot, fit.Rot) < 0.1f, $"off by {Quat.Angle(tRot, fit.Rot)}");
+            Near(tPos + tRot * run, fit.Pos, 3e-3f);
+        }
     }
 }

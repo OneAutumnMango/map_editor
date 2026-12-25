@@ -66,7 +66,9 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       small block against a tall one (bottoms line up, not centred), a piece twisted a little (it turns the least that
       lines the edges up), a scaled piece and a yawed target. Holding Ctrl and moving jumps to whichever pair of faces
       has the closest lowest corners (within about 4 m). The log lists each piece's faces once ("faces: '<id>' N planar
-      faces ..."); "no readable mesh" means that piece uses its box's six faces. Report a joint that lands off (name both
+      faces (mesh|rays|box: ...)"); stock pieces should say "rays" (their meshes are unreadable, so their colliders are
+      ray-cast); "box" means no colliders either. With no pair within 4 m it tries out to 10 m. While Ctrl is held the
+      log says what it joined or why nothing snapped ("anchor snap: ..."). Report a joint that lands off (name both
       pieces).
 - [ ] (E8) Camera re-centre: select a piece far from the screen centre: the camera does not move. Press W (or R,
       Shift, Ctrl snap, a scale drag): the camera glides to the piece's centre in about 0.4 s, then follows it; MMB

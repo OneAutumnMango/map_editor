@@ -3,19 +3,23 @@ using System.Collections.Generic;
 using MapEditor.Catalog;
 using MapEditor.Format.Editing;
 using UnityEngine;
+using UObject = UnityEngine.Object;
 
 namespace MapEditor.Editor
 {
     /// <summary>
-    /// Planar faces of a piece type at a scale, in the pose frame (E8 anchor snap, <see cref="FaceSnap"/>). The
-    /// prototype's meshes are read in place (no copy): each readable <see cref="MeshFilter"/> mesh is taken into the root's local space and then into the pose frame
-    /// (<c>NativeRotation * (scale ⊙ NativeScale ⊙ p)</c>), and <see cref="FaceSnap.FromMesh"/> merges coplanar
-    /// triangles. A piece with no readable mesh (or more than <see cref="MaxVertices"/> vertices) gets its mesh box's
-    /// six faces instead. Cached per piece id and scale.
+    /// Planar faces of a piece type at a scale, in the pose frame (E8 anchor snap, <see cref="FaceSnap"/>), from the
+    /// best source available, logged once per piece as "mesh", "rays" or "box":
+    /// mesh - every MeshFilter mesh is readable: read in place, taken into the pose frame
+    /// (<c>NativeRotation * (scale ⊙ NativeScale ⊙ p)</c>), coplanar triangles merged (<see cref="FaceSnap.FromMesh"/>);
+    /// rays - otherwise (stock meshes are not readable): a probe copy's own colliders are ray-cast in a grid from the six
+    /// sides of its box and the hits clustered into planes (<see cref="FaceSnap.FromRays"/>);
+    /// box - no colliders either: the mesh box's six faces. Cached per piece id and scale.
     /// </summary>
     internal static class FaceProbe
     {
         public const int MaxVertices = 60000;
+        private static readonly Vector3 ProbeOrigin = new Vector3(0f, -20000f, 0f);
         private static readonly Dictionary<(string, Vector3), List<FacePatch>> Cache = new Dictionary<(string, Vector3), List<FacePatch>>();
         private static readonly HashSet<string> Logged = new HashSet<string>();
 
@@ -37,7 +41,11 @@ namespace MapEditor.Editor
 
         private static List<FacePatch> Build(IPieceCatalog cat, string pieceId, Vector3 scale)
         {
-            if (!cat.TryGet(pieceId, out var t) || t?.Info == null || !t.Prototype) return BoxFaces(cat, pieceId, scale);
+            if (!cat.TryGet(pieceId, out var t) || t?.Info == null || !t.Prototype)
+            {
+                LogOnce(pieceId, $"[Editor] faces: '{pieceId}' 6 faces (box: no prototype)");
+                return BoxFaces(cat, pieceId, scale);
+            }
             var root = t.Prototype.transform;
             var toRoot = root.worldToLocalMatrix;
             var nr = t.Info.NativeRotation;
@@ -78,15 +86,66 @@ namespace MapEditor.Editor
             }
 
             foreach (var mf in t.Prototype.GetComponentsInChildren<MeshFilter>(true)) Add(mf.sharedMesh, mf.transform);
-            if (meshes == 0 || tris.Count == 0)
-            {
-                LogOnce(pieceId, $"[Editor] faces: '{pieceId}' has no readable mesh ({unreadable} unreadable); anchor snap uses its box");
-                return BoxFaces(cat, pieceId, scale);
-            }
+            if (unreadable > 0 || meshes == 0 || tris.Count == 0)
+                return RayFaces(cat, pieceId, scale, t, $"{unreadable} unreadable mesh(es)");
             var faces = FaceSnap.FromMesh(verts, tris);
-            if (faces.Count == 0) return BoxFaces(cat, pieceId, scale);
-            LogOnce(pieceId, $"[Editor] faces: '{pieceId}' {faces.Count} planar faces from {meshes} mesh(es), {verts.Count} vertices");
+            if (faces.Count == 0) return RayFaces(cat, pieceId, scale, t, "no planar mesh faces");
+            LogOnce(pieceId, $"[Editor] faces: '{pieceId}' {faces.Count} planar faces (mesh: {meshes} mesh(es), {verts.Count} vertices)");
             return faces;
+        }
+
+        // Faces from the piece's own colliders: a probe copy far below the level (scripts disabled, posed with the map
+        // rotation identity and the map scale before activation), ray-cast with Collider.Raycast (its colliders only),
+        // deactivated and destroyed in the same frame.
+        private static List<FacePatch> RayFaces(IPieceCatalog cat, string pieceId, Vector3 scale, PieceTemplate t, string why)
+        {
+            var box = CentrePivot.LocalBox(cat, pieceId, scale);
+            if (!box.HasValue) return new List<FacePatch>();
+            GameObject go = null;
+            try
+            {
+                go = UObject.Instantiate(t.Prototype); // inactive like the prototype
+                go.name = "MapEditorFaceProbe";
+                foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true)) mb.enabled = false;
+                go.transform.SetPositionAndRotation(ProbeOrigin, t.Info.NativeRotation);
+                go.transform.localScale = Vector3.Scale(scale, t.Info.NativeScale);
+                go.SetActive(true); // posed before activation: the colliders register at this pose
+                var cols = new List<Collider>();
+                foreach (var c in go.GetComponentsInChildren<Collider>(true))
+                    if (c && c.enabled && !c.isTrigger) cols.Add(c);
+                if (cols.Count == 0)
+                {
+                    LogOnce(pieceId, $"[Editor] faces: '{pieceId}' {6} faces (box: {why}, no colliders)");
+                    return BoxFaces(cat, pieceId, scale);
+                }
+                int rays = 0;
+                (Vec3, Vec3)? Cast(Vec3 o, Vec3 d, float len)
+                {
+                    rays++;
+                    var ray = new Ray(ProbeOrigin + new Vector3(o.X, o.Y, o.Z), new Vector3(d.X, d.Y, d.Z));
+                    float best = float.MaxValue;
+                    RaycastHit bestHit = default;
+                    foreach (var c in cols)
+                        if (c.Raycast(ray, out var h, len) && h.distance < best) { best = h.distance; bestHit = h; }
+                    if (best == float.MaxValue) return null;
+                    var p = bestHit.point - ProbeOrigin;
+                    var n = bestHit.normal;
+                    return (new Vec3(p.x, p.y, p.z), new Vec3(n.x, n.y, n.z));
+                }
+                var b = box.Value;
+                var faces = FaceSnap.FromRays(new Vec3(b.min.x, b.min.y, b.min.z), new Vec3(b.max.x, b.max.y, b.max.z), Cast);
+                if (faces.Count == 0)
+                {
+                    LogOnce(pieceId, $"[Editor] faces: '{pieceId}' 6 faces (box: {why}, rays found no faces in {rays} casts)");
+                    return BoxFaces(cat, pieceId, scale);
+                }
+                LogOnce(pieceId, $"[Editor] faces: '{pieceId}' {faces.Count} planar faces (rays: {why}, {cols.Count} collider(s), {rays} casts)");
+                return faces;
+            }
+            finally
+            {
+                if (go) { go.SetActive(false); UObject.Destroy(go); }
+            }
         }
 
         private static List<FacePatch> BoxFaces(IPieceCatalog cat, string pieceId, Vector3 scale)

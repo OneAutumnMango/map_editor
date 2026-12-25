@@ -582,6 +582,7 @@ namespace MapEditor.Editor
             OutputPose(out _outPos, out _outRot, out _angleAdj);
 
             if (_anchorHeld >= AnchorHoldDelay && !_sphereOn) AnchorSnap();
+            else _anchorLogLast = null;
 
             IsInvalid = BelowDeathPlane();
         }
@@ -639,15 +640,26 @@ namespace MapEditor.Editor
                 var pos = HostLevelAdapter.ToVec(p.Pos);
                 var rot = HostLevelAdapter.ToQuat(p.Rot);
                 var c = pos + rot * tb.Value.center;
-                float reach = mr + tb.Value.extents.magnitude + FaceSnap.MaxDistance + 0.5f;
+                float reach = mr + tb.Value.extents.magnitude + FaceSnap.FallbackDistance + 0.5f;
                 if ((c - mc).sqrMagnitude > reach * reach) continue;
                 var sc = p.Scale != null && p.Scale.Length == 3 ? HostLevelAdapter.ToVec(p.Scale) : Vector3.one;
                 var tf = FaceProbe.Get(_cat, p.Piece, sc);
                 if (tf.Count > 0) targets.Add(new FacedPiece(ToVec3(pos), ToQ(rot), tf));
             }
-            if (targets.Count == 0) return;
-            var fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets);
-            if (!fit.HasValue) return;
+            if (targets.Count == 0) { AnchorLog($"anchor snap: no pieces within {FaceSnap.FallbackDistance:0} m of '{movingId}'"); return; }
+            // Within 4 m of the lowest corners first; failing that, the closest pair out to 10 m.
+            var fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, out int pairs, out float nearest);
+            if (!fit.HasValue && pairs > 0 && nearest <= FaceSnap.FallbackDistance)
+                fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.FallbackDistance);
+            if (!fit.HasValue)
+            {
+                AnchorLog(pairs == 0
+                    ? $"anchor snap: no facing face pair ({movingFaces.Count} moving faces, {targets.Count} piece(s) near)"
+                    : $"anchor snap: no face pair within {FaceSnap.FallbackDistance:0} m (closest lowest corners {nearest:0.00} m, {pairs} facing pairs)");
+                return;
+            }
+            var fn = fit.Value.FaceNormal;
+            AnchorLog($"anchor snap: '{movingId}' joins a face (normal {fn.X:0.00},{fn.Y:0.00},{fn.Z:0.00}) of near piece {fit.Value.Target + 1}/{targets.Count}, lowest corners {fit.Value.Distance:0.0} m apart");
             var f = fit.Value;
             _outPos = ToV(f.Pos);
             _outRot = ToQuat(f.Rot);
@@ -655,6 +667,16 @@ namespace MapEditor.Editor
             _anchorRot = _outRot;
             _anchorLive = true;
             _anchorFace = (ToV(f.FaceCentre), ToV(f.FaceNormal), ToV(f.FaceU), ToV(f.FaceV));
+        }
+
+        private string _anchorLogLast;
+
+        // Logs an anchor-snap outcome when it changes (not every frame); cleared when Ctrl is released.
+        private void AnchorLog(string msg)
+        {
+            if (msg == _anchorLogLast) return;
+            _anchorLogLast = msg;
+            Plugin.Log.LogInfo("[Editor] " + msg);
         }
 
         private (Vector3 c, Vector3 n, Vector3 u, Vector3 v) _anchorFace;

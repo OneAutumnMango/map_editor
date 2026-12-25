@@ -74,6 +74,8 @@ namespace MapEditor.Format.Editing
     public static class FaceSnap
     {
         public const float MaxDistance = 4f;
+        /// <summary>When no pair is within <see cref="MaxDistance"/>, the editor tries again out to this.</summary>
+        public const float FallbackDistance = 10f;
         /// <summary>Faces count as facing each other when normal · normal ≤ this (they need less than ~107° of turn).</summary>
         public const float FacingDot = -0.3f;
         /// <summary>The moving face must not sit deeper than this behind the target face's plane (no snapping through a piece).</summary>
@@ -235,6 +237,177 @@ namespace MapEditor.Format.Editing
             return new FacePatch(centre, n, axis, hl, hw, area, corners);
         }
 
+        // ------------------------------------------------------------ faces from ray hits
+
+        /// <summary>A ray cast at a piece's own surfaces: origin and unit direction in, hit point and surface normal out (null: no hit).</summary>
+        public delegate (Vec3 point, Vec3 normal)? SurfaceCast(Vec3 origin, Vec3 dir, float length);
+
+        private struct RayHit
+        {
+            public Vec3 P, N, O, D, Su, Sv;
+            public int Dir;
+        }
+
+        /// <summary>
+        /// Planar faces of a piece from rays (for meshes that can't be read): from each of the six sides of its
+        /// pose-frame box, a <paramref name="grid"/> × <paramref name="grid"/> grid of rays is cast inward. Hits whose
+        /// normals agree within <paramref name="angleTolDeg"/> and whose planes agree within <paramref name="planeTol"/>
+        /// form one face. Each face is the smallest rectangle (edges along the box axes or square to them in the face
+        /// plane) around its hits, and each side of it is found exactly by bisecting rays between the outermost hit and
+        /// the next ray out. Faces under <see cref="MinArea"/> m² or <see cref="RelMinArea"/> of the largest are dropped.
+        /// </summary>
+        public static List<FacePatch> FromRays(Vec3 min, Vec3 max, SurfaceCast cast, int grid = 24, float angleTolDeg = 3f, float planeTol = 0.02f)
+        {
+            var result = new List<FacePatch>();
+            if (cast == null) return result;
+            var size = max - min;
+            float margin = 0.1f + 0.05f * V3.Len(size);
+            var hits = new List<RayHit>();
+            int dirIndex = 0;
+            for (int axis = 0; axis < 3; axis++)
+                for (int sgn = -1; sgn <= 1; sgn += 2, dirIndex++)
+                {
+                    int u = (axis + 1) % 3, v = (axis + 2) % 3;
+                    var d = Set(default, axis, -sgn);
+                    float start = (sgn > 0 ? Get(max, axis) : Get(min, axis)) + sgn * margin;
+                    float len = Get(size, axis) + 2 * margin;
+                    float du = Get(size, u) / grid, dv = Get(size, v) / grid;
+                    var su = Set(default, u, du);
+                    var sv = Set(default, v, dv);
+                    for (int i = 0; i < grid; i++)
+                        for (int j = 0; j < grid; j++)
+                        {
+                            var o = Set(Set(Set(default, axis, start), u, Get(min, u) + (i + 0.5f) * du), v, Get(min, v) + (j + 0.5f) * dv);
+                            var h = cast(o, d, len);
+                            if (!h.HasValue) continue;
+                            var n = V3.Norm(h.Value.normal);
+                            if (V3.Dot(n, d) > -0.02f) continue; // grazing or back face
+                            hits.Add(new RayHit { P = h.Value.point, N = n, O = o, D = d, Su = su, Sv = sv, Dir = dirIndex });
+                        }
+                }
+
+            // Cluster by plane.
+            float cosTol = (float)Math.Cos(angleTolDeg * Math.PI / 180.0);
+            var clusters = new List<(Vec3 n, float off, List<RayHit> hits)>();
+            foreach (var h in hits)
+            {
+                int found = -1;
+                for (int c = 0; c < clusters.Count; c++)
+                    if (V3.Dot(clusters[c].n, h.N) >= cosTol && Math.Abs(V3.Dot(clusters[c].n, h.P) - clusters[c].off) <= planeTol) { found = c; break; }
+                if (found < 0) clusters.Add((h.N, V3.Dot(h.N, h.P), new List<RayHit> { h }));
+                else clusters[found].hits.Add(h);
+            }
+
+            var patches = new List<FacePatch>();
+            float maxArea = 0f;
+            // Face edges run where face planes meet: the candidate edge directions of a face are its normal crossed
+            // with the other faces' normals (and the box axes in its plane).
+            var normals = new List<Vec3>();
+            foreach (var cl in clusters) if (cl.hits.Count >= 3) normals.Add(cl.n);
+            foreach (var cl in clusters)
+            {
+                if (cl.hits.Count < 3) continue;
+                Vec3 nsum = default;
+                foreach (var h in cl.hits) nsum = nsum + h.N;
+                var n = V3.Norm(nsum);
+                float off = 0f;
+                foreach (var h in cl.hits) off += V3.Dot(n, h.P);
+                off /= cl.hits.Count;
+                // Area: from the side that saw it best (cell area over the cosine), so faces seen twice don't double.
+                var areaByDir = new float[6];
+                var countByDir = new int[6];
+                foreach (var h in cl.hits)
+                {
+                    areaByDir[h.Dir] += V3.Len(V3.Cross(h.Su, h.Sv)) / Math.Abs(V3.Dot(h.D, n));
+                    countByDir[h.Dir]++;
+                }
+                float area = 0f;
+                int best = 0;
+                for (int k = 0; k < 6; k++) { area = Math.Max(area, areaByDir[k]); if (countByDir[k] > countByDir[best]) best = k; }
+
+                bool OnPlane((Vec3 point, Vec3 normal)? h) =>
+                    h.HasValue && V3.Dot(V3.Norm(h.Value.normal), n) >= cosTol && Math.Abs(V3.Dot(n, h.Value.point) - off) <= planeTol;
+
+                // Rectangle orientation: along a candidate edge direction or square to it; the smallest rectangle wins.
+                Vec3 e = default;
+                float bestRect = float.MaxValue;
+                var dirs = new List<Vec3>();
+                foreach (var a in new[] { new Vec3(1, 0, 0), new Vec3(0, 1, 0), new Vec3(0, 0, 1) })
+                {
+                    var inPlane = a - V3.Mul(n, V3.Dot(a, n));
+                    if (V3.Len(inPlane) >= 0.1f) dirs.Add(inPlane);
+                }
+                foreach (var other in normals)
+                {
+                    var edge = V3.Cross(n, other);
+                    if (V3.Len(edge) >= 0.1f) dirs.Add(edge);
+                }
+                foreach (var dd in dirs)
+                {
+                    foreach (var cand in new[] { V3.Norm(dd), V3.Norm(V3.Cross(n, dd)) })
+                    {
+                        var acr = V3.Cross(n, cand);
+                        float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
+                        foreach (var h in cl.hits)
+                        {
+                            float x = V3.Dot(h.P, cand), y = V3.Dot(h.P, acr);
+                            a0 = Math.Min(a0, x); a1 = Math.Max(a1, x); b0 = Math.Min(b0, y); b1 = Math.Max(b1, y);
+                        }
+                        float r = (a1 - a0) * (b1 - b0);
+                        if (r < bestRect - 1e-6f) { bestRect = r; e = cand; }
+                    }
+                }
+                var across = V3.Cross(n, e);
+                // Each side: the outermost hit, then bisect towards the next ray out until the face ends.
+                float Side(Vec3 dir)
+                {
+                    RayHit ext = cl.hits[0];
+                    float m = float.MinValue;
+                    foreach (var h in cl.hits)
+                    {
+                        float x = V3.Dot(h.P, dir);
+                        if (x > m + 1e-5f || (Math.Abs(x - m) <= 1e-5f && h.Dir == best)) { m = x; ext = h; }
+                    }
+                    // Moving the ray origin by w * t (w = dir without its part along the ray) moves the hit by dir * t
+                    // in the plane, so bisect t between the outermost hit and where the face has ended.
+                    var w = dir - V3.Mul(ext.D, V3.Dot(dir, ext.D));
+                    float hi = 2f * Math.Max(V3.Len(ext.Su), V3.Len(ext.Sv)) / Math.Max(Math.Abs(V3.Dot(ext.D, n)), 0.2f);
+                    float lo = 0f;
+                    const float lenRay = 1e4f;
+                    for (int grow = 0; grow < 4; grow++)
+                    {
+                        var far = cast(ext.O + V3.Mul(w, hi), ext.D, lenRay);
+                        if (!OnPlane(far)) break;
+                        lo = hi; m = Math.Max(m, V3.Dot(far.Value.point, dir)); hi *= 2f;
+                    }
+                    for (int it = 0; it < 16; it++)
+                    {
+                        float mid = (lo + hi) / 2;
+                        var hm = cast(ext.O + V3.Mul(w, mid), ext.D, lenRay);
+                        if (OnPlane(hm)) { lo = mid; m = Math.Max(m, V3.Dot(hm.Value.point, dir)); }
+                        else hi = mid;
+                    }
+                    return m;
+                }
+                float aMax = Side(e), aMin = -Side(V3.Mul(e, -1f)), bMax = Side(across), bMin = -Side(V3.Mul(across, -1f));
+                var centre = V3.Mul(n, off) + V3.Mul(e, (aMax + aMin) / 2) + V3.Mul(across, (bMax + bMin) / 2);
+                float hl = (aMax - aMin) / 2, hw = (bMax - bMin) / 2;
+                var axisDir = e;
+                if (hw > hl) { (hl, hw) = (hw, hl); axisDir = across; }
+                var crossDir = V3.Cross(n, axisDir);
+                var corners = new List<Vec3>
+                {
+                    centre + V3.Mul(axisDir, hl) + V3.Mul(crossDir, hw), centre + V3.Mul(axisDir, hl) - V3.Mul(crossDir, hw),
+                    centre - V3.Mul(axisDir, hl) + V3.Mul(crossDir, hw), centre - V3.Mul(axisDir, hl) - V3.Mul(crossDir, hw),
+                };
+                patches.Add(new FacePatch(centre, n, axisDir, hl, hw, area, corners));
+                maxArea = Math.Max(maxArea, area);
+            }
+            float minArea = Math.Max(MinArea, RelMinArea * maxArea);
+            foreach (var p in patches) if (p.Area >= minArea) result.Add(p);
+            return result;
+        }
+
         // ------------------------------------------------------------ snapping
 
         /// <summary>
@@ -272,8 +445,14 @@ namespace MapEditor.Format.Editing
         /// within <paramref name="maxDistance"/>). The fit's face is the matched target face (centre, normal, half
         /// extents along its axis and across) for the preview. Null when no pair qualifies.
         /// </summary>
-        public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance = MaxDistance)
+        public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance = MaxDistance) =>
+            Join(pos, rot, moving, targets, maxDistance, out _, out _);
+
+        /// <summary>As <see cref="Join(Vec3, Quat, IReadOnlyList{FacePatch}, IReadOnlyList{FacedPiece}, float)"/>, also giving the number of facing pairs and the closest of their lowest-corner distances (any distance) for the log.</summary>
+        public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, out int facingPairs, out float nearest)
         {
+            facingPairs = 0;
+            nearest = float.PositiveInfinity;
             if (moving == null || moving.Count == 0 || targets == null) return null;
             int bestT = -1;
             FacePatch bestTf = null, bestMf = null;
@@ -302,6 +481,8 @@ namespace MapEditor.Format.Editing
                         if (V3.Dot(mN[i], nt) > FacingDot) continue;
                         if (V3.Dot(mC[i] - ct, nt) < -FrontMargin || V3.Dot(ct - mC[i], mN[i]) < -FrontMargin) continue;
                         float d = V3.Len(mLow[i] - lt);
+                        facingPairs++;
+                        nearest = Math.Min(nearest, d);
                         if (d > bestD) continue;
                         if (d == bestD && bestMf != null) continue;
                         bestD = d; bestT = ti; bestTf = tf; bestMf = moving[i]; bestLt = lt;
