@@ -55,6 +55,41 @@ namespace MapEditor.Format.Editing
             return new Vec3(v.X + 2f * (q.W * cx + ccx), v.Y + 2f * (q.W * cy + ccy), v.Z + 2f * (q.W * cz + ccz));
         }
 
+        /// <summary>As Unity's <c>Quaternion.LookRotation</c>: +Z to <paramref name="forward"/>, +Y as close to <paramref name="up"/> as possible.</summary>
+        public static Quat LookRotation(Vec3 forward, Vec3 up)
+        {
+            var z = RoadEnds.Norm(forward);
+            var x = RoadEnds.Cross(up, z);
+            if (RoadEnds.Len(x) < 1e-6f) x = RoadEnds.Cross(Math.Abs(z.Y) < 0.9f ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0), z);
+            x = RoadEnds.Norm(x);
+            var y = RoadEnds.Cross(z, x);
+            // Rotation matrix columns x, y, z -> quaternion.
+            float m00 = x.X, m01 = y.X, m02 = z.X, m10 = x.Y, m11 = y.Y, m12 = z.Y, m20 = x.Z, m21 = y.Z, m22 = z.Z;
+            float tr = m00 + m11 + m22;
+            double qw, qx, qy, qz;
+            if (tr > 0f)
+            {
+                double s = Math.Sqrt(tr + 1.0) * 2.0;
+                qw = 0.25 * s; qx = (m21 - m12) / s; qy = (m02 - m20) / s; qz = (m10 - m01) / s;
+            }
+            else if (m00 > m11 && m00 > m22)
+            {
+                double s = Math.Sqrt(1.0 + m00 - m11 - m22) * 2.0;
+                qw = (m21 - m12) / s; qx = 0.25 * s; qy = (m01 + m10) / s; qz = (m02 + m20) / s;
+            }
+            else if (m11 > m22)
+            {
+                double s = Math.Sqrt(1.0 + m11 - m00 - m22) * 2.0;
+                qw = (m02 - m20) / s; qx = (m01 + m10) / s; qy = 0.25 * s; qz = (m12 + m21) / s;
+            }
+            else
+            {
+                double s = Math.Sqrt(1.0 + m22 - m00 - m11) * 2.0;
+                qw = (m10 - m01) / s; qx = (m02 + m20) / s; qy = (m12 + m21) / s; qz = 0.25 * s;
+            }
+            return new Quat((float)qx, (float)qy, (float)qz, (float)qw);
+        }
+
         public static float Dot(Quat a, Quat b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z + a.W * b.W;
 
         /// <summary>Angle in degrees between two rotations (0..180), as Unity's <c>Quaternion.Angle</c>.</summary>

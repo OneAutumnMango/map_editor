@@ -60,12 +60,13 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       overshoot, about the piece's middle; the camera does not move. Pressing again mid-turn continues smoothly.
       Shift+R does not drop the piece onto the surface; Alt+R does not show the rotation sphere (Alt alone still
       does, and orbiting works again after Alt+R). Try in Place, Move and Scale, with Grid on and off.
-- [ ] (E8) Anchor snap, end to end: place a straight road, bring a second one within a few metres of its open end
-      (a little sideways, a bit high, turned 10-20°) and hold Ctrl: the yellow slab shows the joined face, the piece
-      turns to line up, sits flush (no gap, no overlap, no step in the road surface) and is centred. Release Ctrl:
-      it stays joined. Repeat with the target rotated 90° / 37°, with a scaled piece, with a reversed piece, with
-      side-by-side, and with a corner-pivoted long piece. Holding Ctrl and moving slides to the nearest face. Report
-      any piece pair that never snaps or lands off (name both pieces).
+- [ ] (E8) Anchor snap joins road ends: place a 45° slope, bring a second identical slope near its top end and hold
+      Ctrl: a yellow bar marks the top edge and the second slope continues it as one straight, even 45° slope (no
+      step, no kink, no gap). Release Ctrl: it stays. Then a flat piece after the top (it continues the slope's
+      direction), a slope after a flat piece (its entry continues the flat road), a reversed piece (joins with the
+      smaller turn), a scaled piece, a yawed target and a long corner-pivoted piece. Holding Ctrl and moving jumps to
+      the nearest road end. The log lists each piece's road ends once ("road ends: '<id>' ... N end(s)"); report a road
+      piece with 0 ends or a joint that lands off (name both pieces). Scenery without ends still joins box-to-box.
 - [ ] (E8) Camera re-centre: select a piece far from the screen centre: the camera does not move. Press W (or R,
       Shift, Ctrl snap, a scale drag): the camera glides to the piece's centre in about 0.4 s, then follows it; MMB
       orbit turns around the piece's centre. Same for the ghost in Place mode. Selecting another piece or undo

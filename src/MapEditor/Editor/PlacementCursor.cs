@@ -628,6 +628,7 @@ namespace MapEditor.Editor
             float mr = mb.Value.extents.magnitude;
 
             var targets = new List<PieceBox>();
+            var ends = new List<ConnectedPiece>();
             var indexes = new List<int>();
             int skip = Drives ? _drivenIndex : -1;
             for (int i = 0; i < _s.Doc.Pieces.Count; i++)
@@ -642,10 +643,17 @@ namespace MapEditor.Editor
                 float reach = mr + tb.Value.extents.magnitude + Snap.AnchorReach + 0.5f;
                 if ((c - mc).sqrMagnitude > reach * reach) continue;
                 targets.Add(new PieceBox(ToVec3(pos), ToQ(rot), ToVec3(tb.Value.min), ToVec3(tb.Value.max)));
+                var sc = p.Scale != null && p.Scale.Length == 3 ? HostLevelAdapter.ToVec(p.Scale) : Vector3.one;
+                var te = RoadEndProbe.Get(_cat, p.Piece, sc);
+                if (te.Count > 0) ends.Add(new ConnectedPiece(ToVec3(pos), ToQ(rot), te));
                 indexes.Add(i);
             }
             if (targets.Count == 0) return;
-            var fit = Snap.AnchorFlush(moving, targets);
+            // Road ends first (slopes chain, nothing is squared); the box fit for pieces without clear ends.
+            AnchorFit? fit = null;
+            var movingEnds = RoadEndProbe.Get(_cat, movingId, movingScale);
+            if (movingEnds.Count > 0 && ends.Count > 0) fit = RoadEnds.Connect(ToVec3(_outPos), ToQ(_outRot), movingEnds, ends);
+            if (!fit.HasValue) fit = Snap.AnchorFlush(moving, targets);
             if (!fit.HasValue) return;
             var f = fit.Value;
             _outPos = ToV(f.Pos);
