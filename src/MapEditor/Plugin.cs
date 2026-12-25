@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace MapEditor
 {
-    [BepInPlugin("slipskid.mapeditor", "MapEditor", "0.1.0")]
+    [BepInPlugin("slipskid.mapeditor", "MapEditor", "0.2.0")]
     public class Plugin : BaseUnityPlugin
     {
         public static Plugin Instance;
@@ -45,14 +45,11 @@ namespace MapEditor
             Harmony = new Harmony("slipskid.mapeditor");
             Harmony.PatchAll(typeof(Plugin).Assembly);
             Catalog.LevelHarvester.Init(this);
-            Spike.EditorSpike.Init(this); // [Debug] EditorSpike, default off
-            if (Spike.EditorSpike.Enabled.Value)
-                Log.LogWarning("[Debug] EditorSpike is on: its F7/F5 keys clash with the editor's defaults");
             MapEditor.Editor.EditorController.Init(gameObject);
 
             MapRepository.Instance = new MapRepository();
             Rescan("startup");
-            Log.LogInfo("MapEditor 0.1.0 loaded");
+            Log.LogInfo("MapEditor 0.2.0 loaded");
         }
 
         private void Update()

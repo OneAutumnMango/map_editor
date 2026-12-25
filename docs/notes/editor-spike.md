@@ -5,8 +5,8 @@ Date: 2026-12-25. Method: decompiled `Assembly-CSharp` (`../decompiled/`), `ilsp
 against the game's own DLLs. **The game was not launched.** Everything that needs a runtime check is in
 [Manual test list](#manual-test-list).
 
-Prototype: `src/MapEditor/Spike/EditorSpike.cs`, behind `[Debug] EditorSpike` (default `false`). It is wired in
-`Plugin.Awake` and does nothing when the flag is off. In a race, as the local owner player:
+The throwaway prototype used for these findings was removed in 0.2.0, once the editor itself existed (see git
+history). The rest of this document is the record from that time. In a race, as the local owner player, it offered:
 
 | Key | Prototype action |
 |---|---|
@@ -420,47 +420,8 @@ Ctrl is `EnableAnchorSnap`; the editor owns its handlers, so this is a choice, n
 
 ## Manual test list
 
-Run with `[Debug] EditorSpike = true`, solo, in a time trial or classic race. Read `LogOutput.log` (`[Spike]` lines).
-
-1. On load: `[Spike] IMGUI:` shows Label/Box/skin = yes and Button/TextField/Window/BeginScrollView = NO;
-   `Keyboard.current` and `Mouse.current` are true; legacy `GetKey` = False.
-2. F7 enters placement mode:
-   - the car stops and does not respond to W/A/S/D or Space;
-   - Escape opens nothing;
-   - the log shows the previous map `Player`, then the `binding ObstaclePlacement/...` lines (check them against
-     the table above, including any user rebinds).
-3. In F7:
-   - W/A/S/D move the ghost relative to the camera, E/Q move it up and down;
-   - F cycles the speed (shown in the overlay); Shift snaps it to the road; R turns it 90°;
-   - the mouse orbits, the wheel zooms, numpad 8/2 pitch;
-   - the gamepad does the same.
-4. In F7 the mouse cursor stays visible (the `LateUpdate` re-show beats `InGameMenu.HideCursor`), and clicking the
-   uGUI button logs "uGUI button clicked". The log names the EventSystem used, or says one was created.
-5. The TMP input field accepts typing. Note whether W/A/S/D also move the ghost while it has focus: expected yes,
-   which is why the editor must `DeactivateInput` while a field has focus.
-6. The game's obstacle card renders in the panel with the game look; the log shows `game obstacle card
-   instantiated`.
-7. Ghost:
-   - the log shows `shader ... _BaseColor=? _Color=? props=[...]`;
-   - the ghost is tinted (or not);
-   - the mouse ray log never hits the ghost;
-   - the mouse ray over a built piece logs `layer 0` and the tile name.
-8. Leaving F7 (press F7 again):
-   - the camera returns to driving with a cut;
-   - the car drives again; the log shows action map `Player`;
-   - the cursor hides again within 0.1 s.
-9. F6 free camera: fly with W/A/S/D/Q/E, look with right mouse, Shift is faster; the car does not move. F6 again:
-   the camera blends back to the car.
-10. F7 then F5: the car appears at the ghost, upright, facing the ghost's yaw, and drives.
-11. After a finished run (classic ScoreBoard or the end of a time trial), F4 shows the line and the ghost car; F4
-    again hides them. During a run with no finished ghost, the log shows `ghost samples=0`.
-12. Not yet prototyped (needs code next): in-place rebuild via `LevelManager.InitLevel()` with a new `PendingMap`
-    instance while racing. Check that the pieces are swapped, there are no duplicate in-scene obstacles,
-    checkpoints and finish work, and surface swap still resolves.
-13. Instantiating `ObstacleManager.instance.obstacleGizmosPrefab` with `Initialize(ghost, player, target)` and no
-    current obstacle: do the translate arrows follow the ghost without exceptions?
-14. Check that `InputDeviceHintsMenuManager.GetMenu(0).Show(ObstaclePlacement)` with no current obstacle shows the
-    placement hints.
+The prototype's test list went with the prototype. The editor's own checklist is
+[editor-test-checklist.md](editor-test-checklist.md).
 
 ## Concerns
 

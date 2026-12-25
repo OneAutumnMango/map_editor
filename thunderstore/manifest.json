@@ -1,7 +1,7 @@
 {
   "name": "MapEditor",
-  "version_number": "0.1.0",
+  "version_number": "0.2.0",
   "website_url": "",
-  "description": "In-game map editor for Slip & Skid (Core: loads .ssmap.json maps built from stock road pieces).",
+  "description": "In-game map editor for Slip & Skid (F7 in a solo race): build maps from stock road pieces, test drive and play them.",
   "dependencies": ["SlipSkid_Modding-BepInExPack_SlipSkid-6.0.697"]
 }

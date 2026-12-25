@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+- In-game map editor: press F7 in a solo or local race (never online).
+- Palette with a searchable piece tree and thumbnails; selection inspector (position, rotation, scale, surface); Start and Finish markers.
+- Placement uses the game's own obstacle placement controls, with surface, anchor, grid and angle snap, undo / redo, copy, paste and duplicate.
+- New, Load, Save, Save As and Set active. Saved maps use the same format as before (version 1).
+- Test drive from the Start marker or the cursor (F5), with a trail of the driven path.
+- Runs on a custom map never save personal bests or ghosts.
+- New `[Editor]` config entries: `ToggleKey` (F7) and `TestDriveKey` (F5).
+
 ## 0.1.0
 
 - Initial Core release.
