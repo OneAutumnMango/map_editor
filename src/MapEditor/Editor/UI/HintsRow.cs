@@ -9,96 +9,179 @@ using UnityEngine.UI;
 namespace MapEditor.Editor.UI
 {
     /// <summary>
-    /// Bottom row of control hints. Placement actions show the effective (rebound) controls of the borrowed
-    /// player's <c>ObstaclePlacement</c> actions, editor shortcuts their fixed keys; all as the game's key sprites
-    /// (<c>InputDeviceManager.GetIcon</c>) or text chips. Rebuilt on each show (rebinds), toggled with T
-    /// (the map's ToggleInputHints action).
+    /// Bottom panel of control hints: the main keys, with an arrow button that expands to the full list (remembered
+    /// for the session) and as many lines as the screen width needs. Placement actions show the effective (rebound)
+    /// controls of the borrowed player's <c>ObstaclePlacement</c> actions, editor shortcuts their fixed keys.
+    /// Rebuilt on each show (rebinds), toggled with T (the map's ToggleInputHints action).
     /// </summary>
     public sealed class HintsRow
     {
-        public const float Height = 78;
-        private const float IconHeight = 24;
+        /// <summary>The panel's height on screen, 0 while hidden; the palette sits above it.</summary>
+        public static float CurrentHeight { get; private set; } = LineHeight + 2 * Pad;
 
-        private readonly RectTransform _panel, _row1, _row2;
+        private const float LineHeight = 28, KeyHeight = 26, LabelSize = 17, Pad = 6, LineGap = 4;
+        private const float HintGap = 18, KeyGap = 3, ButtonWidth = 40;
+        private static bool _expanded;
+
+        private readonly RectTransform _panel, _lines, _arrow;
         private bool _hidden;
-
-        // Label, ObstaclePlacement action.
-        private static readonly (string label, string action)[] PlacementHints =
-        {
-            ("Move", "HorizontalAxis"), ("Up / down", "VerticalAxis"), ("Speed", "EnableSpeedUp"),
-            ("Surface snap", "EnableSnapToSurface"), ("Anchor snap", "EnableAnchorSnap"), ("Turn 90\u00B0", "QuarterTurnRotation"),
-            ("Rotate sphere", "EnableRotation"), ("Grab sphere", "Grab"), ("Yaw", "RotateWorldY"), ("Pitch", "RotateLocalX"),
-            ("Place (hold)", "PlaceObstacle"), ("Replay from here", "ResetGhosts"),
-        };
+        private EditorInput _input;
+        private float _builtWidth;
 
         public HintsRow(RectTransform root)
         {
             var bg = UiKit.Panel(root, "HintsRow", UiKit.PanelColor);
             bg.raycastTarget = false;
             _panel = bg.rectTransform;
-            UiKit.Anchor(_panel, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 8), new Vector2(-16, Height));
-            UiKit.Column(bg.gameObject, 4, 6).childAlignment = TextAnchor.MiddleCenter;
-            _row1 = Row(bg.transform, "Placement");
-            _row2 = Row(bg.transform, "Editor");
-        }
+            UiKit.Anchor(_panel, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 8), new Vector2(-16, CurrentHeight));
+            _lines = UiKit.Rect(bg.transform, "Lines");
+            UiKit.Stretch(_lines, Pad, ButtonWidth + 2 * Pad, Pad, Pad);
+            var v = UiKit.Column(_lines.gameObject, LineGap, 0);
+            v.childAlignment = TextAnchor.MiddleCenter;
 
-        private static RectTransform Row(Transform parent, string name)
-        {
-            var h = UiKit.Row(parent, name, 30, 18);
-            h.childAlignment = TextAnchor.MiddleCenter;
-            h.childForceExpandHeight = false;
-            return (RectTransform)h.transform;
+            var b = UiKit.Button(bg.transform, "", ToggleExpanded, ButtonWidth);
+            UiKit.Anchor((RectTransform)b.transform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-Pad, Pad), new Vector2(ButtonWidth, LineHeight));
+            _arrow = UiKit.Arrow(b.transform, 16, UiKit.ArrowUp, UiKit.Accent);
         }
 
         public void Toggle()
         {
             _hidden = !_hidden;
             _panel.gameObject.SetActive(!_hidden);
+            CurrentHeight = _hidden ? 0 : _panel.sizeDelta.y;
             Plugin.Log.LogInfo($"[Editor] hints {(_hidden ? "hidden" : "shown")}");
         }
 
         public void OnShow(EditorController ctrl)
         {
+            _input = ctrl.Input;
             _panel.gameObject.SetActive(!_hidden);
-            try { Rebuild(ctrl.Input); }
+            Build();
+        }
+
+        /// <summary>Lays the hints out again when the screen width changed (or was not known yet at show).</summary>
+        public void Tick()
+        {
+            if (!_hidden && Mathf.Abs(_panel.rect.width - _builtWidth) > 1f) Build();
+        }
+
+        private void ToggleExpanded()
+        {
+            _expanded = !_expanded;
+            Build();
+        }
+
+        private void Build()
+        {
+            _builtWidth = _panel.rect.width;
+            _arrow.localEulerAngles = new Vector3(0, 0, _expanded ? UiKit.ArrowDown : UiKit.ArrowUp);
+            try { Rebuild(); }
             catch (Exception e) { UiKit.LogOnce("hints", $"[Editor] building the hints row failed (logged once): {e}"); }
         }
 
-        private void Rebuild(EditorInput input)
+        private void Rebuild()
         {
-            Clear(_row1);
-            Clear(_row2);
-            foreach (var (label, action) in PlacementHints)
+            for (int i = _lines.childCount - 1; i >= 0; i--)
             {
-                var a = input.FindPlacementAction(action);
+                var old = _lines.GetChild(i).gameObject;
+                old.SetActive(false); // Destroy is deferred: keep it out of this frame's layout
+                UnityEngine.Object.Destroy(old);
+            }
+
+            float available = (_builtWidth > 100 ? _builtWidth : 1900) - ButtonWidth - 3 * Pad;
+            Transform line = null;
+            float used = 0;
+            int count = 0;
+
+            void Add(string label, IEnumerable<(InputControl control, string text)> keys)
+            {
+                if (line == null) { line = NewLine(); count++; used = 0; }
+                var group = UiKit.Row(line, "Hint " + label, LineHeight, KeyGap);
+                group.childForceExpandHeight = false;
+                float width = 0;
+                foreach (var (c, text) in keys)
+                {
+                    UiKit.KeyIcon(group.transform, c, text, KeyHeight, out float w);
+                    width += w + KeyGap;
+                }
+                var t = UiKit.Text(group.transform, label, LabelSize, TextAlignmentOptions.MidlineLeft, UiKit.TextColor);
+                t.overflowMode = TextOverflowModes.Overflow;
+                float lw = UiKit.LabelWidth(t, label, 4);
+                UiKit.Size(t.gameObject, lw, LineHeight);
+                width += lw;
+                if (used > 0 && used + HintGap + width > available)
+                {
+                    line = NewLine();
+                    count++;
+                    group.transform.SetParent(line, false);
+                    used = width;
+                }
+                else used += (used > 0 ? HintGap : 0) + width;
+            }
+
+            void Placement(string label, string action)
+            {
+                var a = _input?.FindPlacementAction(action);
                 var controls = a != null ? PreferredControls(a) : new List<InputControl>();
-                if (controls.Count == 0) continue; // unbound for these devices
-                Hint(_row1, label, controls.Select(c => (c, (string)null)));
+                if (controls.Count > 0) Add(label, controls.Select(c => (c, (string)null))); // else unbound for these devices
             }
 
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             (InputControl, string) K(InputControl c, string text) => (c, text);
-            Hint(_row2, "Select", new[] { K(mouse?.leftButton, "LMB") });
-            Hint(_row2, "Orbit", new[] { K(mouse?.middleButton, "MMB") });
-            Hint(_row2, "Zoom", new[] { K(mouse?.scroll, "Wheel") });
-            Hint(_row2, "Undo / redo", new[] { K(kb?.ctrlKey, "Ctrl"), K(kb?.zKey, "Z"), K(kb?.yKey, "Y") });
-            Hint(_row2, "Copy / paste / duplicate", new[] { K(kb?.ctrlKey, "Ctrl"), K(kb?.cKey, "C"), K(kb?.vKey, "V"), K(kb?.dKey, "D") });
-            Hint(_row2, "Delete", new[] { K(kb?.deleteKey, "Del") });
-            Hint(_row2, "Save", new[] { K(kb?.ctrlKey, "Ctrl"), K(kb?.sKey, "S") });
-            Hint(_row2, "Grid", new[] { K(kb?.gKey, "G") });
-            Hint(_row2, "Grid size", new[] { K(kb?.leftBracketKey, "["), K(kb?.rightBracketKey, "]") });
-            Hint(_row2, "Palette", new[] { K(kb?.tabKey, "Tab") });
-            var hints = input.FindPlacementAction("ToggleInputHints");
-            var hintControls = hints != null ? PreferredControls(hints) : new List<InputControl>();
-            Hint(_row2, "Hints", hintControls.Count > 0 ? hintControls.Select(c => (c, (string)null)) : new[] { K(kb?.tKey, "T") });
+            void Fixed(string label, params (InputControl, string)[] keys) => Add(label, keys);
             string exit;
             try { exit = Plugin.EditorToggleKey.Value.ToString(); } catch { exit = "F7"; }
             string drive;
             try { drive = Plugin.EditorTestDriveKey.Value.ToString(); } catch { drive = "F5"; }
-            Hint(_row2, "Test from cursor", new[] { K(null, drive) });
-            Hint(_row2, "Clear replay", new[] { K(kb?.backspaceKey, "Backspace") });
-            Hint(_row2, "Exit", new[] { K(null, exit) });
+
+            // Main keys.
+            Placement("Move", "HorizontalAxis");
+            Placement("Up / down", "VerticalAxis");
+            Placement("Turn 90\u00B0", "QuarterTurnRotation");
+            Placement("Place", "PlaceObstacle");
+            Fixed("Select", K(mouse?.leftButton, "LMB"));
+            Fixed("Orbit", K(mouse?.middleButton, "MMB"));
+            Fixed("Zoom", K(mouse?.scroll, "Wheel"));
+            Fixed("Undo / redo", K(kb?.ctrlKey, "Ctrl"), K(kb?.zKey, "Z"), K(kb?.yKey, "Y"));
+            Fixed("Delete", K(kb?.deleteKey, "Del"));
+            Fixed("Test drive", K(null, drive));
+            Fixed("Exit", K(null, exit));
+            if (_expanded)
+            {
+                Fixed("Pitch 90\u00B0", K(kb?.shiftKey, "Shift"), K(kb?.rKey, "R"));
+                Fixed("Tilt 90\u00B0", K(kb?.altKey, "Alt"), K(kb?.rKey, "R"));
+                Fixed("Scale mode", K(kb?.bKey, "B"));
+                Placement("Speed", "EnableSpeedUp");
+                Placement("Surface snap", "EnableSnapToSurface");
+                Placement("Anchor snap", "EnableAnchorSnap");
+                Placement("Rotate sphere", "EnableRotation");
+                Placement("Grab sphere", "Grab");
+                Placement("Yaw", "RotateWorldY");
+                Placement("Pitch", "RotateLocalX");
+                Placement("Replay from here", "ResetGhosts");
+                Fixed("Clear replay", K(kb?.backspaceKey, "Bksp"));
+                Fixed("Copy / paste / duplicate", K(kb?.ctrlKey, "Ctrl"), K(kb?.cKey, "C"), K(kb?.vKey, "V"), K(kb?.dKey, "D"));
+                Fixed("Save", K(kb?.ctrlKey, "Ctrl"), K(kb?.sKey, "S"));
+                Fixed("Grid", K(kb?.gKey, "G"));
+                Fixed("Grid size", K(kb?.leftBracketKey, "["), K(kb?.rightBracketKey, "]"));
+                Fixed("Palette", K(kb?.tabKey, "Tab"));
+                var hints = _input?.FindPlacementAction("ToggleInputHints");
+                var hintControls = hints != null ? PreferredControls(hints) : new List<InputControl>();
+                Add("Hide hints", hintControls.Count > 0 ? hintControls.Select(c => (c, (string)null)) : new[] { K(kb?.tKey, "T") });
+            }
+
+            float height = count * LineHeight + (count - 1) * LineGap + 2 * Pad;
+            _panel.sizeDelta = new Vector2(_panel.sizeDelta.x, height);
+            CurrentHeight = _hidden ? 0 : height;
+        }
+
+        private Transform NewLine()
+        {
+            var h = UiKit.Row(_lines, "Line", LineHeight, HintGap);
+            h.childAlignment = TextAnchor.MiddleCenter;
+            h.childForceExpandHeight = false;
+            return h.transform;
         }
 
         // Keyboard and mouse controls when the action has any (the editor is a mouse-and-keyboard tool), else the
@@ -108,22 +191,6 @@ namespace MapEditor.Editor.UI
             var all = a.controls.Where(c => c != null).Distinct().ToList();
             var km = all.Where(c => c.device is Keyboard || c.device is Mouse).ToList();
             return (km.Count > 0 ? km : all).Take(4).ToList();
-        }
-
-        private static void Hint(RectTransform row, string label, IEnumerable<(InputControl control, string text)> keys)
-        {
-            var group = UiKit.Row(row, "Hint " + label, 30, 3);
-            group.childForceExpandHeight = false;
-            group.childAlignment = TextAnchor.MiddleCenter;
-            foreach (var (c, text) in keys)
-                UiKit.KeyIcon(group.transform, c, text, IconHeight);
-            var t = UiKit.Text(group.transform, label, 15, TextAlignmentOptions.MidlineLeft, UiKit.TextColor);
-            UiKit.Size(t.gameObject, t.GetPreferredValues(label).x + 4, 30);
-        }
-
-        private static void Clear(RectTransform row)
-        {
-            for (int i = row.childCount - 1; i >= 0; i--) UnityEngine.Object.Destroy(row.GetChild(i).gameObject);
         }
     }
 }

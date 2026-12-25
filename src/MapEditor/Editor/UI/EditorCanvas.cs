@@ -18,7 +18,7 @@ namespace MapEditor.Editor.UI
     /// Uses the game's <see cref="EventSystem"/> when one is active with a working
     /// <see cref="InputSystemUIInputModule"/>; otherwise its own (Input System module, default actions).
     /// Text fields set <see cref="EditorInput.UiHasTextFocus"/> while focused. Buttons and closed dropdowns are
-    /// deselected after use, so Enter (hold to place) and W/A/S/D never drive the UI.
+    /// deselected after use, so Enter (place) and W/A/S/D never drive the UI.
     /// </para>
     /// </summary>
     [DefaultExecutionOrder(-100)] // text focus is computed before EditorController.Update reads the input
@@ -206,6 +206,7 @@ namespace MapEditor.Editor.UI
                 if (input.ToggleHints) _hints.Toggle();
                 if (input.TogglePalette) _palette.ToggleCollapsed();
                 _map.Tick(_ctrl);
+                _hints.Tick();
                 _palette.Tick(_ctrl);
                 _inspector.Tick(_ctrl);
             }

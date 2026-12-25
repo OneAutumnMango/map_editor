@@ -61,11 +61,9 @@ namespace MapEditor.Editor.UI
             Vector3Row("Rotation", _rot, CommitPose);
             Vector3Row("Scale", _scale, CommitScale);
 
-            var sr = UiKit.Row(_body.transform, "Surface", 30).transform;
-            var sl = UiKit.Text(sr, "Surface", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
-            sl.overflowMode = TextOverflowModes.Overflow;
-            UiKit.Size(sl.gameObject, LabelColumn(sl), -1);
-            _surface = UiKit.Dropdown(sr, "Surface", OnSurface);
+            var sl = UiKit.Text(_body.transform, "Surface", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
+            UiKit.Size(sl.gameObject, -1, 20);
+            _surface = UiKit.Dropdown(_body.transform, "Surface", OnSurface, -1, 36); // the whole row is the target
 
             var del = UiKit.Button(_body.transform, "Delete piece", DeleteSelected, -1, 32);
             ((Image)del.targetGraphic).color = UiKit.Danger;
@@ -77,7 +75,7 @@ namespace MapEditor.Editor.UI
         private float LabelColumn(TextMeshProUGUI probe)
         {
             if (_labelColumn <= 0)
-                foreach (var s in new[] { "Position", "Rotation", "Scale", "Surface" })
+                foreach (var s in new[] { "Position", "Rotation", "Scale" })
                     _labelColumn = Mathf.Max(_labelColumn, UiKit.LabelWidth(probe, s));
             return _labelColumn;
         }

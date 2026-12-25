@@ -27,7 +27,8 @@ namespace MapEditor.Editor.UI
 
         private readonly RectTransform _panel, _body, _treeContent, _gridContent, _gridViewport;
         private readonly TMP_InputField _search;
-        private readonly TextMeshProUGUI _info, _collapseLabel;
+        private readonly TextMeshProUGUI _info;
+        private readonly RectTransform _collapseArrow;
         private readonly PieceThumbnails _thumbs = new PieceThumbnails();
         private readonly HashSet<PieceTreeNode> _expanded = new HashSet<PieceTreeNode>();
         private readonly List<Card> _cards = new List<Card>();
@@ -56,7 +57,7 @@ namespace MapEditor.Editor.UI
             _panel.anchorMin = new Vector2(0, 0);
             _panel.anchorMax = new Vector2(0, 1);
             _panel.pivot = new Vector2(0, 1);
-            _panel.offsetMin = new Vector2(8, HintsRow.Height + 16);
+            _panel.offsetMin = new Vector2(8, HintsRow.CurrentHeight + 16);
             _panel.offsetMax = new Vector2(8 + Width, -(MapPanel.Height + 16));
             // Explicit anchors, no layout groups (fix round 2: the column layout left a gap under the header and
             // stretched the collapse button into a tall bar). Top to bottom: header, search, tree, info, cards.
@@ -66,9 +67,9 @@ namespace MapEditor.Editor.UI
             var title = UiKit.Text(header, "PIECES", 20, TextAlignmentOptions.MidlineLeft, UiKit.Accent);
             title.fontStyle = FontStyles.Bold;
             UiKit.Stretch(title.rectTransform, 0, 44, 0, 0);
-            var collapse = UiKit.Button(header, "\u25C0", ToggleCollapsed, 36);
+            var collapse = UiKit.Button(header, "", ToggleCollapsed, 36);
             UiKit.Anchor((RectTransform)collapse.transform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), Vector2.zero, new Vector2(36, HeaderH));
-            _collapseLabel = collapse.GetComponentInChildren<TextMeshProUGUI>();
+            _collapseArrow = UiKit.Arrow(collapse.transform, 14, UiKit.ArrowDown, UiKit.TextColor);
 
             _body = UiKit.Rect(bg.transform, "Body");
             UiKit.Stretch(_body, Pad, Pad, Pad + HeaderH + Gap, Pad);
@@ -138,14 +139,15 @@ namespace MapEditor.Editor.UI
             var h = _panel.offsetMax.y;
             // Collapsed: only the header strip remains (the panel no longer covers the left of the screen).
             _panel.anchorMin = new Vector2(0, _collapsed ? 1 : 0);
-            _panel.offsetMin = new Vector2(8, _collapsed ? h - 46 : HintsRow.Height + 16);
+            _panel.offsetMin = new Vector2(8, _collapsed ? h - 46 : HintsRow.CurrentHeight + 16);
             _panel.offsetMax = new Vector2(8 + (_collapsed ? 170 : Width), h);
-            if (_collapseLabel) _collapseLabel.text = _collapsed ? "\u25B6" : "\u25C0";
+            if (_collapseArrow) _collapseArrow.localEulerAngles = new Vector3(0, 0, _collapsed ? UiKit.ArrowRight : UiKit.ArrowDown);
         }
 
         public void Tick(EditorController ctrl)
         {
             _ctrl = ctrl;
+            if (!_collapsed) _panel.offsetMin = new Vector2(8, HintsRow.CurrentHeight + 16); // the hints row grows and shrinks
             if (_tree == null) return;
             if (_pendingQuery != null && Time.unscaledTime - _pendingAt >= SearchDebounce)
             {
@@ -232,12 +234,16 @@ namespace MapEditor.Editor.UI
 
         private void Row(PieceTreeNode n, int depth, bool open)
         {
-            string arrow = n.Children.Count == 0 ? "  " : open ? "\u25BE " : "\u25B8 ";
-            var b = UiKit.Button(_treeContent, $"{arrow}{n.Name}  <color=#9aa0b8>{Count(n)}</color>", () => OnRow(n), -1, 24, 15);
+            var b = UiKit.Button(_treeContent, $"{n.Name}  <color=#9aa0b8>{Count(n)}</color>", () => OnRow(n), -1, 24, 15);
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             t.alignment = TextAlignmentOptions.MidlineLeft;
             t.richText = true;
-            t.rectTransform.offsetMin = new Vector2(6 + depth * 14, 0);
+            t.rectTransform.offsetMin = new Vector2(22 + depth * 14, 0);
+            if (n.Children.Count > 0)
+            {
+                var arrow = UiKit.Arrow(b.transform, 11, open ? UiKit.ArrowDown : UiKit.ArrowRight, UiKit.TextColor);
+                UiKit.Anchor(arrow, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(12 + depth * 14, 0), new Vector2(11, 11));
+            }
             bool sel = ReferenceEquals(n, _selectedNode);
             ((Image)b.targetGraphic).color = sel ? new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, 0.35f) : new Color(1, 1, 1, 0.04f);
         }

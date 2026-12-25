@@ -259,15 +259,50 @@ namespace MapEditor.Editor.UI
             }
             foreach (var img in go.GetComponentsInChildren<Image>(true))
             {
-                if (img.gameObject == go) img.color = FieldColor;
+                if (img.gameObject == go) img.color = ButtonColor;
                 else if (img.name == "Template") img.color = SubPanelColor;
-                else if (img.name == "Item Background") img.color = new Color(0.25f, 0.27f, 0.42f, 1f);
-                else if (img.name == "Item Checkmark" || img.name == "Arrow") img.color = Accent;
+                else if (img.name == "Handle") img.color = Accent;
             }
-            var tmpl = dd.template;
-            if (tmpl) tmpl.sizeDelta = new Vector2(tmpl.sizeDelta.x, 260);
+            StyleDropdown(dd);
             if (onChanged != null) dd.onValueChanged.AddListener(i => Safe("dropdown " + name, () => onChanged(i)));
             return dd;
+        }
+
+        private const float ItemHeight = 32;
+
+        // A visible arrow; tall items; the hovered item lit, the current one filled with the accent (dark text).
+        private static void StyleDropdown(TMP_Dropdown dd)
+        {
+            var old = dd.transform.Find("Arrow") as RectTransform;
+            if (old)
+            {
+                old.GetComponent<Image>().enabled = false;
+                var arrow = Arrow(old, 14, ArrowDown, Accent);
+                Anchor(arrow, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(14, 14));
+            }
+            var tmpl = dd.template;
+            if (!tmpl) return;
+            tmpl.sizeDelta = new Vector2(tmpl.sizeDelta.x, 9 * ItemHeight + 4); // longer lists scroll
+            var scroll = tmpl.GetComponent<ScrollRect>();
+            if (scroll) scroll.scrollSensitivity = ItemHeight;
+            var toggle = tmpl.GetComponentInChildren<Toggle>(true);
+            if (!toggle) return;
+            var item = (RectTransform)toggle.transform;
+            var content = (RectTransform)item.parent;
+            item.sizeDelta = new Vector2(item.sizeDelta.x, ItemHeight);
+            content.sizeDelta = new Vector2(content.sizeDelta.x, ItemHeight + 4);
+            if (toggle.targetGraphic) toggle.targetGraphic.color = Color.white; // the state colours below are the fill
+            var cb = toggle.colors;
+            cb.normalColor = new Color(0.14f, 0.15f, 0.26f, 1f);
+            cb.highlightedColor = cb.selectedColor = cb.pressedColor = new Color(0.42f, 0.46f, 0.75f, 1f);
+            cb.colorMultiplier = 1;
+            toggle.colors = cb;
+            if (toggle.graphic is Image check) // shown only on the current item
+            {
+                check.color = Accent;
+                Stretch(check.rectTransform, 2, 2, 1, 1);
+            }
+            toggle.gameObject.AddComponent<DropdownItemStyle>();
         }
 
         /// <summary>Vertical ScrollRect with a masked viewport; children go in the returned content.</summary>
@@ -311,20 +346,67 @@ namespace MapEditor.Editor.UI
             catch (Exception e) { Plugin.Log.LogError($"[Editor] UI {what} failed: {e}"); }
         }
 
-        // ------------------------------------------------------------ key icons
+        // ------------------------------------------------------------ arrows
+
+        public const float ArrowRight = 0, ArrowUp = 90, ArrowDown = -90;
+        private static Sprite _triangle;
+
+        // Drawn here: the game's font has no triangle glyphs (they showed as boxes).
+        private static Sprite Triangle()
+        {
+            if (_triangle) return _triangle;
+            try
+            {
+                const int n = 32;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        // Right-pointing: the half height shrinks from the left edge (x = 4) to the tip (x = 28).
+                        float half = 14f * (28f - (x + 0.5f)) / 24f;
+                        float cover = x < 4 ? 0f : Mathf.Clamp01(half - Mathf.Abs(y + 0.5f - n / 2f) + 0.5f);
+                        px[y * n + x] = new Color32(255, 255, 255, (byte)(cover * 255f));
+                    }
+                tex.SetPixels32(px);
+                tex.Apply();
+                _triangle = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                _triangle.hideFlags = HideFlags.HideAndDontSave;
+            }
+            catch (Exception e) { LogOnce("triangle", $"[Editor] drawing the arrow failed, using '>' (logged once): {e.Message}"); }
+            return _triangle;
+        }
+
+        /// <summary>A triangle of <paramref name="size"/> turned to <paramref name="angle"/> (<see cref="ArrowRight"/>, ...).</summary>
+        public static RectTransform Arrow(Transform parent, float size, float angle, Color color)
+        {
+            var sprite = Triangle();
+            RectTransform rt;
+            if (sprite)
+            {
+                var img = Panel(parent, "Arrow", color);
+                img.sprite = sprite;
+                img.raycastTarget = false;
+                rt = img.rectTransform;
+            }
+            else rt = Text(parent, ">", size * 1.4f, TextAlignmentOptions.Center, color).rectTransform;
+            rt.sizeDelta = new Vector2(size, size);
+            rt.localEulerAngles = new Vector3(0, 0, angle);
+            return rt;
+        }
+
+        // ------------------------------------------------------------ key caps
+
+        public const float KeyFontSize = 18; // about 13.5 px at 1456x819
 
         /// <summary>
-        /// The game's icon for a control (<c>InputDeviceManager.GetIcon</c> with the path the game's own hint UI uses),
-        /// or a text chip with the control's display name.
+        /// A key cap. Keyboard and mouse controls are text chips sized to a short name (the game's sprites have
+        /// unreadably small lettering at this size); other devices use the game's icon when it has one.
         /// </summary>
-        public static GameObject KeyIcon(Transform parent, InputControl control, float height = 30) =>
-            KeyIcon(parent, control, null, height);
-
-        /// <summary><see cref="KeyIcon(Transform, InputControl, float)"/>; <paramref name="text"/> is used when there is no control or icon.</summary>
-        public static GameObject KeyIcon(Transform parent, InputControl control, string text, float height = 30)
+        public static GameObject KeyIcon(Transform parent, InputControl control, string text, float height, out float width)
         {
             Sprite sprite = null;
-            if (control != null)
+            if (control != null && !(control.device is Keyboard) && !(control.device is Mouse))
             {
                 try
                 {
@@ -347,17 +429,47 @@ namespace MapEditor.Editor.UI
                 img.preserveAspect = true;
                 img.raycastTarget = false;
                 float aspect = sprite.rect.height > 0 ? sprite.rect.width / sprite.rect.height : 1f;
-                Size(img.gameObject, height * Mathf.Clamp(aspect, 0.5f, 4f), height);
+                width = height * Mathf.Clamp(aspect, 0.5f, 4f);
+                Size(img.gameObject, width, height);
                 return img.gameObject;
             }
-            string label = text ?? (control != null ? (string.IsNullOrEmpty(control.displayName) ? control.name : control.displayName) : "?");
+            string label = text ?? KeyName(control);
             var chip = Panel(parent, "Key " + label, new Color(0.9f, 0.9f, 0.95f, 1f));
             chip.raycastTarget = false;
-            var t = Text(chip.transform, label, height * 0.55f, TextAlignmentOptions.Center, new Color(0.08f, 0.08f, 0.12f, 1f));
+            var t = Text(chip.transform, label, KeyFontSize, TextAlignmentOptions.Center, new Color(0.08f, 0.08f, 0.12f, 1f));
             t.fontStyle = FontStyles.Bold;
-            Stretch(t.rectTransform, 4, 4, 0, 0);
-            Size(chip.gameObject, Mathf.Max(height, 10 + label.Length * height * 0.36f), height);
+            t.overflowMode = TextOverflowModes.Overflow; // never "Whe..."
+            Stretch(t.rectTransform);
+            width = Mathf.Max(height, LabelWidth(t, label, 12));
+            Size(chip.gameObject, width, height);
             return chip.gameObject;
+        }
+
+        private static string KeyName(InputControl c)
+        {
+            if (c == null) return "?";
+            switch (c.name)
+            {
+                case "ctrl": case "leftCtrl": case "rightCtrl": return "Ctrl";
+                case "shift": case "leftShift": case "rightShift": return "Shift";
+                case "alt": case "leftAlt": case "rightAlt": return "Alt";
+                case "backspace": return "Bksp";
+                case "delete": return "Del";
+                case "enter": case "numpadEnter": return "Enter";
+                case "escape": return "Esc";
+                case "tab": return "Tab";
+                case "space": return "Space";
+                case "upArrow": return "Up";
+                case "downArrow": return "Down";
+                case "leftArrow": return "Left";
+                case "rightArrow": return "Right";
+                case "leftButton": return "LMB";
+                case "rightButton": return "RMB";
+                case "middleButton": return "MMB";
+                case "scroll": return "Wheel";
+                case "delta": case "position": return "Mouse";
+                default: return string.IsNullOrEmpty(c.displayName) ? c.name : c.displayName;
+            }
         }
 
         // ------------------------------------------------------------ game card style
@@ -401,5 +513,20 @@ namespace MapEditor.Editor.UI
 
         private static Color Opaque(Color c) => new Color(c.r, c.g, c.b, 1f);
         private static float Luma(Color c) => 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
+    }
+
+    /// <summary>Dark, bold text on the current item of an opened dropdown list (its fill is the accent).</summary>
+    public sealed class DropdownItemStyle : MonoBehaviour
+    {
+        private void Start()
+        {
+            var toggle = GetComponent<Toggle>();
+            if (!toggle || !toggle.isOn) return;
+            foreach (var t in GetComponentsInChildren<TMP_Text>(true))
+            {
+                t.color = new Color(0.1f, 0.08f, 0.02f, 1f);
+                t.fontStyle = FontStyles.Bold;
+            }
+        }
     }
 }
