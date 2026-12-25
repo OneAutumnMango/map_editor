@@ -36,9 +36,11 @@ The placement keys are the game's own obstacle placement bindings, so rebinds ap
 | Snap to the surface below (hold) | Shift | LB |
 | Anchor snap to a neighbouring piece (hold) | Ctrl | LT |
 | Quarter turn | R | B |
-| Rotate (hold, then move the mouse or A / D) | RMB or Alt | RT |
+| Rotation sphere (hold): the camera locks and a sphere appears around the piece | RMB or Alt | RT |
+| Grab the sphere (hold, while the sphere is shown) and move the mouse or W A S D to rotate freely | LMB or Space | A |
 | Yaw / pitch | numpad 7, 9 / numpad 1, 3 | d-pad |
 | Place (hold 0.5 s) | Enter | Start |
+| Restart the test drive replay near the cursor | X | R3 |
 | Show or hide the hints row | T | L3 |
 
 Editor keys (mouse and keyboard):
@@ -56,10 +58,12 @@ Editor keys (mouse and keyboard):
 | Collapse the palette | Tab |
 | Save | Ctrl+S |
 | Test drive from the cursor | F5 |
-| Clear the test drive trail | Backspace |
+| Clear the test drive replay and trail | Backspace |
 | Open or close the editor | F7 |
 
 The camera also orbits with the gamepad right stick or numpad 4, 6, 8, 2, and zooms with the d-pad.
+
+Every rotation (sphere, yaw / pitch, quarter turn, angle snap and the Selection panel's rotation fields) turns a piece about its centre, so it stays in place instead of swinging round a corner. With angle snap on, the sphere still turns smoothly underneath and the piece shows and keeps the snapped angle. A sphere drag on a selected piece is one undo step. The Start and Finish markers only turn about the vertical axis: holding RMB or Alt turns them with the mouse or A / D.
 
 F7 and F5 can be changed in the `[Editor]` section of the config file (`ToggleKey`, `TestDriveKey`).
 
@@ -80,7 +84,7 @@ F7 and F5 can be changed in the `[Editor]` section of the config file (`ToggleKe
 
 ### Test drive
 
-**Test drive** builds the map and starts you at the Start marker; **F5** starts you at the cursor instead. F7 or F5 returns to the editor. Your path is drawn as a trail that stays visible while you edit, until you clear it. A test drive run is marked as not counting (the timer shows it). After a finished run outside a test drive, close the editor and press Close on the results before test driving again.
+**Test drive** builds the map and starts you at the Start marker; **F5** starts you at the cursor instead. F7 or F5 returns to the editor. Back in the editor, the game's own race recap shows your run: the line in your car's colours and a ghost car that keeps driving it. Press X (the game's restart ghosts key) to restart the ghost from the point of the run nearest the cursor. The replay stays until you clear it (Backspace or Clear trail), start another test drive, load or start a map, or close the editor. A run that did not reach the finish is replayed as far as it went. If the game's recap cannot be shown, the editor draws its own trail of the path instead. A test drive run is marked as not counting (the timer shows it). After a finished run outside a test drive, close the editor and press Close on the results before test driving again.
 
 ### Records
 

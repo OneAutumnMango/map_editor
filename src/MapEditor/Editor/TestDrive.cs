@@ -7,6 +7,7 @@ using MapEditor.Building;
 using MapEditor.Format;
 using MapEditor.Format.Editing;
 using MapEditor.Patches;
+using Player;
 using UnityEngine;
 using UObject = UnityEngine.Object;
 using USceneManager = UnityEngine.SceneManagement.SceneManager;
@@ -27,10 +28,11 @@ namespace MapEditor.Editor
 
         private readonly EditorController _ctrl;
         private readonly Trail _trail = new Trail();
+        private readonly GameRecap _recap = new GameRecap();
 
         public TestDrive(EditorController ctrl) { _ctrl = ctrl; }
 
-        public bool HasTrail => _trail.PointCount > 0;
+        public bool HasTrail => _trail.PointCount > 0 || _recap.HasRun;
 
         /// <summary>
         /// Starts a test drive from the cursor (<paramref name="fromCursor"/>) or the Start marker. Refuses with a
@@ -65,6 +67,10 @@ namespace MapEditor.Editor
                 UI.Toast.Show($"Can't test drive: {refuse}", 5);
                 return;
             }
+
+            // The previous run's replay and fallback trail go: each test drive shows its own run.
+            _recap.Clear();
+            _trail.Clear();
 
             // Where the car goes: the cursor (yaw only, a little above) or the Start marker.
             Vector3 pos;
@@ -104,7 +110,9 @@ namespace MapEditor.Editor
             ResetRaceObjects();
             MarkRunForbidden();
             PlaceCar(c.Player, pos, rot);
+            _trail.SetVisible(false); // only a fallback for the game's recap, shown after the run if that fails
             _trail.BeginSegment();
+            _recap.BeginCapture(c.Player);
             string back = Plugin.EditorToggleKey.Value.ToString();
             UI.Toast.Show($"Test drive from the {(fromCursor && cursor != null ? "cursor" : "start")}: press {back} to return to the editor", 5);
             Plugin.Log.LogInfo($"[Editor] test drive of '{snap.Id}' ({snap.Pieces.Count} pieces) from {(fromCursor ? "the cursor" : "the start")} at {pos}");
@@ -115,7 +123,47 @@ namespace MapEditor.Editor
         {
             if (_ctrl.Mode != EditorMode.TestDrive) return;
             _trail.EndSegment();
+            _recap.EndCapture();
             _ctrl.ResumeEditing();
+            if (_ctrl.Mode != EditorMode.Editing) return;
+            if (_recap.Show(_ctrl.Player))
+            {
+                string reset = ResetGhostsKey();
+                UI.Toast.Show($"Replay of your run: the ghost car loops it. Press {reset} to restart it near the cursor, Backspace clears it", 6);
+            }
+            else if (_trail.PointCount > 0)
+            {
+                _trail.SetVisible(true);
+                if (Logged.Add("recapFallback"))
+                    Plugin.Log.LogWarning("[Editor] the game's race recap could not show this run; showing the editor's own trail instead (logged once; see above)");
+            }
+        }
+
+        /// <summary>
+        /// The game's ResetGhosts (X / R3, the ObstaclePlacement map): restarts the replay ghost from the recorded
+        /// point nearest <paramref name="position"/>, as an obstacle does with its own position (Obstacle.cs:2214-2220).
+        /// </summary>
+        public void ResetGhosts(Vector3 position)
+        {
+            if (!_recap.Shown) { UI.Toast.Show("No replay to restart: test drive first", 2); return; }
+            try { GameManager.ResetGhosts(position); }
+            catch (Exception e)
+            {
+                if (Logged.Add("resetGhosts")) Plugin.Log.LogWarning($"[Editor] ResetGhosts failed (logged once): {e.Message}");
+            }
+        }
+
+        private string ResetGhostsKey()
+        {
+            try
+            {
+                var a = _ctrl.Input.FindPlacementAction("ResetGhosts");
+                if (a != null)
+                    foreach (var ctl in a.controls)
+                        if (ctl != null && ctl.device is UnityEngine.InputSystem.Keyboard) return ctl.displayName;
+            }
+            catch { }
+            return "X";
         }
 
         /// <summary>Every TestDrive frame: records the trail.</summary>
@@ -124,6 +172,7 @@ namespace MapEditor.Editor
             var p = _ctrl.Player;
             var rb = p && p.controller ? p.controller.sphereRigidbody : null;
             if (rb) _trail.Record(rb.position, Time.unscaledTime, p);
+            _recap.Tick(p);
             KeepRunForbidden();
         }
 
@@ -163,13 +212,21 @@ namespace MapEditor.Editor
 
         public void ClearTrail()
         {
-            bool had = _trail.PointCount > 0;
+            bool had = _trail.PointCount > 0 || _recap.HasRun;
             _trail.Clear();
-            UI.Toast.Show(had ? "Trail cleared" : "No trail to clear", 2);
+            _recap.Clear();
+            UI.Toast.Show(had ? "Trail and replay cleared" : "No trail to clear", 2);
         }
 
-        /// <summary>The level is going away (its objects go with it).</summary>
-        internal void ForgetTrail() => _trail.Clear();
+        /// <summary>
+        /// Hides and forgets the replay and the trail: the level is going away, another map is loaded (New/Load), or
+        /// the editor closes (the replay must never stay up in a normal race).
+        /// </summary>
+        internal void ForgetTrail()
+        {
+            _trail.Clear();
+            _recap.Clear();
+        }
 
         /// <summary>
         /// The run has ended (the car crossed the finish, or the game is in its ScoreBoard / reset states): the game
@@ -269,7 +326,7 @@ namespace MapEditor.Editor
         private float _nextSample;
         private GameObject _root;
         private Material _material;
-        private bool _useCubes;
+        private bool _useCubes, _visible = true;
         private static readonly HashSet<string> Logged = new HashSet<string>();
 
         private sealed class Run
@@ -282,6 +339,13 @@ namespace MapEditor.Editor
         public int PointCount
         {
             get { int n = 0; foreach (var r in _runs) n += r.Points.Count; return n; }
+        }
+
+        /// <summary>Shows or hides every run (the trail keeps recording either way).</summary>
+        public void SetVisible(bool visible)
+        {
+            _visible = visible;
+            if (_root && _root.activeSelf != visible) _root.SetActive(visible);
         }
 
         public void BeginSegment()
@@ -388,6 +452,7 @@ namespace MapEditor.Editor
         {
             if (_root) return;
             _root = new GameObject("MapEditorTrail") { layer = 2 };
+            _root.SetActive(_visible);
             var def = LiveScene.LevelDef();
             if (def) USceneManager.MoveGameObjectToScene(_root, def.gameObject.scene); // unloads with the level
             if (!_material) _material = MakeMaterial(player);
@@ -432,6 +497,211 @@ namespace MapEditor.Editor
             }
             if (Logged.Add("mat")) Plugin.Log.LogWarning("[Editor] trail: no material found; default material");
             return null;
+        }
+    }
+    /// <summary>
+    /// The game's own race recap for a test-drive run (E7): the line in the player's colours and the looping ghost
+    /// car of <c>PlayerRaceRecapDisplay</c>, as shown in the obstacle phase (GameModeStateMachineClassic.cs:250-268).
+    /// <list type="bullet">
+    /// <item>Recording: the game records the run itself (<c>PlayerNetworking._ghostContents</c>, every 0.05 s while
+    /// recording, PlayerNetworking.cs:306-321). Nothing in the game's recording is changed: while driving, the samples
+    /// newer than the test-drive start are copied from <c>PlayerNetworking.GhostContents</c> into our own list. A
+    /// respawn makes the game start a new list (WipeGhostContents, PlayerData.cs:739, :754): the copy restarts with
+    /// it, so the replay is the run since the last respawn, as the game's own recap would be. The copy stops at the
+    /// finish line, before the round restart replaces the list again; a run that did not finish is kept as it is.</item>
+    /// <item>Display: a ghost built with the game's <c>PlayerGhostUtils.CreateGhost</c> is put in
+    /// <c>PlayerNetworking.ghost</c> (what <c>PlayerRaceRecapDisplay</c> reads, PlayerRaceRecapDisplay.cs:35) and
+    /// <c>Display(player, duration)</c> draws it and loops the ghost car (:42-67, :194-204). The previous ghost is
+    /// put back on <see cref="Hide"/> unless the game has replaced it meanwhile. Nothing is saved.</item>
+    /// </list>
+    /// </summary>
+    internal sealed class GameRecap
+    {
+        public const int MaxSamples = 36000; // 30 min at the game's 20 samples/s
+
+        private readonly LinkedList<PlayerNetworking.ClientData> _captured = new LinkedList<PlayerNetworking.ClientData>();
+        private double _lastTime = double.NegativeInfinity;
+        private LinkedList<PlayerNetworking.ClientData> _source; // the game's list being copied
+        private bool _capturing;
+        private PlayerRaceRecapDisplay _display;
+        private PlayerData _player;
+        private PlayerGhostUtils.PlayerGhost _prevGhost;
+        private PlayerGhostUtils.SimpleClientData[] _ourContents;
+        private static readonly HashSet<string> Logged = new HashSet<string>();
+        private static readonly System.Reflection.FieldInfo GhostCarField =
+            AccessTools.Field(typeof(PlayerRaceRecapDisplay), "_playerGhostCarController");
+        private static readonly System.Reflection.FieldInfo DisplayedField =
+            AccessTools.Field(typeof(PlayerRaceRecapDisplay), "_displayed");
+
+        public bool Shown => _display;
+        public bool HasRun => _captured.Count > 0 || Shown;
+
+        /// <summary>Test drive start: only samples recorded from now on belong to this run.</summary>
+        public void BeginCapture(PlayerData player)
+        {
+            Hide();
+            _captured.Clear();
+            _lastTime = double.NegativeInfinity;
+            _capturing = false;
+            try
+            {
+                var list = player && player.playerNetworking ? player.playerNetworking.GhostContents : null;
+                if (list != null && list.Last != null) _lastTime = list.Last.Value.time;
+                _source = list;
+                _capturing = true;
+            }
+            catch (Exception e) { LogOnce("begin", $"[Editor] recap: reading the game's run recording failed (logged once): {e.Message}"); }
+        }
+
+        /// <summary>Every test-drive frame: copies the game's new samples; stops at the finish line.</summary>
+        public void Tick(PlayerData player)
+        {
+            if (!_capturing) return;
+            try
+            {
+                var net = player ? player.playerNetworking : null;
+                var list = net ? net.GhostContents : null;
+                if (list != null && !ReferenceEquals(list, _source))
+                {
+                    // ResetGhostContents made a new list (respawn): the run starts again from there.
+                    if (_source != null) _captured.Clear();
+                    _source = list;
+                }
+                if (list != null)
+                {
+                    var node = list.Last;
+                    while (node != null && node.Value.time > _lastTime) node = node.Previous;
+                    node = node == null ? list.First : node.Next;
+                    for (; node != null && _captured.Count < MaxSamples; node = node.Next)
+                    {
+                        _captured.AddLast(node.Value);
+                        _lastTime = node.Value.time;
+                    }
+                }
+                if (player && player.finishedRace.Value) _capturing = false; // the run ended at the finish line
+                if (_captured.Count >= MaxSamples) _capturing = false;
+            }
+            catch (Exception e)
+            {
+                _capturing = false;
+                LogOnce("tick", $"[Editor] recap: copying the game's run recording failed (logged once): {e.Message}");
+            }
+        }
+
+        public void EndCapture()
+        {
+            _capturing = false;
+            _source = null;
+        }
+
+        /// <summary>Shows the captured run with the game's recap display. False if there is nothing to show or it failed.</summary>
+        public bool Show(PlayerData player)
+        {
+            Hide();
+            if (!player || _captured.Count < 2) return false;
+            PlayerRaceRecapDisplay display = null;
+            var net = player.playerNetworking;
+            bool swapped = false;
+            try
+            {
+                var gm = GameManager.instance;
+                var displays = gm ? gm.playerRaceRecapDisplays : null;
+                int i = player.playerIndex.Value;
+                if (displays == null || i < 0 || i >= displays.Length || !displays[i]) throw new InvalidOperationException($"no race recap display for player {i}");
+                if (!net) throw new InvalidOperationException("the player has no PlayerNetworking");
+                display = displays[i];
+                var ghost = PlayerGhostUtils.CreateGhost(player, _captured);
+                if (ghost.ghostContents == null || ghost.ghostContents.Length < 2)
+                {
+                    LogInfoOnce("still", "[Editor] recap: the car did not move during the test drive; nothing to replay");
+                    return false;
+                }
+                display.Hide(); // Display returns early while something is shown (PlayerRaceRecapDisplay.cs:44-47)
+                _prevGhost = net.ghost;
+                net.ghost = ghost;
+                swapped = true;
+                _ourContents = ghost.ghostContents;
+                _player = player;
+                _display = display;
+                display.Display(player, ghost.duration);
+                if (display.lineRenderer && display.lineRenderer.positionCount == 0) throw new InvalidOperationException("the recap line is empty");
+                Plugin.Log.LogInfo($"[Editor] recap: showing the test-drive run ({ghost.ghostContents.Length} samples, {ghost.duration:0.0} s) with the game's race recap");
+                return true;
+            }
+            catch (Exception e)
+            {
+                LogOnce("show", $"[Editor] recap: the game's race recap failed (logged once): {e}");
+                // Display may have thrown half-way (ghost car active, nothing marked shown): undo what it did.
+                try { display?.Hide(); } catch { }
+                try
+                {
+                    var car = display && GhostCarField != null ? GhostCarField.GetValue(display) as GhostCarController : null;
+                    if (car) { car.Stop(); car.gameObject.SetActive(false); }
+                    if (display && display.lineRenderer) display.lineRenderer.positionCount = 0;
+                }
+                catch { }
+                if (swapped) RestoreGhost();
+                _display = null;
+                _player = null;
+                _ourContents = null;
+                return false;
+            }
+        }
+
+        /// <summary>Hides the line and the ghost car and gives the player its own ghost back. Keeps the captured run.</summary>
+        public void Hide()
+        {
+            if (!_display && _player == null) return;
+            try { if (_display) _display.Hide(); }
+            catch (Exception e)
+            {
+                // E.g. the ghost car went with an unloaded scene (Hide's '?.' does not see a destroyed object). Leave the
+                // display as Hide would, or the game's next Display returns early (PlayerRaceRecapDisplay.cs:44-47).
+                LogOnce("hide", $"[Editor] recap: hiding the game's race recap failed, cleared by hand (logged once): {e.Message}");
+                try
+                {
+                    if (_display.lineRenderer) _display.lineRenderer.positionCount = 0;
+                    var car = GhostCarField?.GetValue(_display) as GhostCarController;
+                    if (car) car.gameObject.SetActive(false);
+                    DisplayedField?.SetValue(_display, false);
+                }
+                catch (Exception e2) { LogOnce("hide2", $"[Editor] recap: clearing the race recap by hand failed (logged once): {e2.Message}"); }
+            }
+            RestoreGhost();
+            _display = null;
+            _player = null;
+            _ourContents = null;
+        }
+
+        /// <summary>Hides and forgets the run.</summary>
+        public void Clear()
+        {
+            Hide();
+            _captured.Clear();
+            _capturing = false;
+            _source = null;
+            _lastTime = double.NegativeInfinity;
+        }
+
+        private void RestoreGhost()
+        {
+            try
+            {
+                var net = _player ? _player.playerNetworking : null;
+                if (net && _ourContents != null && ReferenceEquals(net.ghost.ghostContents, _ourContents)) net.ghost = _prevGhost;
+            }
+            catch (Exception e) { LogOnce("restore", $"[Editor] recap: restoring the player's ghost failed (logged once): {e.Message}"); }
+            _prevGhost = default;
+        }
+
+        private static void LogOnce(string key, string msg)
+        {
+            if (Logged.Add(key)) Plugin.Log.LogWarning(msg);
+        }
+
+        private static void LogInfoOnce(string key, string msg)
+        {
+            if (Logged.Add(key)) Plugin.Log.LogInfo(msg);
         }
     }
 }

@@ -204,6 +204,14 @@ namespace MapEditor.Editor.UI
             }
             if (!rotChanged && !posChanged) return;
             var rot = Quaternion.Euler(euler);
+            // A rotation-only edit turns the piece about its visual centre (E7), so it does not swing round its
+            // pivot corner; a typed position is kept as typed.
+            if (rotChanged && !posChanged)
+            {
+                var c = CentrePivot.LocalCentre(PieceCatalog.Instance, p.Piece, HostLevelAdapter.ToVec(p.Scale));
+                var moved = CentrePivot.WithRotation(oldPos, oldRot, c, rot);
+                if ((moved - oldPos).sqrMagnitude > 1e-12f) { pos = moved; posChanged = true; }
+            }
             var after = new Pose
             {
                 Pos = posChanged ? new[] { pos.x, pos.y, pos.z } : p.Pos,

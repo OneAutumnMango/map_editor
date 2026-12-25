@@ -166,6 +166,7 @@ namespace MapEditor.Editor
                     Placement?.Tick(Time.unscaledDeltaTime);
                     Camera?.Tick(Input);
                     if (Input.ClearTrail) Drive.ClearTrail();
+                    if (Input.ResetGhostsPressed && Placement != null) Drive.ResetGhosts(Placement.Position);
                     if (Input.ToggleGrid && Placement != null)
                     {
                         Placement.GridOn = !Placement.GridOn;
@@ -543,6 +544,7 @@ namespace MapEditor.Editor
             if (Scene == null) Scene = new LiveScene(PieceCatalog.Instance);
             Session = new EditSession(doc);
             SessionFile = file;
+            Step("trail", () => Drive?.ForgetTrail()); // the replay belongs to the previous map
             try
             {
                 if (build)
@@ -708,6 +710,7 @@ namespace MapEditor.Editor
             var placement = Placement;
             Placement = null;
             Step("placement", () => placement?.Dispose());
+            Step("trail", () => Drive?.ForgetTrail()); // the replay must not stay up in a normal race
 
             _suspended = null;
             ReleaseCameraAndInput();

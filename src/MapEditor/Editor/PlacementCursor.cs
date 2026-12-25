@@ -10,6 +10,7 @@ using Obstacles;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using Utils.Inputs;
 using UObject = UnityEngine.Object;
 using Pose = MapEditor.Format.Pose;
 
@@ -24,8 +25,10 @@ namespace MapEditor.Editor
     /// The placement cursor (spec "Architecture", spike §8). Reproduces <c>Obstacles.Obstacle</c>'s movement on an
     /// invisible target: camera-relative XZ at speed × 2 and Y at speed × 1, the speed cycle, Shift surface snap
     /// (ray down 11 m from 1 m above), the R quarter turn (0.75 s BackOut tween), numpad yaw/pitch and
-    /// rotate-while-held. The shown pose follows the target through the game's second-order easing (position;
-    /// rotation is hard-locked as in <c>Obstacle.OnValidate</c>). Grid/angle snap (ours) and anchor snap
+    /// the game's rotation sphere (hold EnableRotation, drag with Grab; E7). Every rotation turns the piece about its
+    /// visual centre (<see cref="CentrePivot"/>), as the game does for obstacles with a centre (Obstacle.RotateY,
+    /// Obstacle.cs:636-648). The shown pose follows the target through the game's second-order easing (the centre
+    /// is eased; rotation is hard-locked as in <c>Obstacle.OnValidate</c>). Grid/angle snap (ours) and anchor snap
     /// (<see cref="Snap.Anchor"/>) apply on top.
     /// <list type="bullet">
     /// <item><b>Place</b>: a ghost of <see cref="CurrentPieceId"/>; holding place 0.5 s runs <see cref="AddPiece"/>.</item>
@@ -42,7 +45,8 @@ namespace MapEditor.Editor
         public const int SurfaceMask = 1 << 0; // brief: layer 0
         public const float QuarterTurnSeconds = 0.75f;
         public const float EaseFrequency = 2f, EaseDamping = 1f; // EasedPosition defaults
-        public const float MouseRotateScale = 0.035f; // Obstacle.HandleMouseOrbitalInputs
+        public const float MouseRotateScale = 0.035f; // Obstacle.HandleMouseOrbitalInputs (applied in EditorInput)
+        public const float MinSphereRadius = 3.5f;    // InputsUtils.GetObstacleBoundingSphere
         public const float DeathPlaneBelowFog = 3.5f; // PlayerNetworking.FixedUpdate
         // ---- ours ----
         public const float AnchorHoldDelay = 0.15f; // Ctrl must be held this long before anchor snap (Ctrl+Z etc.)
@@ -76,6 +80,14 @@ namespace MapEditor.Editor
         private Quaternion _preModRot;
         private Quaternion _tweenFrom, _tweenTo;
         private float _tweenT = -1f;
+        private Vector3 _easedC;    // the centre offset the ease currently carries (ComputeOutput/Ease)
+        private Vector3 _angleAdj;  // position change from the angle snap keeping the centre (ComputeOutput)
+
+        // Rotation sphere (E7): Obstacle's _grabSphere, _previousGrabPosition, _startGrabPosition, _isGrabbing.
+        private readonly RotationSphere _sphere = new RotationSphere();
+        private bool _sphereOn, _wasGrabbing;
+        private InputsUtils.Sphere _grabSphere;
+        private Vector3 _grabPrev, _grabStart;
 
         private int _drivenIndex = -1;          // MoveSelected: piece being driven
         private Vector3 _lastPos;               // ... and its last committed / seen pose
@@ -138,6 +150,7 @@ namespace MapEditor.Editor
             set
             {
                 if (_mode == value) return;
+                EndSphere();
                 ReleaseDriven();
                 _mode = value;
                 _drivenIndex = -1;
@@ -200,7 +213,7 @@ namespace MapEditor.Editor
                 Speed = Speed == CursorSpeed.Slow ? CursorSpeed.Standard : Speed == CursorSpeed.Standard ? CursorSpeed.Fast : CursorSpeed.Slow;
                 Plugin.Log.LogInfo($"[Editor] speed: {Speed} ({MoveSpeed} m/s)");
             }
-            if (_in.ClickPressed)
+            if (_in.ClickPressed && !_in.RotateHeld) // while rotating, LMB is the sphere's Grab
             {
                 if (!Picker.PointerOverUi()) Pick();
                 else Plugin.Log.LogInfo("[Editor] click ignored: the pointer is over UI");
@@ -322,14 +335,20 @@ namespace MapEditor.Editor
             var fwd = _cam != null ? _cam.Forward : Vector3.forward;
             var camRight = right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
 
+            // Rotation sphere for pieces (the game's Free rotation type); markers keep the plain yaw (VerticalOnly).
+            bool sphere = _in.RotateHeld && SphereAvailable;
+            if (sphere && !_sphereOn) BeginSphere();
+            else if (!sphere && _sphereOn) EndSphere();
+
             if (_in.RotateHeld)
             {
                 // Rotate-while-held: movement input becomes rotation (Obstacle.MoveHorizontalWithInput ignores it).
-                var v = _in.RotateAxis;
-                var md = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
-                if (md.sqrMagnitude > 0f && (v - md).sqrMagnitude < 0.25f) v *= MouseRotateScale; // mouse delta, as the game
-                v = Vector2.ClampMagnitude(v, 1f);
-                if (Mathf.Abs(v.x) > 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * v.x, Vector3.up));
+                if (_sphereOn) SphereDrag(dt);
+                else
+                {
+                    var v = _in.RotateAxis; // mouse delta already scaled as the game (EditorInput)
+                    if (Mathf.Abs(v.x) > 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * v.x, Vector3.up)); // Obstacle.cs:715-718
+                }
             }
             else
             {
@@ -345,6 +364,7 @@ namespace MapEditor.Editor
                 if (_tweenT >= 0f) _rawRot = _tweenTo;
                 _tweenFrom = _rawRot;
                 _tweenTo = Quaternion.Euler(0f, 90f, 0f) * _rawRot;
+                _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), _tweenTo); // about the centre
                 _rawRot = _tweenTo;
                 _tweenT = 0f;
                 _userMoved = true;
@@ -370,8 +390,10 @@ namespace MapEditor.Editor
             _anchored = false;
         }
 
+        // A world rotation about the piece's centre (the game's RotateX/RotateY with a centre, Obstacle.cs:621-648).
         private void Turn(Quaternion q)
         {
+            _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), q * _rawRot);
             _rawRot = q * _rawRot;
             _userMoved = true;
             _movedByInput = true;
@@ -399,8 +421,12 @@ namespace MapEditor.Editor
 
         private void ComputeOutput(float dt)
         {
-            _outPos = GridOn && !_anchored && GridSize > 0f ? ToV(Snap.Grid(ToVec3(_rawPos), GridSize)) : _rawPos;
-            _outRot = AngleOn && AngleStep > 0f ? SnapAngles(_rawRot) : _rawRot;
+            bool angle = AngleOn && AngleStep > 0f;
+            _outRot = angle ? SnapAngles(_rawRot) : _rawRot;
+            // The angle snap turns about the centre too, so a snapped piece does not jump sideways.
+            var pos = angle ? CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), _outRot) : _rawPos;
+            _angleAdj = pos - _rawPos;
+            _outPos = GridOn && !_anchored && GridSize > 0f ? ToV(Snap.Grid(ToVec3(pos), GridSize)) : pos;
 
             if (_anchorHeld >= AnchorHoldDelay) AnchorSnap();
 
@@ -433,7 +459,7 @@ namespace MapEditor.Editor
             var o = ToV(off.Value);
             if (o.sqrMagnitude < 1e-10f) { _anchored = true; return; }
             _outPos += o;
-            _rawPos = _outPos; // stays joined after Ctrl is released
+            _rawPos = _outPos - _angleAdj; // stays joined after Ctrl is released
             _anchored = true;
             _userMoved = true;
         }
@@ -519,10 +545,15 @@ namespace MapEditor.Editor
             return null;
         }
 
+        // The centre is eased (not the pivot), so a rotation, the quarter-turn tween included, turns the shown piece
+        // about its centre. A change of centre (another piece) shifts the ease so the shown pivot does not jump.
         private void Ease(float dt)
         {
-            _shownPos = _ease.Update(dt, _outPos);
-            if ((_shownPos - _outPos).sqrMagnitude < 1e-6f) { _shownPos = _outPos; _ease.Reset(_outPos); }
+            var c = LocalCentre();
+            if (c != _easedC) { _ease.Shift(_shownRot * (c - _easedC)); _easedC = c; }
+            var targetC = _outPos + _outRot * c;
+            var easedC = _ease.Update(dt, targetC);
+            if ((easedC - targetC).sqrMagnitude < 1e-6f) { easedC = targetC; _ease.Reset(targetC); }
             if (_tweenT >= 0f)
             {
                 _tweenT += dt / QuarterTurnSeconds;
@@ -537,6 +568,7 @@ namespace MapEditor.Editor
                 rot = Quaternion.SlerpUnclamped(from, to, BackOut(_tweenT));
             }
             _shownRot = rot;
+            _shownPos = easedC - rot * c;
         }
 
         private static float BackOut(float t)
@@ -554,7 +586,8 @@ namespace MapEditor.Editor
             _preModRot = rot;
             _tweenT = -1f;
             _userMoved = false;
-            _ease.Reset(pos);
+            _easedC = LocalCentre();
+            _ease.Reset(pos + rot * _easedC);
         }
 
         private void Apply()
@@ -576,7 +609,8 @@ namespace MapEditor.Editor
             bool driving = _mode == CursorMode.MoveSelected && _drivenIndex >= 0 && _drivenIndex < _s.Doc.Pieces.Count;
             // The document gets the target pose; snaps alone wait while a modifier is down (released without a
             // shortcut chord they commit, with one they are reverted).
-            if (driving && _userMoved && (!_modDown || _movedByInput) && !Same(_outPos, _outRot, _lastPos, _lastRot))
+            // A sphere drag commits once, on release (one undo step).
+            if (driving && _userMoved && !_sphereOn && (!_modDown || _movedByInput) && !Same(_outPos, _outRot, _lastPos, _lastRot))
             {
                 var piece = _s.Doc.Pieces[_drivenIndex];
                 var before = new Pose { Pos = piece.Pos, Rot = piece.Rot }; // SetPose copies
@@ -628,6 +662,84 @@ namespace MapEditor.Editor
             };
             _s.Execute(new SetMarkers(m, after)); // copies both
             Plugin.Log.LogInfo($"[Editor] {(_mode == CursorMode.MarkerStart ? "start" : "finish")} marker set at {HostLevelAdapter.V(_outPos)}");
+        }
+
+        // ------------------------------------------------------------ centre pivot and rotation sphere
+
+        /// <summary>The moving piece's centre relative to its pivot, in the pose frame (zero for markers).</summary>
+        private Vector3 LocalCentre()
+        {
+            switch (_mode)
+            {
+                case CursorMode.Place:
+                    return CentrePivot.LocalCentre(_cat, _pieceId, Vector3.one);
+                case CursorMode.MoveSelected when _drivenIndex >= 0 && _drivenIndex < _s.Doc.Pieces.Count:
+                    var p = _s.Doc.Pieces[_drivenIndex];
+                    return CentrePivot.LocalCentre(_cat, p.Piece, HostLevelAdapter.ToVec(p.Scale));
+                default:
+                    return Vector3.zero;
+            }
+        }
+
+        private Vector3 RawCentre() => _rawPos + _rawRot * LocalCentre();
+
+        private bool SphereAvailable =>
+            (_mode == CursorMode.Place && _pieceId != null && _cat.TryGet(_pieceId, out _)) ||
+            (_mode == CursorMode.MoveSelected && _drivenIndex >= 0 && _drivenIndex < _s.Doc.Pieces.Count);
+
+        private float SphereRotateSpeed => Speed == CursorSpeed.Slow ? 0.25f : Speed == CursorSpeed.Fast ? 2f : 1f; // Obstacle.GetRotateSpeed
+
+        private Camera ViewCamera => _cam != null && _cam.Camera ? _cam.Camera : Camera.main;
+
+        // Obstacle.EnableRotation (Obstacle.cs:1090-1123): the sphere around the bounds (radius at least 3.5 m,
+        // InputsUtils.GetObstacleBoundingSphere), the grab point where the camera looks at it from.
+        private void BeginSphere()
+        {
+            _sphereOn = true;
+            var b = MovingBounds(_rawPos, _rawRot);
+            float radius = Mathf.Max(MinSphereRadius, b.HasValue ? b.Value.extents.magnitude : 0f);
+            _grabSphere = new InputsUtils.Sphere(RawCentre(), radius);
+            var cam = ViewCamera;
+            var from = cam ? cam.transform.position : _grabSphere.center + Vector3.up * radius;
+            _grabPrev = _grabStart = _grabSphere.ClosestPoint(from);
+            _wasGrabbing = _in.GrabHeld;
+            _tweenT = -1f; // a running quarter-turn tween would fight the drag
+            _sphere.Show(_grabSphere, _grabStart, _grabPrev, _wasGrabbing, cam, GhostMaterial(false));
+            Plugin.Log.LogInfo($"[Editor] rotation sphere on (radius {radius:0.0} m): hold Grab and move to rotate");
+        }
+
+        /// <summary>Obstacle.DisableRotation (Obstacle.cs:1178-1191). In MoveSelected the drag commits on the next Apply.</summary>
+        private void EndSphere()
+        {
+            if (!_sphereOn) return;
+            _sphereOn = false;
+            _wasGrabbing = false;
+            _sphere.Hide();
+        }
+
+        // Obstacle.Update, Free rotation type (Obstacle.cs:715-746): the grab point slides over the sphere with the
+        // rotate input along the camera's up and right; while Grab is held the piece turns by the arc from the previous
+        // grab point to the new one (InputsUtils.Sphere.GetGrabRotation), about the sphere centre (= the piece centre).
+        private void SphereDrag(float dt)
+        {
+            _grabSphere.center = RawCentre(); // follows a surface snap, as the game re-reads it (Obstacle.cs:738-741)
+            var cam = ViewCamera;
+            var up = cam ? cam.transform.up : Vector3.up;
+            var right = cam ? cam.transform.right : (_cam != null ? _cam.Right : Vector3.right);
+            var v = Vector2.ClampMagnitude(_in.RotateAxis, 1f);
+            var step = (up * v.y + right * v.x) * (SphereRotateSpeed * 5f * dt * 4f);
+            var p = _grabSphere.ClosestPoint(_grabPrev + step);
+            p = _grabSphere.ClampNorthHemisphere(p);
+            bool grabbing = _in.GrabHeld;
+            if (grabbing && !_wasGrabbing) _grabStart = _grabPrev; // Obstacle.Grab (Obstacle.cs:1274-1277)
+            if (grabbing)
+            {
+                var q = _grabSphere.GetGrabRotation(_grabPrev, p);
+                if (Quaternion.Angle(q, Quaternion.identity) > 1e-4f) Turn(q);
+            }
+            _grabPrev = p;
+            _wasGrabbing = grabbing;
+            _sphere.Update(_grabSphere, _grabStart, _grabPrev, grabbing);
         }
 
         // ------------------------------------------------------------ ghost
@@ -780,6 +892,7 @@ namespace MapEditor.Editor
         {
             ReleaseDriven();
             _scene.Synced -= OnSynced;
+            _sphere.Dispose();
             if (_ghost) UObject.Destroy(_ghost);
             if (_startGizmo) UObject.Destroy(_startGizmo);
             if (_finishGizmo) UObject.Destroy(_finishGizmo);
@@ -845,6 +958,9 @@ namespace MapEditor.Editor
             }
 
             public void Reset(Vector3 v) { _value = v; _delta = Vector3.zero; }
+
+            /// <summary>Moves the value (not the target) by <paramref name="d"/>, keeping the velocity.</summary>
+            public void Shift(Vector3 d) => _value += d;
 
             public Vector3 Update(float dt, Vector3 target)
             {

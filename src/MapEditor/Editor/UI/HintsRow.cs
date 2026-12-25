@@ -27,7 +27,8 @@ namespace MapEditor.Editor.UI
         {
             ("Move", "HorizontalAxis"), ("Up / down", "VerticalAxis"), ("Speed", "EnableSpeedUp"),
             ("Surface snap", "EnableSnapToSurface"), ("Anchor snap", "EnableAnchorSnap"), ("Turn 90\u00B0", "QuarterTurnRotation"),
-            ("Rotate", "EnableRotation"), ("Yaw", "RotateWorldY"), ("Pitch", "RotateLocalX"), ("Place (hold)", "PlaceObstacle"),
+            ("Rotate sphere", "EnableRotation"), ("Grab sphere", "Grab"), ("Yaw", "RotateWorldY"), ("Pitch", "RotateLocalX"),
+            ("Place (hold)", "PlaceObstacle"), ("Replay from here", "ResetGhosts"),
         };
 
         public HintsRow(RectTransform root)
@@ -96,7 +97,7 @@ namespace MapEditor.Editor.UI
             string drive;
             try { drive = Plugin.EditorTestDriveKey.Value.ToString(); } catch { drive = "F5"; }
             Hint(_row2, "Test from cursor", new[] { K(null, drive) });
-            Hint(_row2, "Clear trail", new[] { K(kb?.backspaceKey, "Backspace") });
+            Hint(_row2, "Clear replay", new[] { K(kb?.backspaceKey, "Backspace") });
             Hint(_row2, "Exit", new[] { K(null, exit) });
         }
 

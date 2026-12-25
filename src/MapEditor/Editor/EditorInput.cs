@@ -25,9 +25,9 @@ namespace MapEditor.Editor
         // Polled/latched state from the action callbacks.
         private Vector2 _move, _rotateAxis;
         private float _vertical, _yaw, _pitch;
-        private bool _surfaceSnap, _anchorSnap, _rotate, _placing;
+        private bool _surfaceSnap, _anchorSnap, _rotate, _grab, _placing;
         private float _placeStart;
-        private int _speedFrame = -1, _quarterFrame = -1, _placedFrame = -1, _hintsFrame = -1;
+        private int _speedFrame = -1, _quarterFrame = -1, _placedFrame = -1, _hintsFrame = -1, _resetGhostsFrame = -1;
         private bool _hintsAction;
         private static readonly HashSet<string> FailedActions = new HashSet<string>();
 
@@ -49,6 +49,10 @@ namespace MapEditor.Editor
         public bool AnchorSnapHeld => !Blocked && _anchorSnap;
         public bool QuarterTurnPressed => !Blocked && _quarterFrame == Time.frameCount;
         public bool RotateHeld => !Blocked && _rotate;
+        /// <summary>The map's Grab action held (LMB / Space / A): drags the rotation sphere while <see cref="RotateHeld"/> (E7).</summary>
+        public bool GrabHeld => !Blocked && _grab;
+        /// <summary>The map's ResetGhosts action (X / R3) fired this frame: restart the replay ghost near the cursor (E7).</summary>
+        public bool ResetGhostsPressed => !Blocked && _resetGhostsFrame == Time.frameCount;
         public Vector2 RotateAxis => Blocked ? Vector2.zero : _rotateAxis;
         public float YawAxis => Blocked ? 0f : _yaw;
         public float PitchAxis => Blocked ? 0f : _pitch;
@@ -141,8 +145,10 @@ namespace MapEditor.Editor
             Sub(map, "EnableSnapToSurface", c => _surfaceSnap = !c.canceled, true);
             Sub(map, "EnableAnchorSnap", c => _anchorSnap = !c.canceled, true);
             Sub(map, "QuarterTurnRotation", c => _quarterFrame = Time.frameCount, false);
-            Sub(map, "EnableRotation", c => _rotate = !c.canceled, true);
-            Sub(map, "ObstacleRotationHorizontalAxis", c => _rotateAxis = c.canceled ? Vector2.zero : c.ReadValue<Vector2>(), true);
+            Sub(map, "EnableRotation", OnRotate, true);
+            Sub(map, "Grab", c => _grab = !c.canceled, true);
+            Sub(map, "ResetGhosts", c => _resetGhostsFrame = Time.frameCount, false);
+            Sub(map, "ObstacleRotationHorizontalAxis", OnRotateAxis, true);
             Sub(map, "RotateWorldY", c => _yaw = c.canceled ? 0f : c.ReadValue<float>(), true);
             Sub(map, "RotateLocalX", c => _pitch = c.canceled ? 0f : c.ReadValue<float>(), true);
             Sub(map, "PlaceObstacle", OnPlace, true);
@@ -190,7 +196,7 @@ namespace MapEditor.Editor
         {
             _move = _rotateAxis = Vector2.zero;
             _vertical = _yaw = _pitch = 0f;
-            _surfaceSnap = _anchorSnap = _rotate = _placing = false;
+            _surfaceSnap = _anchorSnap = _rotate = _grab = _placing = false;
         }
 
         private void OnPlace(InputAction.CallbackContext c)
@@ -200,9 +206,29 @@ namespace MapEditor.Editor
             if (c.performed) _placedFrame = Time.frameCount;
         }
 
+        // EnableRotation (hold): the camera is locked while it is held, as the game's _cameraBind.SetIsLocked
+        // (Obstacle.cs:1109, :1184); any orbit input already reaching the rig is zeroed when it starts.
+        private void OnRotate(InputAction.CallbackContext c)
+        {
+            bool was = _rotate;
+            _rotate = !c.canceled;
+            if (_rotate && !was) { _mouseOrbiting = false; OrbitReleased?.Invoke(); }
+        }
+
+        // Obstacle.RotateHorizontalWithInput / HandleMouseOrbitalInputs (Obstacle.cs:897-921): a mouse delta is scaled
+        // by 0.035, then clamped to 1.
+        private void OnRotateAxis(InputAction.CallbackContext c)
+        {
+            if (c.canceled) { _rotateAxis = Vector2.zero; return; }
+            var v = c.ReadValue<Vector2>();
+            if (c.control?.device is Mouse) v *= PlacementCursor.MouseRotateScale;
+            _rotateAxis = Vector2.ClampMagnitude(v, 1f);
+        }
+
         private bool _mouseOrbiting;
         private void OnLook(InputAction.CallbackContext c)
         {
+            if (_rotate && !c.canceled) return; // camera locked while rotating
             bool mouse = c.control?.device is Mouse;
             if (mouse && !c.canceled && !OrbitHeld)
             {

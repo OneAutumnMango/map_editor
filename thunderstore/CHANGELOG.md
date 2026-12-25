@@ -6,7 +6,8 @@
 - Palette with a searchable piece tree and thumbnails; selection inspector (position, rotation, scale, surface); Start and Finish markers.
 - Placement uses the game's own obstacle placement controls, with surface, anchor, grid and angle snap, undo / redo, copy, paste and duplicate.
 - New, Load, Save, Save As and Set active. Saved maps use the same format as before (version 1).
-- Test drive from the Start marker or the cursor (F5), with a trail of the driven path.
+- Test drive from the Start marker or the cursor (F5). Back in the editor, the game's own race recap replays the run: its line and a looping ghost car, which X restarts near the cursor. If the recap cannot be shown, the editor draws its own trail instead.
+- Free rotation with the game's rotation sphere (hold RMB / Alt, then grab with LMB / Space and drag). Every rotation turns a piece about its centre.
 - Runs on a custom map never save personal bests or ghosts.
 - New `[Editor]` config entries: `ToggleKey` (F7) and `TestDriveKey` (F5).
 

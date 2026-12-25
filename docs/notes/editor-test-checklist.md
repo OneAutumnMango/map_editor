@@ -27,8 +27,20 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] The wheel zooms in and out (about 15% per notch); numpad +/- zoom smoothly. The wheel over a panel scrolls the
       panel and does not zoom.
 - [ ] W/A/S/D move the ghost relative to the camera, E/Q move it up and down; F cycles slow, standard, fast.
-- [ ] R makes a quarter turn; numpad 7/9 yaw, 1/3 pitch; holding RMB and moving the mouse (or A/D) yaws, and the
-      ghost does not move meanwhile.
+- [ ] R makes a quarter turn; numpad 7/9 yaw, 1/3 pitch. With a large piece whose pivot is a corner (a long road
+      piece), each of these turns it about its middle: the middle stays where it was. The same for a scaled piece
+      in mode Move.
+- [ ] Hold RMB (or Alt) in Place: the game's rotation sphere appears round the ghost, the camera stops orbiting
+      (also with MMB, numpad 4/6/8/2 and the right stick), and W/A/S/D do not move the ghost. Moving the mouse moves
+      the grab marker over the sphere; holding LMB (or Space) and moving turns the ghost freely about its middle.
+      Releasing RMB hides the sphere; LMB with RMB held never selects or deselects a piece.
+- [ ] Sphere in mode Move: drag a selected piece, release RMB: the piece keeps the pose, and one Ctrl+Z undoes the
+      whole drag.
+- [ ] Sphere with Angle snap on: the ghost turns in steps while dragging and keeps the snapped angle; its middle
+      does not jump.
+- [ ] Modes Start and Finish: holding RMB and moving the mouse (or A/D) yaws the marker, no sphere.
+- [ ] Inspector: change only a rotation value of a corner-pivoted piece: it turns about its middle (its position
+      fields change); change position and rotation together: the typed position is kept.
 - [ ] Shift drops the ghost onto the surface below. Ctrl near a piece (within 2 m) joins it flush against a side.
 - [ ] Gamepad: left stick moves, right stick orbits, Start (hold) places.
 
@@ -85,15 +97,26 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 ## 6. Test drive
 
 - [ ] Test drive with no pieces, or without Start and Finish, is refused with a toast.
-- [ ] Test drive: the car is at the Start marker facing its arrow, drives normally, and the finish works. A trail
-      follows it.
+- [ ] Test drive: the car is at the Start marker facing its arrow, drives normally, and the finish works. No line
+      is drawn while driving.
 - [ ] F5: the car drops at the cursor, facing the ghost's way.
-- [ ] F7 or F5 returns to the editor with the same cursor, camera, piece, mode and snaps; the trail is visible.
-- [ ] Test drive, F7, test drive, F7: one copy of each piece, no doubled colliders, one car, no exceptions.
-- [ ] Drive off the map: respawn, and the trail starts a new line.
+- [ ] F7 or F5 returns to the editor with the same cursor, camera, piece, mode and snaps. The game's race recap
+      shows the run: its line in the car's colours, and a ghost car that drives the run and loops. The log says
+      "recap: showing the test-drive run" (if it says the recap failed, the editor's own trail shows instead:
+      report it).
+- [ ] Back in the editor, move the cursor next to a point of the line and press X: the ghost car restarts from
+      there. X with no replay shows a toast.
+- [ ] Stop a test drive half-way (F7 before the finish): the partial run is replayed.
+- [ ] Test drive, F7, test drive, F7: one copy of each piece, no doubled colliders, one car, one ghost car, no
+      exceptions. The second test drive hides the first replay while driving; back in the editor only the new run
+      shows.
+- [ ] Drive off the map: respawn; back in the editor the replay starts from the respawn (as the game's recap does).
 - [ ] Cross the finish in a test drive: no results panel, the car returns to the start and counts down, the timer
-      stays shown as forbidden.
-- [ ] Backspace and "Clear trail" remove the trail.
+      stays shown as forbidden. Back in the editor the replay ends at the finish line.
+- [ ] Backspace and "Clear trail" remove the replay (line and ghost car).
+- [ ] With a replay showing: New, Load and F7 (closing the editor) each remove it; it never shows in a normal race
+      afterwards, and the game's own recap in a party obstacle phase still works.
+- [ ] No new file under `ghosts/` after any of the above.
 
 ## 7. Active map and records
 
