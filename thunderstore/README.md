@@ -51,6 +51,7 @@ Editor keys (mouse and keyboard):
 | Undo / redo | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) |
 | Copy / paste / duplicate the selected piece | Ctrl+C / Ctrl+V / Ctrl+D |
 | Delete the selected piece | Delete |
+| Grid snap on / off | G |
 | Smaller / bigger grid | [ / ] |
 | Collapse the palette | Tab |
 | Save | Ctrl+S |

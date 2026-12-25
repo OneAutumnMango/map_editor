@@ -166,6 +166,11 @@ namespace MapEditor.Editor
                     Placement?.Tick(Time.unscaledDeltaTime);
                     Camera?.Tick(Input);
                     if (Input.ClearTrail) Drive.ClearTrail();
+                    if (Input.ToggleGrid && Placement != null)
+                    {
+                        Placement.GridOn = !Placement.GridOn;
+                        Plugin.Log.LogInfo($"[Editor] grid: {(Placement.GridOn ? $"on ({Placement.GridSize} m)" : "off")}");
+                    }
                     if (Session != null && Session.Dirty && !InitLevelPatch.EditorOverride) ArmOverride("unsaved edits");
                 }
                 else if (Mode == EditorMode.TestDrive) Drive.Tick();
@@ -173,7 +178,14 @@ namespace MapEditor.Editor
             catch (Exception e)
             {
                 if (!_loggedUpdateError) { _loggedUpdateError = true; Plugin.Log.LogError($"[Editor] editor frame failed, leaving the editor: {e}"); }
+                bool wasOpen = Mode != EditorMode.Off;
                 Exit();
+                // After Exit: the toast has its own overlay canvas, independent of the (now hidden) editor canvas.
+                if (wasOpen)
+                {
+                    try { UI.Toast.Show("The editor hit an error and closed (see LogOutput.log)", 6); }
+                    catch (Exception te) { Plugin.Log.LogWarning($"[Editor] error toast failed: {te.Message}"); }
+                }
             }
         }
 
@@ -362,6 +374,7 @@ namespace MapEditor.Editor
                 reason = $"entering failed ({e.Message})";
                 return false;
             }
+            _loggedUpdateError = false; // a new session logs its first frame error again
             SetMode(EditorMode.Editing);
             Plugin.Log.LogInfo($"[Editor] opened (previous action map '{Input.PreviousMap}', camera {(Camera.IsFallback ? "free fallback" : "obstacle rig")})");
             return true;

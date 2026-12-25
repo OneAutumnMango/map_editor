@@ -132,6 +132,24 @@ namespace MapEditor.Editor
             var refused = MapFileRules.CheckSaveTarget(id, userDir, origin, repoPath, File.Exists, out var target);
             if (refused != null) { Toast.Show("Can't save: " + refused, 6); return; }
 
+            // Write a copy carrying the new id (and the build stamp); the edited document changes only after the
+            // write succeeded, so a failed save leaves it exactly as it was.
+            string gameBuild = string.IsNullOrEmpty(doc.GameBuild) ? Application.buildGUID : doc.GameBuild;
+            try
+            {
+                var copy = MapFileRules.Snapshot(doc);
+                copy.Id = id;
+                copy.GameBuild = gameBuild;
+                string json = MapSerializer.Save(copy);
+                MapSerializer.Load(json); // what is written must load back
+                MapFileRules.WriteAtomic(target, json);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Editor] saving '{id}' to {target} failed: {e}");
+                Toast.Show($"Can't save: {e.Message}", 6);
+                return;
+            }
             if (id != doc.Id)
             {
                 var before = MapMeta.From(doc);
@@ -139,20 +157,7 @@ namespace MapEditor.Editor
                 after.Id = id;
                 s.Execute(new SetMeta(before, after)); // one undo step
             }
-            if (string.IsNullOrEmpty(doc.GameBuild)) doc.GameBuild = Application.buildGUID;
-
-            try
-            {
-                string json = MapSerializer.Save(doc);
-                MapSerializer.Load(json); // what is written must load back
-                MapFileRules.WriteAtomic(target, json);
-            }
-            catch (Exception e)
-            {
-                Plugin.Log.LogError($"[Editor] saving '{doc.Id}' to {target} failed: {e}");
-                Toast.Show($"Can't save: {e.Message}", 6);
-                return;
-            }
+            doc.GameBuild = gameBuild;
             s.MarkSaved();
             _ctrl.SessionFile = target;
             Plugin.Log.LogInfo($"[Editor] saved '{doc.Id}' ({doc.Pieces.Count} pieces) to {target}");

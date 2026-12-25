@@ -403,8 +403,12 @@ namespace MapEditor.Editor.UI
             {
                 try
                 {
-                    if (h.Group) UnityEngine.Object.Destroy(h.Group);
-                    if (h.Shared) h.Shared.alpha = h.Alpha;
+                    // Immediately: a Hide in the same frame (test drive refused, back to editing) must not find and
+                    // bind to a group that is about to die at the end of the frame.
+                    if (h.Group) UnityEngine.Object.DestroyImmediate(h.Group);
+                    // The game's own group: put our saved alpha back only if it still holds our override (the game
+                    // may have tweened it meanwhile).
+                    if (h.Shared && h.Shared.alpha == 0f) h.Shared.alpha = h.Alpha;
                     if (h.Raycaster) h.Raycaster.enabled = true;
                 }
                 catch (Exception e) { UiKit.LogOnce("hudRestore", $"[Editor] restoring a game canvas failed (logged once): {e.Message}"); }

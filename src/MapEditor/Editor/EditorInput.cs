@@ -67,6 +67,8 @@ namespace MapEditor.Editor
         public bool Delete => Key(k => k.deleteKey.wasPressedThisFrame);
         public bool Save => Key(k => Ctrl(k) && k.sKey.wasPressedThisFrame);
         /// <summary>Backspace: clear the test-drive trail (E5). Not in the ObstaclePlacement map.</summary>
+        /// <summary>G: toggle grid snap (the spec's key; same as the map panel's Grid button). Not with Ctrl.</summary>
+        public bool ToggleGrid => Key(k => k.gKey.wasPressedThisFrame && !Ctrl(k));
         public bool ClearTrail => Key(k => k.backspaceKey.wasPressedThisFrame && !Ctrl(k));
         /// <summary>Tab: show or hide the palette (E4).</summary>
         public bool TogglePalette => Key(k => k.tabKey.wasPressedThisFrame && !Ctrl(k));
@@ -97,7 +99,8 @@ namespace MapEditor.Editor
 
         // ------------------------------------------------------------ mouse
         public Vector2 MousePos => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-        public bool ClickPressed => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+        /// <summary>LMB press frame; false while a text field has focus (that click only ends the edit, it never picks).</summary>
+        public bool ClickPressed => !_uiHasTextFocus && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
         /// <summary>MMB held: the camera orbits only then, because LMB picks (spec, spike §8 notes).</summary>
         public bool OrbitHeld => Mouse.current != null && Mouse.current.middleButton.isPressed;
 

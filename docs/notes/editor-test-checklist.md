@@ -43,6 +43,7 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] Mode Move: hold Ctrl near a neighbour, press Z, release: exactly one undo, no anchor snap, redo still works.
 - [ ] Modes Start and Finish: hold Enter sets the green and red markers; Ctrl+Z undoes and the cursor follows.
 - [ ] Moving the ghost below the level's fog plane tints it invalid and placing is refused.
+- [ ] G toggles grid snap on and off, the same as the Grid button (Ctrl+G and G while typing in a field do nothing).
 - [ ] Grid on: 1 m steps; `[` `]` and the size button change the step. Angle on: 15 degree steps; the button cycles.
       Grid and angle work independently.
 - [ ] Undo/redo, interleaved: place 2 pieces, move 1, change a surface, delete the other, paste. Then Ctrl+Z until
@@ -53,12 +54,14 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 
 - [ ] Palette: the tree expands, cards are in 3 columns inside the panel, thumbnails fill in (report blank or black
       ones). Clicking a card changes the ghost and switches to Place.
-- [ ] Search for a code or track name. While typing, movement keys, F, R, Enter, T, Tab, Delete, Backspace,
+- [ ] Search for a code or track name. While typing, movement keys, F, R, G, Enter, T, Tab, Delete, Backspace,
       Ctrl+Z/C/V/D, `[` `]`, F5 and F7 do nothing to the editor.
 - [ ] Repeat the previous check while typing in one of the inspector's number fields.
 - [ ] Tab (or the arrow button) collapses and restores the palette. T hides and shows the hints row.
 - [ ] Inspector: edit position, rotation, scale and surface of a piece; each undoes in one step. Scale 0 is refused.
       "Delete piece" removes it.
+- [ ] Click another piece while a field is focused: the edit goes to the original piece, and the clicked piece is not
+      changed (and is not selected by that click).
 - [ ] Name field: clicking selects all; the id follows the name. An invalid id ("A B") is refused. Depth takes
       numbers only.
 - [ ] After clicking a button, holding Enter places a piece and does not press the button again.

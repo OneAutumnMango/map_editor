@@ -85,6 +85,7 @@ namespace MapEditor.Editor.UI
             Hint(_row2, "Copy / paste / duplicate", new[] { K(kb?.ctrlKey, "Ctrl"), K(kb?.cKey, "C"), K(kb?.vKey, "V"), K(kb?.dKey, "D") });
             Hint(_row2, "Delete", new[] { K(kb?.deleteKey, "Del") });
             Hint(_row2, "Save", new[] { K(kb?.ctrlKey, "Ctrl"), K(kb?.sKey, "S") });
+            Hint(_row2, "Grid", new[] { K(kb?.gKey, "G") });
             Hint(_row2, "Grid size", new[] { K(kb?.leftBracketKey, "["), K(kb?.rightBracketKey, "]") });
             Hint(_row2, "Palette", new[] { K(kb?.tabKey, "Tab") });
             var hints = input.FindPlacementAction("ToggleInputHints");

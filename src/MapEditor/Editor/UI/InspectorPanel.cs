@@ -30,6 +30,9 @@ namespace MapEditor.Editor.UI
         private readonly List<string> _surfaceNames = new List<string>(); // index 0 = default (null)
         private EditorController _ctrl;
         private int _shownIndex = -2;
+        // The piece a focused field edits, recorded when the field gains focus: a click elsewhere can change the
+        // selection before the field's end-edit commits, and the commit must still go to this piece.
+        private PieceRef _editPiece;
         private string _shownDefault;
 
         public InspectorPanel(RectTransform root)
@@ -104,7 +107,11 @@ namespace MapEditor.Editor.UI
         {
             _ctrl = ctrl;
             var s = ctrl.Session;
-            int sel = s?.Selected ?? -1;
+            bool focused = AnyFieldFocused();
+            if (!focused) _editPiece = null;
+            else if (_editPiece == null && s != null && s.Selected is int fs && fs >= 0 && fs < s.Doc.Pieces.Count)
+                _editPiece = s.Doc.Pieces[fs];
+            int sel = Target(s);
             bool has = s != null && sel >= 0 && sel < s.Doc.Pieces.Count;
             if (_body.activeSelf != has) _body.SetActive(has);
             if (_none.gameObject.activeSelf == has) _none.gameObject.SetActive(!has);
@@ -147,11 +154,31 @@ namespace MapEditor.Editor.UI
             return true;
         }
 
+        // The piece the fields belong to: the recorded edit target while a field is being edited (by reference, so
+        // index shifts are followed; -1 when it was removed), else the selection.
+        private int Target(EditSession s)
+        {
+            if (s == null) return -1;
+            if (_editPiece != null) return s.Doc.Pieces.IndexOf(_editPiece);
+            return s.Selected ?? -1;
+        }
+
+        private bool AnyFieldFocused()
+        {
+            foreach (var arr in new[] { _pos, _rot, _scale })
+                foreach (var f in arr)
+                    if (f && f.isFocused) return true;
+            return false;
+        }
+
         private bool Selected(out EditSession s, out int sel)
         {
             s = _ctrl?.Session;
-            sel = s?.Selected ?? -1;
-            return s != null && sel >= 0 && sel < s.Doc.Pieces.Count;
+            sel = Target(s);
+            bool ok = s != null && sel >= 0 && sel < s.Doc.Pieces.Count;
+            if (!ok && _editPiece != null)
+                Plugin.Log.LogInfo("[Editor] inspector edit dropped: the edited piece no longer exists");
+            return ok;
         }
 
         // ------------------------------------------------------------ commits
