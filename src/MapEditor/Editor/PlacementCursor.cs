@@ -69,6 +69,11 @@ namespace MapEditor.Editor
         private bool _anchored, _shortcutLatch;
         private bool _userMoved; // input changed the target since the last teleport (MoveSelected commits only then)
         private float _anchorHeld;
+        // Modifier hold (Ctrl/Shift/LT/LB): snaps alone do not commit while it is down; a shortcut chord during it
+        // reverts them on release (fix round 1).
+        private bool _modDown, _chordUsed, _movedByInput;
+        private Vector3 _preModPos;
+        private Quaternion _preModRot;
         private Quaternion _tweenFrom, _tweenTo;
         private float _tweenT = -1f;
 
@@ -134,6 +139,7 @@ namespace MapEditor.Editor
             set
             {
                 if (_mode == value) return;
+                ReleaseDriven();
                 _mode = value;
                 _drivenIndex = -1;
                 _anchored = false;
@@ -278,6 +284,7 @@ namespace MapEditor.Editor
         private void FollowSelection()
         {
             int sel = _s.Selected ?? -1;
+            if (sel != _drivenIndex) ReleaseDriven();
             if (sel < 0) { _drivenIndex = -1; return; }
             var piece = _s.Doc.Pieces[sel];
             var pos = HostLevelAdapter.ToVec(piece.Pos);
@@ -295,11 +302,22 @@ namespace MapEditor.Editor
         {
             var kb = Keyboard.current;
             bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
-            bool letter = kb != null && (kb.zKey.isPressed || kb.yKey.isPressed || kb.cKey.isPressed || kb.vKey.isPressed ||
-                                         kb.dKey.isPressed || kb.sKey.isPressed);
-            // Ctrl+Z/Y/C/V/D/S: S and D are also movement and Ctrl is anchor snap. Suppress both until all are released.
-            if (ctrl && letter) _shortcutLatch = true;
-            else if (!ctrl && !letter) _shortcutLatch = false;
+            bool shift = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+            bool letterHeld = kb != null && (kb.zKey.isPressed || kb.yKey.isPressed || kb.cKey.isPressed || kb.vKey.isPressed ||
+                                             kb.dKey.isPressed || kb.sKey.isPressed);
+            bool letterPressed = kb != null && (kb.zKey.wasPressedThisFrame || kb.yKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame ||
+                                                kb.vKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame);
+            // Ctrl+Z/Y/C/V/D/S: S and D are also movement and Ctrl is anchor snap. Latch only when the letter goes
+            // down while Ctrl is already held (D then Ctrl is movement + anchor snap), release when both are up.
+            if (ctrl && letterPressed) _shortcutLatch = true;
+            else if (!ctrl && !letterHeld) _shortcutLatch = false;
+
+            bool modDown = ctrl || shift || _in.AnchorSnapHeld || _in.SurfaceSnapHeld;
+            if (modDown && !_modDown) { _preModPos = _rawPos; _preModRot = _rawRot; _chordUsed = false; }
+            if (_shortcutLatch) _chordUsed = true;
+            if (!modDown && _modDown && _chordUsed) RevertChordSnaps();
+            _modDown = modDown;
+            _movedByInput = false;
 
             Vector2 move = _shortcutLatch ? Vector2.zero : _in.Move;
             float vertical = _shortcutLatch ? 0f : _in.Vertical;
@@ -322,7 +340,7 @@ namespace MapEditor.Editor
             {
                 var projected = Vector3.ProjectOnPlane(right * move.x + fwd * move.y, Vector3.up);
                 var delta = new Vector3(projected.x * MoveSpeed * 2f, vertical * MoveSpeed * 1f, projected.z * MoveSpeed * 2f) * dt;
-                if (delta.sqrMagnitude > 0f) { _rawPos += delta; _anchored = false; _userMoved = true; }
+                if (delta.sqrMagnitude > 0f) { _rawPos += delta; _anchored = false; _userMoved = true; _movedByInput = true; }
             }
             if (_in.YawAxis != 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * _in.YawAxis, Vector3.up));
             if (_in.PitchAxis != 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * _in.PitchAxis, camRight));
@@ -335,15 +353,30 @@ namespace MapEditor.Editor
                 _rawRot = _tweenTo;
                 _tweenT = 0f;
                 _userMoved = true;
+                _movedByInput = true;
             }
 
-            if (_in.SurfaceSnapHeld) SurfaceSnap();
+            if (_in.SurfaceSnapHeld && !_shortcutLatch && !ctrl) SurfaceSnap();
+        }
+
+        // A shortcut chord was used during this modifier hold: undo whatever the snaps did to the target. In
+        // MoveSelected go back to the document pose (only input moves were committed), else to the pre-hold pose.
+        private void RevertChordSnaps()
+        {
+            bool driving = _mode == CursorMode.MoveSelected && _drivenIndex >= 0;
+            var pos = driving ? _lastPos : _preModPos;
+            var rot = driving ? _lastRot : _preModRot;
+            if (Same(pos, rot, _rawPos, _rawRot)) return;
+            _rawPos = pos;
+            _rawRot = rot;
+            _anchored = false;
         }
 
         private void Turn(Quaternion q)
         {
             _rawRot = q * _rawRot;
             _userMoved = true;
+            _movedByInput = true;
             if (_tweenT >= 0f) { _tweenFrom = q * _tweenFrom; _tweenTo = q * _tweenTo; }
         }
 
@@ -458,7 +491,13 @@ namespace MapEditor.Editor
         private void OnSynced(EditChange c)
         {
             if (c.Kind == EditChangeKind.Updated) foreach (int i in c.Indexes) _boundsCache.Remove(i);
-            else if (c.Kind == EditChangeKind.MarkersChanged) RefreshMarkerGizmos();
+            else if (c.Kind == EditChangeKind.MarkersChanged)
+            {
+                // Undo/redo (or our own commit) of the marker being edited: the cursor goes to the document marker.
+                var p = _mode == CursorMode.MarkerStart ? _s.Doc.Markers?.Start : _mode == CursorMode.MarkerFinish ? _s.Doc.Markers?.Finish : null;
+                if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot));
+                RefreshMarkerGizmos();
+            }
             else if (c.Kind != EditChangeKind.MetaChanged) _boundsCache.Clear();
         }
 
@@ -534,16 +573,19 @@ namespace MapEditor.Editor
                 }
             }
 
-            if (_mode == CursorMode.MoveSelected && _userMoved && _drivenIndex >= 0 && _drivenIndex < _s.Doc.Pieces.Count &&
-                !Same(_shownPos, _shownRot, _lastPos, _lastRot))
+            bool driving = _mode == CursorMode.MoveSelected && _drivenIndex >= 0 && _drivenIndex < _s.Doc.Pieces.Count;
+            // The document gets the target pose; snaps alone wait while a modifier is down (released without a
+            // shortcut chord they commit, with one they are reverted).
+            if (driving && _userMoved && (!_modDown || _movedByInput) && !Same(_outPos, _outRot, _lastPos, _lastRot))
             {
                 var piece = _s.Doc.Pieces[_drivenIndex];
                 var before = new Pose { Pos = piece.Pos, Rot = piece.Rot }; // SetPose copies
-                var after = new Pose { Pos = ToArr(_shownPos), Rot = ToArr(_shownRot) };
-                _lastPos = _shownPos;
-                _lastRot = _shownRot;
+                var after = new Pose { Pos = ToArr(_outPos), Rot = ToArr(_outRot) };
+                _lastPos = _outPos;
+                _lastRot = _outRot;
                 _s.Execute(new SetPose(_drivenIndex, before, after)); // consecutive moves merge (EditSession.MergeWindow)
             }
+            if (driving) PoseLive(_drivenIndex, _shownPos, _shownRot); // only the visual eases
 
             if (_mode == CursorMode.MarkerStart || _mode == CursorMode.MarkerFinish)
             {
@@ -574,6 +616,7 @@ namespace MapEditor.Editor
                 AfterAdd(before, $"placed {_pieceId} at {HostLevelAdapter.V(_outPos)}:");
                 return;
             }
+            if (IsInvalid) { Plugin.Log.LogWarning("[Editor] marker refused: below the death plane"); return; }
             var m = _s.Doc.Markers ?? new Markers();
             var pose = new Pose { Pos = ToArr(_outPos), Rot = ToArr(Yaw(_outRot)) };
             var after = new Markers
@@ -735,6 +778,7 @@ namespace MapEditor.Editor
         /// <summary>Destroys the ghost, the marker gizmos and owned materials. The live scene stays.</summary>
         public void Dispose()
         {
+            ReleaseDriven();
             _scene.Synced -= OnSynced;
             if (_ghost) UObject.Destroy(_ghost);
             if (_startGizmo) UObject.Destroy(_startGizmo);
@@ -745,6 +789,24 @@ namespace MapEditor.Editor
         }
 
         // ------------------------------------------------------------ helpers
+
+        // The driven piece's live object shows the eased pose; when it stops being driven it goes back to the
+        // document pose (any snap still waiting on a modifier is dropped).
+        private void ReleaseDriven()
+        {
+            int i = _drivenIndex;
+            if (i < 0 || i >= _s.Doc.Pieces.Count) return;
+            var p = _s.Doc.Pieces[i];
+            PoseLive(i, HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot));
+        }
+
+        private void PoseLive(int index, Vector3 pos, Quaternion rot)
+        {
+            var go = _scene.Get(index);
+            if (!go || !_cat.TryGet(_s.Doc.Pieces[index].Piece, out var t) || t?.Info == null) return;
+            go.transform.localPosition = pos;
+            go.transform.localRotation = rot * t.Info.NativeRotation;
+        }
 
         private static Quaternion Yaw(Quaternion q)
         {

@@ -54,28 +54,27 @@ namespace MapEditor.Editor
                 if (!cam || !_scene.Root) return -1;
                 var ray = cam.ScreenPointToRay(new Vector3(screenPos.x, screenPos.y, 0f));
 
+                // The nearest hit overall decides: a piece is picked, anything else (stock level geometry) occludes.
                 int n = Physics.RaycastNonAlloc(ray, _hits, MaxDistance, PickMask, QueryTriggerInteraction.Ignore);
-                int best = -1;
-                float bestDist = float.MaxValue;
+                float nearest = MaxDistance;
+                Collider nearestCol = null;
                 for (int i = 0; i < n; i++)
+                    if (_hits[i].collider && _hits[i].distance < nearest) { nearest = _hits[i].distance; nearestCol = _hits[i].collider; }
+                if (nearestCol)
                 {
-                    var h = _hits[i];
-                    if (h.distance >= bestDist || !h.collider) continue;
-                    int index = _scene.IndexOf(h.collider.gameObject);
-                    if (index < 0) continue;
-                    best = index;
-                    bestDist = h.distance;
+                    int index = _scene.IndexOf(nearestCol.gameObject);
+                    if (index >= 0) return index;
                 }
-                if (best >= 0) return best;
 
-                // No collider hit: nearest renderer bounds along the ray (collider-less scenery).
-                // Only pieces with no pickable collider, so a click on empty space still selects nothing.
+                // Collider-less pieces (some scenery): nearest renderer bounds along the ray, in front of that hit.
+                int best = -1;
+                float bestDist = nearest;
                 for (int i = 0; i < _scene.Count; i++)
                 {
                     var go = _scene.Get(i);
                     if (!go || HasPickableCollider(go)) continue;
                     var b = LiveScene.WorldBounds(go);
-                    if (b.HasValue && b.Value.IntersectRay(ray, out float d) && d < bestDist && d <= MaxDistance)
+                    if (b.HasValue && b.Value.IntersectRay(ray, out float d) && d < bestDist)
                     {
                         best = i;
                         bestDist = d;

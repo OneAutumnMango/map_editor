@@ -26,6 +26,8 @@ namespace MapEditor.Editor
         private CinemachineBrain _brain;
         private float _zoomHeld; // continuous zoom input (numpad +/-, dpad), -1..1
         private static bool _loggedZoom;
+        private float _zoomCheck = -1f; // distance requested by the last wheel notch, checked next frame (diagnostic)
+        private int _zoomChecks;
         private float _yaw, _pitch = 30f, _distance = DefaultZoom;
         private static bool _loggedRigFailure;
 
@@ -126,10 +128,36 @@ namespace MapEditor.Editor
             if (!_loggedZoom && Mathf.Abs(y) > 0f) { _loggedZoom = true; Plugin.Log.LogInfo($"[Editor] zoom input from {c.control?.path}: {y}"); }
             if (wheel)
             {
-                if (c.performed && Mathf.Abs(y) > 0.0001f) SetDistance(GetDistance() * (y > 0 ? 0.85f : 1f / 0.85f));
+                if (c.performed && Mathf.Abs(y) > 0.0001f)
+                {
+                    SetDistance(GetDistance() * (y > 0 ? 0.85f : 1f / 0.85f));
+                    if (_zoomChecks < 6) _zoomCheck = GetDistance();
+                }
                 return;
             }
             _zoomHeld = Mathf.Clamp(y * 10f, -1f, 1f); // undo Scale(factor=0.1) on the dpad/numpad composites
+        }
+
+        // Diagnostic for "wheel zoom-out stops near the start distance": logs, for the first notches, the distance we
+        // set, what the body holds a frame later, the real camera-to-target distance, and any extension that can pull
+        // the camera in (CinemachineCollider / confiner). Remove once zoom-out is confirmed.
+        private void LogZoomCheck()
+        {
+            float asked = _zoomCheck;
+            _zoomCheck = -1f;
+            _zoomChecks++;
+            try
+            {
+                var body = ActiveBody();
+                var vcam = _rig && _switcher ? _switcher.ActiveObstacleCamera : null;
+                string exts = "";
+                if (vcam)
+                    foreach (var ext in vcam.GetComponents<CinemachineExtension>()) exts += ext.GetType().Name + " ";
+                float real = _cam && _target ? Vector3.Distance(_cam.transform.position, _target.position) : -1f;
+                Plugin.Log.LogInfo($"[Editor] zoom check: set {asked:F1} m, body now {(body ? body.m_CameraDistance.ToString("F1") : "none")}, " +
+                                   $"camera-target {real:F1} m, vcam '{(vcam ? vcam.name : "none")}', extensions: {(exts.Length > 0 ? exts : "none")}");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning($"[Editor] zoom check failed: {e.Message}"); }
         }
 
         private CinemachineFramingTransposer ActiveBody()
@@ -160,6 +188,7 @@ namespace MapEditor.Editor
         public void Tick(EditorInput input)
         {
             if (_zoomHeld != 0f && Enabled) SetDistance(GetDistance() * Mathf.Pow(2.5f, -_zoomHeld * Time.unscaledDeltaTime));
+            if (_zoomCheck >= 0f) LogZoomCheck();
             if (!_free || !_cam || !_target) return;
             var mouse = Mouse.current;
             if (mouse != null)

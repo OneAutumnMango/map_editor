@@ -89,8 +89,13 @@ namespace MapEditor.Editor
         private void DropSession()
         {
             if (Scene == null && Session == null) return;
-            try { Scene?.Detach(); }
-            catch (Exception e) { Plugin.Log.LogError($"[Editor] detaching the live scene failed: {e}"); }
+            try
+            {
+                Scene?.Detach();
+                // Our own root (no built map) goes with the session; an adopted root is the built map and stays.
+                if (Scene != null && !Scene.Adopted && Scene.Root) Destroy(Scene.Root.gameObject);
+            }
+            catch (Exception e) { Plugin.Log.LogError($"[Editor] dropping the live scene failed: {e}"); }
             Scene = null;
             Session = null;
             Picker = null;
