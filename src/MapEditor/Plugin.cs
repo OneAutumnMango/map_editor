@@ -21,6 +21,8 @@ namespace MapEditor
 
         public static ConfigEntry<string> ActiveMap;
         public static ConfigEntry<KeyboardShortcut> ListMapsKey;
+        public static ConfigEntry<KeyboardShortcut> EditorToggleKey;
+        public static ConfigEntry<KeyboardShortcut> EditorTestDriveKey;
 
         private bool _rescanWhenLevelsKnown;
         private bool _reloadingConfig;
@@ -35,11 +37,18 @@ namespace MapEditor
             ListMapsKey = Config.Bind("General", "ListMapsKey", new KeyboardShortcut(KeyCode.F8),
                 "Reloads this config file, rescans the map folders and logs every map found as: id | name | host | file.");
             ActiveMap.SettingChanged += (_, __) => OnActiveMapChanged();
+            EditorToggleKey = Config.Bind("Editor", "ToggleKey", new KeyboardShortcut(KeyCode.F7),
+                "Opens or closes the in-game map editor (solo or local host, in a race; time trial recommended).");
+            EditorTestDriveKey = Config.Bind("Editor", "TestDriveKey", new KeyboardShortcut(KeyCode.F5),
+                "In the editor: test drive the map from the cursor or the start.");
 
             Harmony = new Harmony("slipskid.mapeditor");
             Harmony.PatchAll(typeof(Plugin).Assembly);
             Catalog.LevelHarvester.Init(this);
             Spike.EditorSpike.Init(this); // [Debug] EditorSpike, default off
+            if (Spike.EditorSpike.Enabled.Value)
+                Log.LogWarning("[Debug] EditorSpike is on: its F7/F5 keys clash with the editor's defaults");
+            MapEditor.Editor.EditorController.Init(gameObject);
 
             MapRepository.Instance = new MapRepository();
             Rescan("startup");

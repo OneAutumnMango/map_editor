@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace MapEditor.Editor
+{
+    /// <summary>
+    /// Editor input (spike §1, §2, §8). Borrows the local player's <see cref="PlayerInput"/>: remembers its action map,
+    /// switches it to the game's own "ObstaclePlacement" map (so rebinds and the gamepad keep working) and subscribes
+    /// to its actions. Editor-only keys (grid, undo, copy, ...) are read from <see cref="Keyboard.current"/> on keys
+    /// that map does not use. "Pressed" values are true only on the frame the action fired.
+    /// </summary>
+    public class EditorInput
+    {
+        public const string PlacementMap = "ObstaclePlacement";
+        public const float PlaceHoldSeconds = 0.5f; // PlaceObstacle is Hold(duration=0.5) in PlayerInputs
+
+        private PlayerInput _inputs;
+        private string _prevMap;
+        private bool _uiHasTextFocus;
+        private readonly List<(InputAction a, Action<InputAction.CallbackContext> h, bool all)> _subs =
+            new List<(InputAction, Action<InputAction.CallbackContext>, bool)>();
+
+        // Polled/latched state from the action callbacks.
+        private Vector2 _move, _rotateAxis;
+        private float _vertical, _yaw, _pitch;
+        private bool _surfaceSnap, _anchorSnap, _rotate, _placing;
+        private float _placeStart;
+        private int _speedFrame = -1, _quarterFrame = -1, _placedFrame = -1, _hintsFrame = -1;
+        private bool _hintsAction;
+
+        /// <summary>Camera rig handlers (EditorCamera); LookAround from the mouse is passed only while <see cref="OrbitHeld"/>.</summary>
+        public event Action<InputAction.CallbackContext> LookAround;
+        public event Action<InputAction.CallbackContext> Zoom;
+        public event Action<InputAction.CallbackContext> VerticalZoom;
+        /// <summary>Raised when mouse orbit input stops reaching the rig (MMB released), so the rig can zero its input.</summary>
+        public event Action OrbitReleased;
+
+        public bool Attached => _inputs != null;
+        public string PreviousMap => _prevMap;
+
+        // ------------------------------------------------------------ placement (ObstaclePlacement map)
+        public Vector2 Move => Blocked ? Vector2.zero : _move;
+        public float Vertical => Blocked ? 0f : _vertical;
+        public bool SpeedCyclePressed => !Blocked && _speedFrame == Time.frameCount;
+        public bool SurfaceSnapHeld => !Blocked && _surfaceSnap;
+        public bool AnchorSnapHeld => !Blocked && _anchorSnap;
+        public bool QuarterTurnPressed => !Blocked && _quarterFrame == Time.frameCount;
+        public bool RotateHeld => !Blocked && _rotate;
+        public Vector2 RotateAxis => Blocked ? Vector2.zero : _rotateAxis;
+        public float YawAxis => Blocked ? 0f : _yaw;
+        public float PitchAxis => Blocked ? 0f : _pitch;
+        /// <summary>0..1 while the place action is held (0.5 s), 0 otherwise.</summary>
+        public float PlaceHoldProgress => Blocked || !_placing ? 0f : Mathf.Clamp01((Time.unscaledTime - _placeStart) / PlaceHoldSeconds);
+        public bool PlaceCompleted => !Blocked && _placedFrame == Time.frameCount;
+
+        // ------------------------------------------------------------ editor keys (keyboard, not in the map)
+        public bool Grid => Key(k => k.gKey.wasPressedThisFrame && !Ctrl(k));
+        public bool GridSmaller => Key(k => k.leftBracketKey.wasPressedThisFrame);
+        public bool GridBigger => Key(k => k.rightBracketKey.wasPressedThisFrame);
+        public bool Undo => Key(k => Ctrl(k) && k.zKey.wasPressedThisFrame && !Shift(k));
+        public bool Redo => Key(k => Ctrl(k) && (k.yKey.wasPressedThisFrame || (k.zKey.wasPressedThisFrame && Shift(k))));
+        public bool Copy => Key(k => Ctrl(k) && k.cKey.wasPressedThisFrame);
+        public bool Paste => Key(k => Ctrl(k) && k.vKey.wasPressedThisFrame);
+        public bool Duplicate => Key(k => Ctrl(k) && k.dKey.wasPressedThisFrame);
+        public bool Delete => Key(k => k.deleteKey.wasPressedThisFrame);
+        public bool Save => Key(k => Ctrl(k) && k.sKey.wasPressedThisFrame);
+        /// <summary>The map's ToggleInputHints action (T / L3, rebinds kept); T on the keyboard if the action is missing.</summary>
+        public bool ToggleHints => !_uiHasTextFocus && (_hintsAction ? _hintsFrame == Time.frameCount : Key(k => k.tKey.wasPressedThisFrame));
+
+        /// <summary>
+        /// Set by the UI while a text field has focus: the player's input is deactivated (so W/A/S/D do not move the
+        /// piece) and every editor key reads false. Cleared: input is reactivated on the placement map.
+        /// </summary>
+        public bool UiHasTextFocus
+        {
+            set
+            {
+                if (_uiHasTextFocus == value) return;
+                _uiHasTextFocus = value;
+                if (_inputs == null) return;
+                try
+                {
+                    if (value) _inputs.DeactivateInput();
+                    else { _inputs.ActivateInput(); _inputs.SwitchCurrentActionMap(PlacementMap); }
+                }
+                catch (Exception e) { Plugin.Log.LogError($"[Editor] text focus input switch failed: {e}"); }
+                if (value) ClearState();
+            }
+        }
+
+        // ------------------------------------------------------------ mouse
+        public Vector2 MousePos => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+        public bool ClickPressed => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+        /// <summary>MMB held: the camera orbits only then, because LMB picks (spec, spike §8 notes).</summary>
+        public bool OrbitHeld => Mouse.current != null && Mouse.current.middleButton.isPressed;
+
+        private bool Blocked => _uiHasTextFocus || _inputs == null;
+
+        private bool Key(Func<Keyboard, bool> f)
+        {
+            var kb = Keyboard.current;
+            return kb != null && !_uiHasTextFocus && f(kb);
+        }
+
+        private static bool Ctrl(Keyboard k) => k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed;
+        private static bool Shift(Keyboard k) => k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
+
+        // ------------------------------------------------------------ lifecycle
+
+        /// <summary>Saves the current map name, switches to ObstaclePlacement and subscribes.</summary>
+        public void Attach(PlayerInput inputs)
+        {
+            if (_inputs != null) Detach();
+            _prevMap = inputs.currentActionMap?.name;
+            _inputs = inputs;
+            inputs.ActivateInput();
+            inputs.SwitchCurrentActionMap(PlacementMap); // disables "Player": car inputs get canceled
+            var map = inputs.actions.FindActionMap(PlacementMap);
+            if (map == null) throw new InvalidOperationException($"action map '{PlacementMap}' not found");
+
+            Sub(map, "HorizontalAxis", c => _move = c.canceled ? Vector2.zero : c.ReadValue<Vector2>(), true);
+            Sub(map, "VerticalAxis", c => _vertical = c.canceled ? 0f : c.ReadValue<Vector2>().y, true);
+            Sub(map, "EnableSpeedUp", c => _speedFrame = Time.frameCount, false);
+            Sub(map, "EnableSnapToSurface", c => _surfaceSnap = !c.canceled, true);
+            Sub(map, "EnableAnchorSnap", c => _anchorSnap = !c.canceled, true);
+            Sub(map, "QuarterTurnRotation", c => _quarterFrame = Time.frameCount, false);
+            Sub(map, "EnableRotation", c => _rotate = !c.canceled, true);
+            Sub(map, "ObstacleRotationHorizontalAxis", c => _rotateAxis = c.canceled ? Vector2.zero : c.ReadValue<Vector2>(), true);
+            Sub(map, "RotateWorldY", c => _yaw = c.canceled ? 0f : c.ReadValue<float>(), true);
+            Sub(map, "RotateLocalX", c => _pitch = c.canceled ? 0f : c.ReadValue<float>(), true);
+            Sub(map, "PlaceObstacle", OnPlace, true);
+            Sub(map, "LookAroundXZ", OnLook, true);
+            Sub(map, "Zoom", c => Zoom?.Invoke(c), true);
+            Sub(map, "VerticalZoom", c => VerticalZoom?.Invoke(c), true);
+            _hintsAction = Sub(map, "ToggleInputHints", c => _hintsFrame = Time.frameCount, false);
+        }
+
+        /// <summary>Unsubscribes and restores the saved action map (Player if none). Safe to call twice.</summary>
+        public void Detach()
+        {
+            foreach (var (a, h, all) in _subs)
+            {
+                try { a.performed -= h; if (all) { a.started -= h; a.canceled -= h; } }
+                catch (Exception e) { Plugin.Log.LogError($"[Editor] unsubscribe failed: {e}"); }
+            }
+            _subs.Clear();
+            var inputs = _inputs;
+            _inputs = null;
+            _uiHasTextFocus = false;
+            _hintsAction = false;
+            ClearState();
+            if (inputs == null) return; // also covers a destroyed PlayerInput (Unity null)
+            inputs.ActivateInput();
+            inputs.SwitchCurrentActionMap(string.IsNullOrEmpty(_prevMap) || _prevMap == PlacementMap ? "Player" : _prevMap);
+        }
+
+        /// <summary>
+        /// Called every editor frame: the game re-forces the Player map (RaceCountdown, respawn), so switch back.
+        /// Action subscriptions live on the asset's actions and survive a map switch.
+        /// </summary>
+        public void Reassert()
+        {
+            if (_inputs == null || _uiHasTextFocus) return;
+            if (!_inputs.inputIsActive) _inputs.ActivateInput();
+            if (_inputs.currentActionMap?.name != PlacementMap)
+            {
+                _inputs.SwitchCurrentActionMap(PlacementMap);
+                ClearState();
+            }
+        }
+
+        private void ClearState()
+        {
+            _move = _rotateAxis = Vector2.zero;
+            _vertical = _yaw = _pitch = 0f;
+            _surfaceSnap = _anchorSnap = _rotate = _placing = false;
+        }
+
+        private void OnPlace(InputAction.CallbackContext c)
+        {
+            if (c.started) { _placing = true; _placeStart = Time.unscaledTime; return; }
+            _placing = false;
+            if (c.performed) _placedFrame = Time.frameCount;
+        }
+
+        private bool _mouseOrbiting;
+        private void OnLook(InputAction.CallbackContext c)
+        {
+            bool mouse = c.control?.device is Mouse;
+            if (mouse && !c.canceled && !OrbitHeld)
+            {
+                if (_mouseOrbiting) { _mouseOrbiting = false; OrbitReleased?.Invoke(); }
+                return;
+            }
+            if (mouse) _mouseOrbiting = !c.canceled;
+            if (_uiHasTextFocus && !c.canceled) return;
+            LookAround?.Invoke(c);
+        }
+
+        private bool Sub(InputActionMap map, string action, Action<InputAction.CallbackContext> h, bool all)
+        {
+            var a = map.FindAction(action);
+            if (a == null) { Plugin.Log.LogWarning($"[Editor] action '{PlacementMap}/{action}' not found"); return false; }
+            Action<InputAction.CallbackContext> safe = c =>
+            {
+                try { h(c); }
+                catch (Exception e) { Plugin.Log.LogError($"[Editor] input '{action}' failed: {e}"); }
+            };
+            a.performed += safe;
+            if (all) { a.started += safe; a.canceled += safe; }
+            _subs.Add((a, safe, all));
+            return true;
+        }
+    }
+}
