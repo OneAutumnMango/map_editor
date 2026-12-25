@@ -62,7 +62,7 @@ namespace MapEditor.Editor
                 float nearest = MaxDistance;
                 Collider nearestCol = null;
                 for (int i = 0; i < n; i++)
-                    if (_hits[i].collider && _hits[i].distance < nearest) { nearest = _hits[i].distance; nearestCol = _hits[i].collider; }
+                    if (_hits[i].collider && _hits[i].distance < nearest && !IsGhostCar(_hits[i].collider)) { nearest = _hits[i].distance; nearestCol = _hits[i].collider; }
                 if (nearestCol)
                 {
                     int index = _scene.IndexOf(nearestCol.gameObject);
@@ -91,6 +91,12 @@ namespace MapEditor.Editor
                 return -1;
             }
         }
+
+        /// <summary>
+        /// A collider of a game ghost car (the test-drive replay's <c>GhostCarController</c>, E7): editor raycasts
+        /// (picking, surface snap) look through it.
+        /// </summary>
+        internal static bool IsGhostCar(Collider c) => c && c.GetComponentInParent<global::Player.GhostCarController>();
 
         private static bool HasPickableCollider(GameObject go)
         {

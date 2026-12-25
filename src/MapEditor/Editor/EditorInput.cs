@@ -52,7 +52,7 @@ namespace MapEditor.Editor
         /// <summary>The map's Grab action held (LMB / Space / A): drags the rotation sphere while <see cref="RotateHeld"/> (E7).</summary>
         public bool GrabHeld => !Blocked && _grab;
         /// <summary>The map's ResetGhosts action (X / R3) fired this frame: restart the replay ghost near the cursor (E7).</summary>
-        public bool ResetGhostsPressed => !Blocked && _resetGhostsFrame == Time.frameCount;
+        public bool ResetGhostsPressed => !Blocked && _resetGhostsFrame == Time.frameCount && !Key(Ctrl); // not with Ctrl (shortcut chords)
         public Vector2 RotateAxis => Blocked ? Vector2.zero : _rotateAxis;
         public float YawAxis => Blocked ? 0f : _yaw;
         public float PitchAxis => Blocked ? 0f : _pitch;
@@ -70,9 +70,9 @@ namespace MapEditor.Editor
         public bool Duplicate => Key(k => Ctrl(k) && k.dKey.wasPressedThisFrame);
         public bool Delete => Key(k => k.deleteKey.wasPressedThisFrame);
         public bool Save => Key(k => Ctrl(k) && k.sKey.wasPressedThisFrame);
-        /// <summary>Backspace: clear the test-drive trail (E5). Not in the ObstaclePlacement map.</summary>
         /// <summary>G: toggle grid snap (the spec's key; same as the map panel's Grid button). Not with Ctrl.</summary>
         public bool ToggleGrid => Key(k => k.gKey.wasPressedThisFrame && !Ctrl(k));
+        /// <summary>Backspace: clear the test-drive replay and trail (E5, E7). Not in the ObstaclePlacement map.</summary>
         public bool ClearTrail => Key(k => k.backspaceKey.wasPressedThisFrame && !Ctrl(k));
         /// <summary>Tab: show or hide the palette (E4).</summary>
         public bool TogglePalette => Key(k => k.tabKey.wasPressedThisFrame && !Ctrl(k));

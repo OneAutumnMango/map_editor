@@ -42,6 +42,7 @@ namespace MapEditor.Editor
         {
             var c = _ctrl;
             if (c.Mode != EditorMode.Editing || c.Session == null || !c.Player) return;
+            c.Placement?.FinishDrag(); // a sphere drag in progress is committed before the snapshot
             var doc = c.Session.Doc;
 
             string refuse = FinishedRunReason(c.Player);
@@ -126,6 +127,7 @@ namespace MapEditor.Editor
             _recap.EndCapture();
             _ctrl.ResumeEditing();
             if (_ctrl.Mode != EditorMode.Editing) return;
+            _lostHandled = _reshowTried = false;
             if (_recap.Show(_ctrl.Player))
             {
                 string reset = ResetGhostsKey();
@@ -145,11 +147,52 @@ namespace MapEditor.Editor
         /// </summary>
         public void ResetGhosts(Vector3 position)
         {
-            if (!_recap.Shown) { UI.Toast.Show("No replay to restart: test drive first", 2); return; }
+            if (!_recap.Shown)
+            {
+                UI.Toast.Show(_trail.Visible ? "Replay unavailable (trail only)" : "No replay to restart: test drive first", 2);
+                return;
+            }
             try { GameManager.ResetGhosts(position); }
             catch (Exception e)
             {
                 if (Logged.Add("resetGhosts")) Plugin.Log.LogWarning($"[Editor] ResetGhosts failed (logged once): {e.Message}");
+            }
+        }
+
+        private bool _lostHandled, _reshowTried;
+
+        /// <summary>
+        /// Every Editing frame. The game can hide the replay behind our back: <c>GameManager.ResetPlayers</c> calls
+        /// <c>HideAllPlayerRacingPositions</c> (GameManager.cs:613), e.g. when a round restarts after a finish. Then the
+        /// fallback trail shows at once, and the replay is shown again once (when the game is racing again).
+        /// </summary>
+        public void EditTick()
+        {
+            if (!_recap.Lost) return;
+            if (!_lostHandled)
+            {
+                _lostHandled = true;
+                if (_trail.PointCount > 0) _trail.SetVisible(true);
+                Plugin.Log.LogInfo("[Editor] recap: the game hid the replay (round reset); showing the trail" + (_reshowTried ? "" : " until the race runs again"));
+            }
+            if (_reshowTried) return;
+            try
+            {
+                var gm = GameManager.instance;
+                var p = _ctrl.Player;
+                if (!gm || !gm.networkVariables || gm.networkVariables.state.Value != GameManager.GameState.Racing || !p || p.finishedRace.Value) return;
+                _reshowTried = true;
+                if (_recap.Show(p))
+                {
+                    _trail.SetVisible(false);
+                    _lostHandled = false;
+                    Plugin.Log.LogInfo("[Editor] recap: replay shown again");
+                }
+            }
+            catch (Exception e)
+            {
+                _reshowTried = true;
+                if (Logged.Add("reshow")) Plugin.Log.LogWarning($"[Editor] recap: showing the replay again failed (logged once): {e.Message}");
             }
         }
 
@@ -335,6 +378,9 @@ namespace MapEditor.Editor
             public LineRenderer Line;
             public readonly List<Vector3> Points = new List<Vector3>();
         }
+
+        /// <summary>Shown (not hidden as a mere fallback) and has points.</summary>
+        public bool Visible => _visible && PointCount > 0;
 
         public int PointCount
         {
@@ -533,7 +579,16 @@ namespace MapEditor.Editor
         private static readonly System.Reflection.FieldInfo DisplayedField =
             AccessTools.Field(typeof(PlayerRaceRecapDisplay), "_displayed");
 
-        public bool Shown => _display;
+        /// <summary>Our replay is up: the display is ours and still displayed (the game may have hidden it).</summary>
+        public bool Shown => _display && IsDisplayed(_display);
+        /// <summary>Our replay was hidden by the game (not by us).</summary>
+        public bool Lost => _display && !IsDisplayed(_display);
+
+        private static bool IsDisplayed(PlayerRaceRecapDisplay d)
+        {
+            try { return DisplayedField == null || (bool)DisplayedField.GetValue(d); }
+            catch { return true; }
+        }
         public bool HasRun => _captured.Count > 0 || Shown;
 
         /// <summary>Test drive start: only samples recorded from now on belong to this run.</summary>
@@ -610,6 +665,7 @@ namespace MapEditor.Editor
                 if (displays == null || i < 0 || i >= displays.Length || !displays[i]) throw new InvalidOperationException($"no race recap display for player {i}");
                 if (!net) throw new InvalidOperationException("the player has no PlayerNetworking");
                 display = displays[i];
+                if (!display.gameObject.activeInHierarchy) throw new InvalidOperationException($"race recap display {i} is inactive");
                 var ghost = PlayerGhostUtils.CreateGhost(player, _captured);
                 if (ghost.ghostContents == null || ghost.ghostContents.Length < 2)
                 {

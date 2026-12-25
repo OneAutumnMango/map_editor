@@ -165,6 +165,7 @@ namespace MapEditor.Editor
                     Input.Reassert();
                     Placement?.Tick(Time.unscaledDeltaTime);
                     Camera?.Tick(Input);
+                    Drive.EditTick();
                     if (Input.ClearTrail) Drive.ClearTrail();
                     if (Input.ResetGhostsPressed && Placement != null) Drive.ResetGhosts(Placement.Position);
                     if (Input.ToggleGrid && Placement != null)
@@ -696,6 +697,7 @@ namespace MapEditor.Editor
         public void Exit()
         {
             if (Mode == EditorMode.Off && !_entered) return;
+            Step("drag", () => Placement?.FinishDrag()); // commit a sphere drag before the dirty check below
             // A clean session gives the level back to the ActiveMap (the next rebuild then drops the session);
             // unsaved edits keep the editor's build until saved, discarded or the level reloads.
             if (Session != null && !Session.Dirty && InitLevelPatch.EditorOverride)

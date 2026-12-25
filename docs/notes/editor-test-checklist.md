@@ -35,7 +35,9 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       the grab marker over the sphere; holding LMB (or Space) and moving turns the ghost freely about its middle.
       Releasing RMB hides the sphere; LMB with RMB held never selects or deselects a piece.
 - [ ] Sphere in mode Move: drag a selected piece, release RMB: the piece keeps the pose, and one Ctrl+Z undoes the
-      whole drag.
+      whole drag. Holding RMB mid-drag and switching mode (top bar), pressing F5, or pressing F7 keeps the drag.
+- [ ] Grid on: R, numpad yaw/pitch and the sphere keep the piece's middle in place (no re-snap jump); the next
+      W/A/S/D move snaps it to the grid again.
 - [ ] Sphere with Angle snap on: the ghost turns in steps while dragging and keeps the snapped angle; its middle
       does not jump.
 - [ ] Modes Start and Finish: holding RMB and moving the mouse (or A/D) yaws the marker, no sphere.
@@ -105,7 +107,11 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       "recap: showing the test-drive run" (if it says the recap failed, the editor's own trail shows instead:
       report it).
 - [ ] Back in the editor, move the cursor next to a point of the line and press X: the ghost car restarts from
-      there. X with no replay shows a toast.
+      there. X with no replay shows a toast; Ctrl+X does nothing. Clicking the ghost car does not clear the
+      selection, and Shift (surface snap) never lands the ghost on the ghost car.
+- [ ] With the replay showing, let the game reset the round (e.g. a finished normal run closed from the results):
+      the editor's trail shows at once, the log says "the game hid the replay", and once the race runs again the
+      replay comes back ("replay shown again"). If it does not, X says "Replay unavailable (trail only)".
 - [ ] Stop a test drive half-way (F7 before the finish): the partial run is replayed.
 - [ ] Test drive, F7, test drive, F7: one copy of each piece, no doubled colliders, one car, one ghost car, no
       exceptions. The second test drive hides the first replay while driving; back in the editor only the new run

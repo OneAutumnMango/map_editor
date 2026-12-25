@@ -86,6 +86,9 @@ namespace MapEditor.Editor
         // Rotation sphere (E7): Obstacle's _grabSphere, _previousGrabPosition, _startGrabPosition, _isGrabbing.
         private readonly RotationSphere _sphere = new RotationSphere();
         private bool _sphereOn, _wasGrabbing;
+        // Grid hold: after a rotation the grid snap waits for the next move, so turning about the centre with Grid on
+        // does not re-snap the pivot (which would shift the centre).
+        private bool _rotHold;
         private InputsUtils.Sphere _grabSphere;
         private Vector3 _grabPrev, _grabStart;
 
@@ -354,7 +357,7 @@ namespace MapEditor.Editor
             {
                 var projected = Vector3.ProjectOnPlane(right * move.x + fwd * move.y, Vector3.up);
                 var delta = new Vector3(projected.x * MoveSpeed * 2f, vertical * MoveSpeed * 1f, projected.z * MoveSpeed * 2f) * dt;
-                if (delta.sqrMagnitude > 0f) { _rawPos += delta; _anchored = false; _userMoved = true; _movedByInput = true; }
+                if (delta.sqrMagnitude > 0f) { _rawPos += delta; _anchored = false; _rotHold = false; _userMoved = true; _movedByInput = true; }
             }
             if (_in.YawAxis != 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * _in.YawAxis, Vector3.up));
             if (_in.PitchAxis != 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * _in.PitchAxis, camRight));
@@ -364,6 +367,7 @@ namespace MapEditor.Editor
                 if (_tweenT >= 0f) _rawRot = _tweenTo;
                 _tweenFrom = _rawRot;
                 _tweenTo = Quaternion.Euler(0f, 90f, 0f) * _rawRot;
+                HoldGrid();
                 _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), _tweenTo); // about the centre
                 _rawRot = _tweenTo;
                 _tweenT = 0f;
@@ -382,6 +386,7 @@ namespace MapEditor.Editor
         private void RevertChordSnaps()
         {
             bool driving = _mode == CursorMode.MoveSelected && _drivenIndex >= 0;
+            if (driving && _sphereOn) CommitDragNow(); // the drag is input, not a snap: keep it
             var pos = driving ? _lastPos : _preModPos;
             var rot = driving ? _lastRot : _preModRot;
             if (Same(pos, rot, _rawPos, _rawRot)) return;
@@ -393,6 +398,7 @@ namespace MapEditor.Editor
         // A world rotation about the piece's centre (the game's RotateX/RotateY with a centre, Obstacle.cs:621-648).
         private void Turn(Quaternion q)
         {
+            HoldGrid();
             _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), q * _rawRot);
             _rawRot = q * _rawRot;
             _userMoved = true;
@@ -413,6 +419,7 @@ namespace MapEditor.Editor
                 var h = _hits[i];
                 if (h.distance >= best || !h.collider) continue;
                 if (skip >= 0 && _scene.IndexOf(h.collider.gameObject) == skip) continue;
+                if (Picker.IsGhostCar(h.collider)) continue; // the replay's ghost car is not a surface
                 best = h.distance;
                 point = h.point;
             }
@@ -421,16 +428,29 @@ namespace MapEditor.Editor
 
         private void ComputeOutput(float dt)
         {
-            bool angle = AngleOn && AngleStep > 0f;
-            _outRot = angle ? SnapAngles(_rawRot) : _rawRot;
-            // The angle snap turns about the centre too, so a snapped piece does not jump sideways.
-            var pos = angle ? CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), _outRot) : _rawPos;
-            _angleAdj = pos - _rawPos;
-            _outPos = GridOn && !_anchored && GridSize > 0f ? ToV(Snap.Grid(ToVec3(pos), GridSize)) : pos;
+            OutputPose(out _outPos, out _outRot, out _angleAdj);
 
             if (_anchorHeld >= AnchorHoldDelay) AnchorSnap();
 
             IsInvalid = BelowDeathPlane();
+        }
+
+        /// <summary>The target pose after angle and grid snap (anchor snap excluded).</summary>
+        private void OutputPose(out Vector3 pos, out Quaternion rot, out Vector3 angleAdj)
+        {
+            bool angle = AngleOn && AngleStep > 0f;
+            rot = angle ? SnapAngles(_rawRot) : _rawRot;
+            // The angle snap turns about the centre too, so a snapped piece does not jump sideways.
+            var p = angle ? CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), rot) : _rawPos;
+            angleAdj = p - _rawPos;
+            pos = GridOn && !_anchored && !_rotHold && GridSize > 0f ? ToV(Snap.Grid(ToVec3(p), GridSize)) : p;
+        }
+
+        // First rotation since the last move with Grid on: start from the snapped pose the piece shows, then hold the grid.
+        private void HoldGrid()
+        {
+            if (GridOn && GridSize > 0f && !_anchored && !_rotHold && !_movedByInput) _rawPos = _outPos - _angleAdj;
+            _rotHold = true;
         }
 
         private Quaternion SnapAngles(Quaternion q)
@@ -586,6 +606,7 @@ namespace MapEditor.Editor
             _preModRot = rot;
             _tweenT = -1f;
             _userMoved = false;
+            _rotHold = false;
             _easedC = LocalCentre();
             _ease.Reset(pos + rot * _easedC);
         }
@@ -611,14 +632,7 @@ namespace MapEditor.Editor
             // shortcut chord they commit, with one they are reverted).
             // A sphere drag commits once, on release (one undo step).
             if (driving && _userMoved && !_sphereOn && (!_modDown || _movedByInput) && !Same(_outPos, _outRot, _lastPos, _lastRot))
-            {
-                var piece = _s.Doc.Pieces[_drivenIndex];
-                var before = new Pose { Pos = piece.Pos, Rot = piece.Rot }; // SetPose copies
-                var after = new Pose { Pos = ToArr(_outPos), Rot = ToArr(_outRot) };
-                _lastPos = _outPos;
-                _lastRot = _outRot;
-                _s.Execute(new SetPose(_drivenIndex, before, after)); // consecutive moves merge (EditSession.MergeWindow)
-            }
+                CommitDriven(_outPos, _outRot);
             if (driving) PoseLive(_drivenIndex, _shownPos, _shownRot); // only the visual eases
 
             if (_mode == CursorMode.MarkerStart || _mode == CursorMode.MarkerFinish)
@@ -631,6 +645,28 @@ namespace MapEditor.Editor
                 }
             }
         }
+
+        private void CommitDriven(Vector3 pos, Quaternion rot)
+        {
+            var piece = _s.Doc.Pieces[_drivenIndex];
+            var before = new Pose { Pos = piece.Pos, Rot = piece.Rot }; // SetPose copies
+            var after = new Pose { Pos = ToArr(pos), Rot = ToArr(rot) };
+            _lastPos = pos;
+            _lastRot = rot;
+            _s.Execute(new SetPose(_drivenIndex, before, after)); // consecutive moves merge (EditSession.MergeWindow)
+        }
+
+        // MoveSelected: the sphere drag so far goes to the document now, as one SetPose.
+        private void CommitDragNow()
+        {
+            bool driving = _mode == CursorMode.MoveSelected && _drivenIndex >= 0 && _drivenIndex < _s.Doc.Pieces.Count;
+            if (!driving || !_userMoved) return;
+            OutputPose(out var pos, out var rot, out _);
+            if (!Same(pos, rot, _lastPos, _lastRot)) CommitDriven(pos, rot);
+        }
+
+        /// <summary>Ends a sphere drag now, committing it (before a test drive or closing the editor).</summary>
+        public void FinishDrag() => EndSphere();
 
         private void Place()
         {
@@ -696,6 +732,7 @@ namespace MapEditor.Editor
         private void BeginSphere()
         {
             _sphereOn = true;
+            HoldGrid(); // the sphere sits on the snapped pose the piece shows
             var b = MovingBounds(_rawPos, _rawRot);
             float radius = Mathf.Max(MinSphereRadius, b.HasValue ? b.Value.extents.magnitude : 0f);
             _grabSphere = new InputsUtils.Sphere(RawCentre(), radius);
@@ -708,10 +745,11 @@ namespace MapEditor.Editor
             Plugin.Log.LogInfo($"[Editor] rotation sphere on (radius {radius:0.0} m): hold Grab and move to rotate");
         }
 
-        /// <summary>Obstacle.DisableRotation (Obstacle.cs:1178-1191). In MoveSelected the drag commits on the next Apply.</summary>
+        /// <summary>Obstacle.DisableRotation (Obstacle.cs:1178-1191). In MoveSelected the drag commits right away (one undo step).</summary>
         private void EndSphere()
         {
             if (!_sphereOn) return;
+            CommitDragNow();
             _sphereOn = false;
             _wasGrabbing = false;
             _sphere.Hide();
@@ -890,6 +928,7 @@ namespace MapEditor.Editor
         /// <summary>Destroys the ghost, the marker gizmos and owned materials. The live scene stays.</summary>
         public void Dispose()
         {
+            EndSphere();
             ReleaseDriven();
             _scene.Synced -= OnSynced;
             _sphere.Dispose();
