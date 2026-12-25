@@ -13,7 +13,7 @@ namespace MapEditor.Patches
     /// custom map is built (<see cref="InitLevelPatch.BuiltDoc"/>), the save is skipped and reported as not saved:
     /// the ScoreBoard then neither keeps the ghost nor fires the Steam "beat personal best" event (both are gated on
     /// that result, :210-224). The Steam "beat the game ghost" event (<c>BeatGameGhostTime</c>, :206-208) is skipped
-    /// too. In-run ghost recording (<c>GhostContents</c>) is untouched.
+    /// too. A stock level carrying the editor's live (unbuilt) pieces counts as custom. In-run ghost recording (<c>GhostContents</c>) is untouched.
     /// </summary>
     internal static class CustomMapRecordGuard
     {
@@ -23,7 +23,13 @@ namespace MapEditor.Patches
         {
             get
             {
-                try { return InitLevelPatch.BuiltDoc != null; }
+                try
+                {
+                    if (InitLevelPatch.BuiltDoc != null) return true;
+                    // A stock level changed by the editor's live pieces (an own-root session, nothing built).
+                    var ed = MapEditor.Editor.EditorController.Instance;
+                    return ed && ed.HasLiveEdits;
+                }
                 catch (Exception) { return false; }
             }
         }
@@ -38,7 +44,7 @@ namespace MapEditor.Patches
                 if (!_loggedSave)
                 {
                     _loggedSave = true;
-                    Plugin.Log.LogInfo($"Custom map '{InitLevelPatch.BuiltMapId}' is built: personal-best ghosts are not saved (logged once)");
+                    Plugin.Log.LogInfo($"Custom map '{InitLevelPatch.BuiltMapId ?? "editor live pieces"}' on this level: personal-best ghosts are not saved (logged once)");
                 }
                 return false;
             }

@@ -180,6 +180,7 @@ namespace MapEditor.Editor
         // InGameMenu's InputSystem.onEvent hook calls HideCursor() every 0.1 s outside menus (spike §2): re-show it.
         private void LateUpdate()
         {
+            if (Mode == EditorMode.TestDrive) Drive.LateTick();
             if (Mode != EditorMode.Editing) return;
             if (!Cursor.visible) Cursor.visible = true;
             if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
@@ -213,6 +214,43 @@ namespace MapEditor.Editor
         }
 
         /// <summary>
+        /// The editor is open with a clean session and the level was rebuilt with another map (the ActiveMap decides
+        /// again): edit that build (or a new map on a stock level) instead, so nothing is shown twice.
+        /// </summary>
+        private void FollowBuild(Transform builtRoot)
+        {
+            var settings = Placement != null ? CursorSettings.From(Placement) : null;
+            var placement = Placement;
+            Placement = null;
+            Step("placement", () => placement?.Dispose());
+            var oldRoot = Scene.Root;
+            bool oldOwn = oldRoot && !Scene.Adopted;
+            Scene.Detach();
+            if (oldOwn && oldRoot != builtRoot) { oldRoot.gameObject.SetActive(false); Destroy(oldRoot.gameObject); }
+            var bd = InitLevelPatch.BuiltDoc;
+            if (builtRoot && bd != null)
+            {
+                Session = new EditSession(CloneDoc(bd));
+                var repo = MapEditor.Discovery.MapRepository.Instance;
+                SessionFile = repo != null && repo.TryGet(bd.Id, out var entry) ? entry.FilePath : null;
+                Scene.Attach(Session, builtRoot);
+            }
+            else
+            {
+                Session = new EditSession(NewDoc(Player));
+                SessionFile = null;
+                Scene.Attach(Session, null);
+            }
+            if (Mode == EditorMode.Editing)
+                CreatePlacement(settings?.Rotation ?? Quaternion.identity, settings);
+            Plugin.Log.LogInfo($"[Editor] the level was rebuilt with {(bd != null ? $"map '{bd.Id}'" : "the stock level")}: now editing that");
+            UI.Toast.Show($"The level was rebuilt with {(bd != null ? $"'{bd.Name ?? bd.Id}'" : "the stock level")}: the editor now edits it", 5);
+        }
+
+        /// <summary>True when the editor's live session shows pieces on the loaded level (the level differs from stock).</summary>
+        public bool HasLiveEdits => Session != null && Session.Doc.Pieces.Count > 0 && Scene != null && Scene.Root;
+
+        /// <summary>
         /// Makes the level keep this session's build (the same document reference, so no rebuild) from now on, so a
         /// rescan or round restart does not swap the level under the edits.
         /// </summary>
@@ -236,7 +274,18 @@ namespace MapEditor.Editor
             try
             {
                 if (Session == null) return;
-                if (Mode != EditorMode.Off) { ArmOverride("map list changed while editing"); return; }
+                if (Mode != EditorMode.Off)
+                {
+                    // Open: unsaved edits keep the level; a clean session lets the ActiveMap decide (a rebuild that
+                    // is not the editor's is then followed by OnLevelRebuilt).
+                    if (Session.Dirty) ArmOverride("map list changed with unsaved edits");
+                    else if (InitLevelPatch.EditorOverride)
+                    {
+                        InitLevelPatch.ClearEditorMap();
+                        Plugin.Log.LogInfo("[Editor] ActiveMap/map list changed with a clean session: the ActiveMap decides the next build again");
+                    }
+                    return;
+                }
                 if (!InitLevelPatch.EditorOverride) return;
                 if (Session.Dirty)
                 {
@@ -520,10 +569,14 @@ namespace MapEditor.Editor
 
                 // Not the editor's build and nothing to keep (editor closed, no unsaved edits): let the session go; the
                 // next open starts from whatever the level has now.
-                if (!InitLevelPatch.EditorOverride && Mode == EditorMode.Off && !Session.Dirty)
+                if (!InitLevelPatch.EditorOverride && !Session.Dirty)
                 {
-                    Plugin.Log.LogInfo("[Editor] the level was rebuilt while the editor is closed: dropping the clean editor session");
-                    DropSession();
+                    if (Mode == EditorMode.Off)
+                    {
+                        Plugin.Log.LogInfo("[Editor] the level was rebuilt while the editor is closed: dropping the clean editor session");
+                        DropSession();
+                    }
+                    else FollowBuild(builtRoot);
                     return;
                 }
 
@@ -628,6 +681,13 @@ namespace MapEditor.Editor
         public void Exit()
         {
             if (Mode == EditorMode.Off && !_entered) return;
+            // A clean session gives the level back to the ActiveMap (the next rebuild then drops the session);
+            // unsaved edits keep the editor's build until saved, discarded or the level reloads.
+            if (Session != null && !Session.Dirty && InitLevelPatch.EditorOverride)
+            {
+                InitLevelPatch.ClearEditorMap();
+                Plugin.Log.LogInfo("[Editor] closed with no unsaved changes: the ActiveMap decides the next build again");
+            }
             var was = Mode;
             Mode = EditorMode.Off;
             _entered = false;

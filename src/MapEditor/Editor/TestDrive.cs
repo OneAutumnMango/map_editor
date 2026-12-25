@@ -127,6 +127,23 @@ namespace MapEditor.Editor
             KeepRunForbidden();
         }
 
+        /// <summary>
+        /// Every TestDrive LateUpdate: the timer stays shown as forbidden. RaceCountdown sets it valid again every
+        /// countdown frame (GameModeStateMachineTimeTrial.cs:118), e.g. after a finished test-drive run resets.
+        /// </summary>
+        public void LateTick()
+        {
+            try
+            {
+                var gm = GameManager.instance;
+                if (gm && gm.inGameMenu && gm.inGameMenu.timerMenu) gm.inGameMenu.timerMenu.SetForbidden(forbidden: true);
+            }
+            catch (Exception e)
+            {
+                if (Logged.Add("keepTimerForbidden")) Plugin.Log.LogWarning($"[Editor] test drive: keeping the timer forbidden failed (logged once): {e.Message}");
+            }
+        }
+
         // The time trial clears _hasUsedRewindSpot when a new countdown starts (GameModeStateMachineTimeTrial.cs:125-129),
         // e.g. after a finished test-drive run resets: keep it set for as long as the test drive lasts.
         private static void KeepRunForbidden()
