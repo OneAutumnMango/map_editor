@@ -36,6 +36,7 @@ namespace MapEditor.Editor
             }
             if (Cache.Count > 2048) Cache.Clear();
             Cache[key] = list;
+            Dump(pieceId, scale, list);
             return list;
         }
 
@@ -153,6 +154,19 @@ namespace MapEditor.Editor
             var b = CentrePivot.LocalBox(cat, pieceId, scale);
             if (!b.HasValue) return new List<FacePatch>();
             return FaceSnap.FromBox(new Vec3(b.Value.min.x, b.Value.min.y, b.Value.min.z), new Vec3(b.Value.max.x, b.Value.max.y, b.Value.max.z));
+        }
+
+        // One line per face, once per piece and scale, in the pose frame (debugging the anchor snap).
+        private static void Dump(string pieceId, Vector3 scale, List<FacePatch> faces)
+        {
+            var sb = new System.Text.StringBuilder($"[Editor] faces of '{pieceId}' at scale {scale} (pose frame):");
+            for (int i = 0; i < faces.Count; i++)
+            {
+                var f = faces[i];
+                sb.Append($"\n    {i}: centre ({f.Centre.X:0.00}, {f.Centre.Y:0.00}, {f.Centre.Z:0.00}) normal ({f.Normal.X:0.00}, {f.Normal.Y:0.00}, {f.Normal.Z:0.00}) " +
+                          $"half {f.HalfLength:0.00} x {f.HalfWidth:0.00} along ({f.Axis.X:0.00}, {f.Axis.Y:0.00}, {f.Axis.Z:0.00}) area {f.Area:0.00}");
+            }
+            Plugin.Log.LogInfo(sb.ToString());
         }
 
         private static void LogOnce(string key, string msg)

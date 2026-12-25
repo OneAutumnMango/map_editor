@@ -52,7 +52,16 @@ namespace MapEditor.Format.Editing
     {
         public int Pairs;
         public float Nearest, Distance, RotationDeg, Mismatch, Score;
-        public bool OverRotationCap;
+        /// <summary>Per target piece: why its pairs were rejected.</summary>
+        public TargetStats[] Targets;
+    }
+
+    /// <summary>One target piece's face pairs: tried, behind the target face, beyond reach, over the turn cap, usable; and the closest lowest-corner distance among those in front.</summary>
+    public struct TargetStats
+    {
+        public int Pairs, Behind, Beyond, OverCap, Ok;
+        public float Nearest;
+        public override string ToString() => $"{Pairs} pairs: {Behind} behind, {Beyond} beyond reach, {OverCap} over {FaceSnap.MaxRotation:0}° turn, {Ok} ok; closest corners {(float.IsPositiveInfinity(Nearest) ? "-" : Nearest.ToString("0.00"))} m";
     }
 
     /// <summary>A placed piece and its faces (pose frame).</summary>
@@ -78,15 +87,13 @@ namespace MapEditor.Format.Editing
     /// the moving piece turns so the normals are exactly opposite, twists about the normal to line the dominant edges
     /// up (parallel either way; any 90° for square faces) choosing the twist that turns it least overall, and moves so
     /// the anchors coincide. Each placement is scored: anchor distance + 0.05 m per degree of turn + face mismatch
-    /// (|ln area ratio| × 2 m + |ln aspect ratio| × 1 m); pairs turning more than <see cref="MaxRotation"/> only count
-    /// when nothing else does; the lowest score wins. A ghost roughly lined up with a slope therefore joins end cap to
+    /// (|ln area ratio| × 2 m + |ln aspect ratio| × 1 m); pairs turning more than <see cref="MaxRotation"/> never snap;
+    /// reach grows with the faces (<see cref="Reach"/>); the lowest score wins. A ghost roughly lined up with a slope therefore joins end cap to
     /// end cap with no turn, and two identical slopes form one continuous slope.
     /// </summary>
     public static class FaceSnap
     {
         public const float MaxDistance = 4f;
-        /// <summary>When no pair is within <see cref="MaxDistance"/>, the editor tries again out to this.</summary>
-        public const float FallbackDistance = 10f;
         /// <summary>The moving face must not sit deeper than this behind the target face's plane (no snapping through a piece).</summary>
         public const float FrontMargin = 0.25f;
         public const float TieY = 0.01f;
@@ -464,58 +471,68 @@ namespace MapEditor.Format.Editing
         /// </summary>
         public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, out JoinInfo info)
         {
-            info = new JoinInfo { Nearest = float.PositiveInfinity };
+            info = new JoinInfo { Nearest = float.PositiveInfinity, Targets = new TargetStats[targets?.Count ?? 0] };
             if (moving == null || moving.Count == 0 || targets == null) return null;
-            Candidate best = default, bestAny = default;
-            best.Score = bestAny.Score = float.PositiveInfinity;
-            // Lowest corners of the moving faces at the current pose (each with its own side direction).
-            var mLow = new Vec3[moving.Count];
+            Candidate best = default;
+            best.Score = float.PositiveInfinity;
             var mC = new Vec3[moving.Count];
-            for (int i = 0; i < moving.Count; i++)
-            {
-                var n = V3.Norm(rot * moving[i].Normal);
-                mC[i] = pos + rot * moving[i].Centre;
-                mLow[i] = LowestCorner(moving[i], pos, rot, SideOf(n, rot * moving[i].Axis));
-            }
+            for (int i = 0; i < moving.Count; i++) mC[i] = pos + rot * moving[i].Centre;
             for (int ti = 0; ti < targets.Count; ti++)
             {
                 var t = targets[ti];
+                var st = new TargetStats { Nearest = float.PositiveInfinity };
                 foreach (var tf in t.Faces)
                 {
                     var nt = V3.Norm(t.Rot * tf.Normal);
-                    var lt = LowestCorner(tf, t.Pos, t.Rot, SideOf(nt, t.Rot * tf.Axis));
+                    // Both faces' lowest corners use the target's side for level-edge ties, so opposing faces pick the
+                    // corners that meet (each face's own side would pick diagonally opposite corners).
+                    var side = SideOf(nt, t.Rot * tf.Axis);
+                    var lt = LowestCorner(tf, t.Pos, t.Rot, side);
                     var ct = t.Pos + t.Rot * tf.Centre;
                     for (int i = 0; i < moving.Count; i++)
                     {
-                        if (V3.Dot(mC[i] - ct, nt) < -FrontMargin) continue; // behind the target face
-                        float d = V3.Len(mLow[i] - lt);
-                        info.Pairs++;
-                        info.Nearest = Math.Min(info.Nearest, d);
-                        if (d > maxDistance) continue;
-                        var c = Place(pos, rot, moving[i], t, tf, lt);
+                        st.Pairs++;
+                        if (V3.Dot(mC[i] - ct, nt) < -FrontMargin) { st.Behind++; continue; } // behind the target face
+                        var mf = moving[i];
+                        float d = V3.Len(LowestCorner(mf, pos, rot, side) - lt);
+                        st.Nearest = Math.Min(st.Nearest, d);
+                        if (d > Reach(mf, tf, maxDistance)) { st.Beyond++; continue; }
+                        var c = Place(pos, rot, mf, t, tf, lt);
+                        if (c.RotationDeg > MaxRotation) { st.OverCap++; continue; }
+                        st.Ok++;
                         c.Target = ti;
                         c.Distance = d;
-                        c.Mismatch = Mismatch(moving[i], tf);
+                        c.Mismatch = Mismatch(mf, tf);
                         c.Score = d + RotationWeight * c.RotationDeg + c.Mismatch;
-                        if (c.Score < bestAny.Score) bestAny = c;
-                        if (c.RotationDeg <= MaxRotation && c.Score < best.Score) best = c;
+                        if (c.Score < best.Score) best = c;
                     }
                 }
+                info.Targets[ti] = st;
+                info.Pairs += st.Pairs;
+                info.Nearest = Math.Min(info.Nearest, st.Nearest);
             }
-            var pick = !float.IsPositiveInfinity(best.Score) ? best : bestAny;
-            if (float.IsPositiveInfinity(pick.Score)) return null;
-            info.Distance = pick.Distance;
-            info.RotationDeg = pick.RotationDeg;
-            info.Mismatch = pick.Mismatch;
-            info.Score = pick.Score;
-            info.OverRotationCap = pick.RotationDeg > MaxRotation;
-            var f = pick.Fit;
-            return new AnchorFit(f.Pos, f.Rot, pick.Target, f.FaceCentre, f.FaceNormal, f.FaceU, f.FaceV, pick.Distance);
+            if (float.IsPositiveInfinity(best.Score)) return null;
+            info.Distance = best.Distance;
+            info.RotationDeg = best.RotationDeg;
+            info.Mismatch = best.Mismatch;
+            info.Score = best.Score;
+            var f = best.Fit;
+            return new AnchorFit(f.Pos, f.Rot, best.Target, f.FaceCentre, f.FaceNormal, f.FaceU, f.FaceV, best.Distance);
         }
+
+        /// <summary>How far apart two faces' lowest corners may be: <paramref name="minReach"/>, or 1.2 × the larger face's diagonal for big faces.</summary>
+        public static float Reach(FacePatch a, FacePatch b, float minReach = MaxDistance)
+        {
+            float da = 2f * (float)Math.Sqrt(a.HalfLength * a.HalfLength + a.HalfWidth * a.HalfWidth);
+            float db = 2f * (float)Math.Sqrt(b.HalfLength * b.HalfLength + b.HalfWidth * b.HalfWidth);
+            return Math.Max(minReach, ReachPerDiagonal * Math.Max(da, db));
+        }
+
+        public const float ReachPerDiagonal = 1.2f;
 
         /// <summary>Score weights: metres per degree of turn, and the shape-mismatch metres per unit of |ln(ratio)|.</summary>
         public const float RotationWeight = 0.05f, AreaWeight = 2f, AspectWeight = 1f;
-        /// <summary>Pairs needing more turn than this lose to any pair that needs less.</summary>
+        /// <summary>Pairs needing more turn than this never snap (a flip is never what the user wants).</summary>
         public const float MaxRotation = 100f;
 
         /// <summary>Size and shape mismatch of two faces, in metres of score: |ln(area ratio)| × 2 + |ln(aspect ratio)| × 1.</summary>

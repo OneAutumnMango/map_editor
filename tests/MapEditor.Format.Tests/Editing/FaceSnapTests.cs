@@ -408,5 +408,127 @@ namespace MapEditor.Format.Tests.Editing
             }
             Assert.True(flush, "an end cap of the ghost sits on the target's top cap");
         }
+
+        // ---------------------------------------------------------------- R004-like: a sheared 10 m tile slope
+
+        // A convex polyhedron given by its corner points (pose frame) and outward planes; analytic ray cast.
+        private static FaceSnap.SurfaceCast ConvexCaster(params List<(Vec3 n, float d)>[] solids) => (o, dir, len) =>
+        {
+            float bestT = float.MaxValue;
+            Vec3 bestN = default;
+            foreach (var planes in solids)
+            {
+                float t0 = 0f, t1 = len;
+                Vec3 n0 = default;
+                bool miss = false;
+                foreach (var (n, d) in planes)
+                {
+                    float denom = V3.Dot(n, dir), dist = d - V3.Dot(n, o);
+                    if (Math.Abs(denom) < 1e-9f) { if (dist < 0) { miss = true; break; } continue; }
+                    float t = dist / denom;
+                    if (denom < 0) { if (t > t0) { t0 = t; n0 = n; } }
+                    else t1 = Math.Min(t1, t);
+                    if (t0 > t1) { miss = true; break; }
+                }
+                if (miss || n0.Equals(default(Vec3))) continue;
+                if (t0 < bestT) { bestT = t0; bestN = n0; }
+            }
+            if (bestT == float.MaxValue) return null;
+            return (o + V3.Mul(dir, bestT), bestN);
+        };
+
+        // Sheared slab: x in [-5, 5], z in [z0, z1], y from rise * (z - z0) / length to that + thickness; vertical end caps.
+        private static List<(Vec3 n, float d)> ShearedSlab(float z0, float z1, float rise, float thick, float baseY = 0f, float riseAtZ0 = 0f)
+        {
+            float g = rise / 10f; // grade along z
+            var up = V3.Norm(new Vec3(0, 1, -g));
+            var down = V3.Mul(up, -1f);
+            var top = new Vec3(0, baseY + riseAtZ0 + thick, z0);
+            var bot = new Vec3(0, baseY + riseAtZ0, z0);
+            return new List<(Vec3, float)>
+            {
+                (new Vec3(1, 0, 0), 5f), (new Vec3(-1, 0, 0), 5f),
+                (new Vec3(0, 0, 1), z1), (new Vec3(0, 0, -1), -z0),
+                (up, V3.Dot(up, top)), (down, V3.Dot(down, bot)),
+            };
+        }
+
+        private static List<FacePatch> R004Faces(bool twoBoxes)
+        {
+            // 10 m footprint (pivot at the low end's centre), rising 5 m, 1 m thick, as a 50% grade.
+            var cast = twoBoxes
+                ? ConvexCaster(ShearedSlab(0, 5, 5, 1), ShearedSlab(5, 10, 5, 1, 0, 2.5f))
+                : ConvexCaster(ShearedSlab(0, 10, 5, 1));
+            return FaceSnap.FromRays(new Vec3(-5, 0, 0), new Vec3(5, 6, 10), cast);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void R004_ray_faces_are_top_bottom_two_vertical_caps_and_sides(bool twoBoxes)
+        {
+            var faces = R004Faces(twoBoxes);
+            Assert.Equal(6, faces.Count);
+            var lowCap = faces.Find(f => f.Normal.Z < -0.99f);
+            var highCap = faces.Find(f => f.Normal.Z > 0.99f);
+            Assert.NotNull(lowCap);
+            Assert.NotNull(highCap);
+            Near(new Vec3(0, 0.5f, 0), lowCap.Centre);
+            Near(new Vec3(0, 5.5f, 10), highCap.Centre);
+            Assert.True(Math.Abs(lowCap.HalfLength - 5f) < 2e-3f && Math.Abs(lowCap.HalfWidth - 0.5f) < 2e-3f, $"{lowCap.HalfLength}x{lowCap.HalfWidth}");
+        }
+
+        [Theory]
+        [InlineData(false, 0f)]
+        [InlineData(true, 0f)]
+        [InlineData(false, 1f)]
+        public void R004_ghost_ten_metres_past_the_low_end_joins_it(bool twoBoxes, float lift)
+        {
+            // The game test: #27 at (-4, 31, 35) yawed 90°; the same piece 10 m further along the slope axis past the low
+            // end, at the same height: its high end cap faces #27's low end cap, 5 m above it.
+            var faces = R004Faces(twoBoxes);
+            var rot = Quat.AngleAxis(90f, Y);
+            var tPos = new Vec3(-4, 31, 35);
+            var target = new FacedPiece(tPos, rot, faces);
+            var start = tPos + rot * new Vec3(0, lift, -10f);
+            var fit = FaceSnap.Join(start, rot, faces, new[] { target }, FaceSnap.MaxDistance, out var info);
+            Assert.True(fit.HasValue, $"no fit: pairs {info.Pairs}, nearest {info.Nearest}");
+            Assert.True(info.RotationDeg < 0.1f, $"turn {info.RotationDeg}");
+            Near(tPos + rot * new Vec3(0, -5f, -10f), fit.Value.Pos);
+        }
+
+        [Fact]
+        public void Pairs_over_the_turn_cap_never_snap()
+        {
+            // Only faces pointing the same way: every pair would need a 180° flip.
+            var box = Faces(BoxMesh(new Vec3(0, 0, 0), new Vec3(2, 1, 4)));
+            var front = new List<FacePatch> { box.Find(f => f.Normal.Z > 0.99f) };
+            var target = new FacedPiece(default, Quat.Identity, front);
+            var fit = FaceSnap.Join(new Vec3(0, 0, 2.5f), Quat.Identity, front, new[] { target }, FaceSnap.MaxDistance, out var info);
+            Assert.False(fit.HasValue);
+            Assert.True(info.Targets[0].OverCap == 1, info.Targets[0].ToString());
+            Assert.Equal(0, info.Targets[0].Ok);
+        }
+
+        [Fact]
+        public void Reach_grows_with_big_faces()
+        {
+            var small = Faces(BoxMesh(new Vec3(0, 0, 0), new Vec3(1, 1, 1)))[0];
+            var cap = R004Faces(false).Find(f => f.Normal.Z < -0.99f); // 10 x 1
+            Assert.Equal(FaceSnap.MaxDistance, FaceSnap.Reach(small, small));
+            Assert.True(Math.Abs(FaceSnap.Reach(small, cap) - 1.2f * 2f * (float)Math.Sqrt(25 + 0.25)) < 1e-2f);
+        }
+
+        [Fact]
+        public void Opposing_faces_measure_between_the_corners_that_meet()
+        {
+            // Two identical boxes 3 m apart along Z: the gap between the corners that meet is 3 m, not the 3.6 m diagonal.
+            var box = Faces(BoxMesh(new Vec3(0, 0, 0), new Vec3(2, 1, 4)));
+            var target = new FacedPiece(default, Quat.Identity, box);
+            var fit = FaceSnap.Join(new Vec3(0, 0, 7f), Quat.Identity, box, new[] { target }, FaceSnap.MaxDistance, out var info);
+            Assert.True(fit.HasValue);
+            Assert.True(Math.Abs(info.Distance - 3f) < 1e-3f, $"distance {info.Distance}");
+            Near(new Vec3(0, 0, 4), fit.Value.Pos);
+        }
     }
 }

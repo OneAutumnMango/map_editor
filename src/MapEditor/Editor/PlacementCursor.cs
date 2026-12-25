@@ -641,29 +641,40 @@ namespace MapEditor.Editor
                 var pos = HostLevelAdapter.ToVec(p.Pos);
                 var rot = HostLevelAdapter.ToQuat(p.Rot);
                 var c = pos + rot * tb.Value.center;
-                float reach = mr + tb.Value.extents.magnitude + FaceSnap.FallbackDistance + 0.5f;
+                float te = tb.Value.extents.magnitude;
+                // Face reach grows with the faces (FaceSnap.Reach: 1.2 x the larger diagonal, at most 2 x extents each).
+                float reach = mr + te + Mathf.Max(FaceSnap.MaxDistance, 2.4f * Mathf.Max(mr, te)) + 0.5f;
                 if ((c - mc).sqrMagnitude > reach * reach) continue;
                 var sc = p.Scale != null && p.Scale.Length == 3 ? HostLevelAdapter.ToVec(p.Scale) : Vector3.one;
                 var tf = FaceProbe.Get(_cat, p.Piece, sc);
                 if (tf.Count > 0) { targets.Add(new FacedPiece(ToVec3(pos), ToQ(rot), tf)); targetIds.Add($"#{i} {p.Piece}"); }
             }
-            if (targets.Count == 0) { AnchorLog($"anchor snap: no pieces within {FaceSnap.FallbackDistance:0} m of '{movingId}'"); return; }
-            // Within 4 m of the lowest corners first; failing that, the closest pair out to 10 m.
+            if (targets.Count == 0) { AnchorLog($"anchor snap: no pieces near '{movingId}'"); return; }
             var fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, out var info);
-            if (!fit.HasValue && info.Pairs > 0 && info.Nearest <= FaceSnap.FallbackDistance)
-                fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.FallbackDistance, out info);
+            // Per near piece, why its pairs were or weren't usable (logged with the outcome, once per change).
+            var why = new System.Text.StringBuilder();
+            var whyKey = new System.Text.StringBuilder();
+            for (int k = 0; k < targets.Count && k < info.Targets.Length; k++)
+            {
+                var st = info.Targets[k];
+                why.Append($"\n    '{targetIds[k]}': {st}");
+                whyKey.Append($"|{k}:{st.Behind},{st.Beyond},{st.OverCap},{st.Ok}");
+            }
             if (!fit.HasValue)
             {
-                AnchorLog(info.Pairs == 0
-                    ? $"anchor snap: no face pair ({movingFaces.Count} moving faces, {targets.Count} piece(s) near)"
-                    : $"anchor snap: no face pair within {FaceSnap.FallbackDistance:0} m (closest lowest corners {info.Nearest:0.00} m, {info.Pairs} pairs)");
+                bool overCapOnly = false;
+                foreach (var st in info.Targets) if (st.OverCap > 0) overCapOnly = true;
+                foreach (var st in info.Targets) if (st.Ok > 0) overCapOnly = false;
+                AnchorLog((overCapOnly ? "anchor snap: no aligned face pair (all in reach need more than " + FaceSnap.MaxRotation.ToString("0") + "° of turn)"
+                                       : $"anchor snap: no face pair in reach ({movingFaces.Count} moving faces, {targets.Count} piece(s) near)") + why,
+                          "none" + whyKey);
                 return;
             }
             var fn = fit.Value.FaceNormal;
             int ti = fit.Value.Target;
             string targetId = ti >= 0 && ti < targetIds.Count ? targetIds[ti] : "?";
             AnchorLog($"anchor snap: '{movingId}' joins a face (normal {fn.X:0.00},{fn.Y:0.00},{fn.Z:0.00}) of '{targetId}' ({ti + 1}/{targets.Count} near): " +
-                      $"score {info.Score:0.0} = distance {info.Distance:0.0} m + turn {info.RotationDeg:0}° + mismatch {info.Mismatch:0.0}{(info.OverRotationCap ? " (over the turn cap: nothing else)" : "")}",
+                      $"score {info.Score:0.0} = distance {info.Distance:0.0} m + turn {info.RotationDeg:0}° + mismatch {info.Mismatch:0.0}" + why,
                       $"{targetId}|{fn.X:0.00},{fn.Y:0.00},{fn.Z:0.00}");
             var f = fit.Value;
             _outPos = ToV(f.Pos);
