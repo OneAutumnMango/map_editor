@@ -39,6 +39,7 @@ namespace MapEditor
             Harmony = new Harmony("slipskid.mapeditor");
             Harmony.PatchAll(typeof(Plugin).Assembly);
             Catalog.LevelHarvester.Init(this);
+            Spike.EditorSpike.Init(this); // [Debug] EditorSpike, default off
 
             MapRepository.Instance = new MapRepository();
             Rescan("startup");
