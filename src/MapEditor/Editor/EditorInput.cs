@@ -57,7 +57,6 @@ namespace MapEditor.Editor
         public bool PlaceCompleted => !Blocked && _placedFrame == Time.frameCount;
 
         // ------------------------------------------------------------ editor keys (keyboard, not in the map)
-        public bool Grid => Key(k => k.gKey.wasPressedThisFrame && !Ctrl(k));
         public bool GridSmaller => Key(k => k.leftBracketKey.wasPressedThisFrame);
         public bool GridBigger => Key(k => k.rightBracketKey.wasPressedThisFrame);
         public bool Undo => Key(k => Ctrl(k) && k.zKey.wasPressedThisFrame && !Shift(k));
@@ -78,6 +77,7 @@ namespace MapEditor.Editor
         /// </summary>
         public bool UiHasTextFocus
         {
+            get => _uiHasTextFocus;
             set
             {
                 if (_uiHasTextFocus == value) return;

@@ -108,7 +108,8 @@ namespace MapEditor.Editor
         {
             try
             {
-                if (MapEditor.Input.Keys.WasPressed(Plugin.EditorToggleKey.Value))
+                // Not while typing: the toggle key can be rebound to a letter.
+                if (MapEditor.Input.Keys.WasPressed(Plugin.EditorToggleKey.Value) && !(Mode != EditorMode.Off && Input.UiHasTextFocus))
                 {
                     if (Mode == EditorMode.Off)
                     {

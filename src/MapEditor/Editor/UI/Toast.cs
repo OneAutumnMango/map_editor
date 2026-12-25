@@ -17,6 +17,9 @@ namespace MapEditor.Editor.UI
         private readonly List<(TextMeshProUGUI text, Image bg, float until)> _lines = new List<(TextMeshProUGUI, Image, float)>();
         private RectTransform _stack;
 
+        /// <summary>The toast canvas, or null before the first toast (the HUD hider leaves it alone).</summary>
+        internal static GameObject CanvasObject => _instance ? _instance.gameObject : null;
+
         /// <summary>Shows <paramref name="msg"/> for <paramref name="seconds"/> (unscaled time). Never throws.</summary>
         public static void Show(string msg, float seconds = 3)
         {

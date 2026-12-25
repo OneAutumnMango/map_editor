@@ -22,10 +22,10 @@ namespace MapEditor.Editor.UI
     {
         public const float Width = 410;
         public const int MaxCards = 120, MaxRows = 400;
-        private const float CellW = 120, CellH = 168;
+        private const float CellW = 116, CellH = 150;
+        private const float SearchDebounce = 0.2f;
 
         private readonly RectTransform _panel, _body, _treeContent, _gridContent, _gridViewport;
-        private readonly Transform _hidden;
         private readonly TMP_InputField _search;
         private readonly TextMeshProUGUI _info, _collapseLabel;
         private readonly PieceThumbnails _thumbs = new PieceThumbnails();
@@ -33,7 +33,8 @@ namespace MapEditor.Editor.UI
         private readonly List<Card> _cards = new List<Card>();
         private readonly Dictionary<PieceTreeNode, int> _matchCount = new Dictionary<PieceTreeNode, int>();
         private PieceTreeNode _tree, _selectedNode;
-        private string _query = "";
+        private string _query = "", _pendingQuery;
+        private float _pendingAt;
         private bool _collapsed, _dirtyTree = true, _dirtyGrid = true;
         private EditorController _ctrl;
         private string _shownPiece;
@@ -45,12 +46,11 @@ namespace MapEditor.Editor.UI
             public RawImage Preview;
             public GameObject Highlight;
             public TextMeshProUGUI FamilyIcon;
-            public bool HasThumb;
+            public bool HasThumb, Failed;
         }
 
-        public PalettePanel(RectTransform root, Transform hidden)
+        public PalettePanel(RectTransform root)
         {
-            _hidden = hidden;
             var bg = UiKit.Panel(root, "PalettePanel", UiKit.PanelColor);
             _panel = bg.rectTransform;
             _panel.anchorMin = new Vector2(0, 0);
@@ -74,7 +74,7 @@ namespace MapEditor.Editor.UI
 
             _search = UiKit.Input(_body, "Search label, code, track...", null);
             UiKit.Size(_search.gameObject, -1, 30);
-            _search.onValueChanged.AddListener(q => UiKit.Safe("search", () => SetQuery(q)));
+            _search.onValueChanged.AddListener(q => { _pendingQuery = q; _pendingAt = Time.unscaledTime; }); // debounced in Tick
 
             _treeContent = UiKit.Scroll(_body, "Tree", out var treeScroll, 40);
             UiKit.Size(treeScroll.gameObject, -1, 250);
@@ -132,9 +132,16 @@ namespace MapEditor.Editor.UI
         {
             _ctrl = ctrl;
             if (_tree == null) return;
+            if (_pendingQuery != null && Time.unscaledTime - _pendingAt >= SearchDebounce)
+            {
+                var q = _pendingQuery;
+                _pendingQuery = null;
+                UiKit.Safe("search", () => SetQuery(q));
+            }
             if (_dirtyTree) { _dirtyTree = false; RebuildTree(); }
             if (_dirtyGrid) { _dirtyGrid = false; RebuildGrid(); }
-            if (_collapsed) return;
+            _thumbs.Tick(); // finishes a pending render even while collapsed
+            if (_collapsed) { _thumbs.ClearQueue(); return; }
 
             var current = ctrl.Placement?.CurrentPieceId;
             bool place = ctrl.Placement?.Mode == CursorMode.Place;
@@ -145,7 +152,6 @@ namespace MapEditor.Editor.UI
                 foreach (var c in _cards) if (c.Highlight) c.Highlight.SetActive(c.Id == shown);
             }
             RequestVisibleThumbnails();
-            _thumbs.Tick();
         }
 
         // ------------------------------------------------------------ search
@@ -254,58 +260,51 @@ namespace MapEditor.Editor.UI
             var node = _selectedNode ?? _tree;
             var ids = PiecesUnder(node).Distinct().ToList();
             int total = ids.Count;
-            var template = UiKit.CardTemplate(_hidden, out var cardSize);
-            foreach (var id in ids.Take(MaxCards)) _cards.Add(MakeCard(id, template, cardSize));
+            foreach (var id in ids.Take(MaxCards)) _cards.Add(MakeCard(id));
             string where = node == _tree ? "All pieces" : node.Name;
             _info.text = total > MaxCards ? $"{where}: first {MaxCards} of {total} (pick a deeper node or search)" : $"{where}: {total} piece{(total == 1 ? "" : "s")}";
             var sr = _gridContent.GetComponentInParent<ScrollRect>();
             if (sr) sr.verticalNormalizedPosition = 1;
         }
 
-        private Card MakeCard(string id, GameObject template, Vector2 cardSize)
+        // A compact card in the game's card colours (UiKit.ResolveGameStyle): border, background, square thumbnail,
+        // name in the game font and a dim detail line. The cell's Image is the raycast target for the whole card.
+        private Card MakeCard(string id)
         {
             PieceCatalog.Instance.TryGet(id, out var t);
             var info = t?.Info;
-            var holder = UiKit.Panel(_gridContent, "Card", new Color(0, 0, 0, 0.001f)); // raycast target for the whole cell
+            var holder = UiKit.Panel(_gridContent, "Card", UiKit.CardBorder);
             var card = new Card { Id = id, Rect = holder.rectTransform };
 
-            var hl = UiKit.Panel(holder.transform, "Highlight", UiKit.Accent);
+            var hl = UiKit.Panel(holder.transform, "Highlight", Color.white); // selected: a white ring inside the border
             hl.raycastTarget = false;
-            UiKit.Stretch(hl.rectTransform, -4, -4, -4, -4);
+            UiKit.Stretch(hl.rectTransform, 2, 2, 2, 2);
             hl.gameObject.SetActive(false);
             card.Highlight = hl.gameObject;
 
-            string name = Label(info, id);
-            string desc = info == null ? id : $"{info.ShapeCode}  {info.Usage}\n{info.SourceLevel}";
-            bool game = false;
-            if (template)
-            {
-                var go = UiKit.CloneCard(template, holder.transform, out var parts);
-                if (go && parts != null)
-                {
-                    var rt = (RectTransform)go.transform;
-                    rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-                    rt.anchoredPosition = Vector2.zero;
-                    float s = Mathf.Min(CellW / cardSize.x, CellH / cardSize.y);
-                    rt.localScale = new Vector3(s, s, 1);
-                    if (parts.Name) { parts.Name.text = name; parts.Name.enableAutoSizing = true; parts.Name.fontSizeMin = 8; }
-                    if (parts.Description) { parts.Description.text = desc; parts.Description.enableAutoSizing = true; parts.Description.fontSizeMin = 8; }
-                    card.Preview = parts.Preview;
-                    game = card.Preview;
-                    if (!game) UObject.Destroy(go);
-                }
-            }
-            if (!game) PlainCard(holder.transform, card, name, desc);
+            var bg = UiKit.Panel(holder.transform, "Background", UiKit.CardBackground);
+            bg.raycastTarget = false;
+            UiKit.Stretch(bg.rectTransform, 4, 4, 4, 4);
 
-            if (card.Preview)
-            {
-                card.Preview.texture = null;
-                card.Preview.color = new Color(0.16f, 0.17f, 0.27f, 1f);
-                var fam = UiKit.Text(card.Preview.transform, FamilyInitials(info), 34, TextAlignmentOptions.Center, new Color(1, 1, 1, 0.55f));
-                fam.fontStyle = FontStyles.Bold;
-                UiKit.Stretch(fam.rectTransform);
-                card.FamilyIcon = fam;
-            }
+            var pv = UiKit.Rect(bg.transform, "Preview");
+            float side = CellW - 16;
+            UiKit.Anchor(pv, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -4), new Vector2(side, side));
+            var raw = pv.gameObject.AddComponent<RawImage>();
+            raw.raycastTarget = false;
+            raw.color = UiKit.CardPreview;
+            card.Preview = raw;
+            var fam = UiKit.Text(pv, FamilyInitials(info), 30, TextAlignmentOptions.Center, new Color(1, 1, 1, 0.55f));
+            fam.fontStyle = FontStyles.Bold;
+            UiKit.Stretch(fam.rectTransform);
+            card.FamilyIcon = fam;
+
+            float textTop = 4 + side + 2;
+            var n = UiKit.Text(bg.transform, Label(info, id), 13, TextAlignmentOptions.Center, UiKit.CardText);
+            n.fontStyle = FontStyles.Bold;
+            UiKit.Anchor(n.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -textTop), new Vector2(-6, 16));
+            string detail = info == null ? id : $"{info.ShapeCode} {info.SourceLevel}";
+            var d = UiKit.Text(bg.transform, detail, 10, TextAlignmentOptions.Center, new Color(UiKit.CardText.r, UiKit.CardText.g, UiKit.CardText.b, 0.65f));
+            UiKit.Anchor(d.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -(textTop + 16)), new Vector2(-6, 13));
 
             var b = holder.gameObject.AddComponent<Button>();
             b.targetGraphic = holder;
@@ -313,24 +312,6 @@ namespace MapEditor.Editor.UI
             UiKit.NoNav(b);
             b.onClick.AddListener(() => UiKit.Safe("card " + id, () => Pick(id)));
             return card;
-        }
-
-        private static void PlainCard(Transform holder, Card card, string name, string desc)
-        {
-            var bg = UiKit.Panel(holder, "PlainCard", UiKit.SubPanelColor);
-            bg.raycastTarget = false;
-            UiKit.Stretch(bg.rectTransform);
-            var pv = UiKit.Rect(bg.transform, "Preview");
-            UiKit.Anchor(pv, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -6), new Vector2(-12, CellW - 12));
-            var raw = pv.gameObject.AddComponent<RawImage>();
-            raw.raycastTarget = false;
-            card.Preview = raw;
-            var n = UiKit.Text(bg.transform, name, 14, TextAlignmentOptions.Top);
-            n.enableWordWrapping = true;
-            n.fontStyle = FontStyles.Bold;
-            UiKit.Anchor(n.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 22), new Vector2(-8, 34));
-            var d = UiKit.Text(bg.transform, desc.Replace('\n', ' '), 11, TextAlignmentOptions.Bottom, UiKit.DimText);
-            UiKit.Anchor(d.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 4), new Vector2(-8, 18));
         }
 
         private static string Label(PieceInfo info, string id)
@@ -366,7 +347,19 @@ namespace MapEditor.Editor.UI
             float top = _corners[1].y, bottom = _corners[0].y, margin = (top - bottom) * 0.5f;
             foreach (var c in _cards)
             {
-                if (c.HasThumb || !c.Rect || !c.Preview) continue;
+                if (!c.Rect || !c.Preview) continue;
+                if (c.HasThumb)
+                {
+                    // Evicted from the LRU cache (destroyed) or lost: fall back to the icon and ask again.
+                    if (c.Preview.texture is RenderTexture rt0 && (!rt0 || !rt0.IsCreated()) || (!c.Preview.texture && !c.Failed))
+                    {
+                        c.Preview.texture = null;
+                        c.Preview.color = UiKit.CardPreview;
+                        if (c.FamilyIcon) c.FamilyIcon.gameObject.SetActive(true);
+                        c.HasThumb = false;
+                    }
+                    else continue;
+                }
                 var p = c.Rect.position.y;
                 if (p > top + margin || p < bottom - margin) continue;
                 var tex = _thumbs.Get(c.Id, out bool failed);
@@ -377,49 +370,66 @@ namespace MapEditor.Editor.UI
                     if (c.FamilyIcon) c.FamilyIcon.gameObject.SetActive(false);
                     c.HasThumb = true;
                 }
-                else if (failed) c.HasThumb = true; // keep the family icon
+                else if (failed) { c.HasThumb = true; c.Failed = true; } // keep the family icon
             }
         }
     }
 
     /// <summary>
-    /// Offscreen thumbnails of catalog prototypes, cached in memory per piece id. One piece per frame: a script-free,
-    /// collider-free clone is posed far from the level, a disabled camera aimed at it renders into the piece's own
-    /// RenderTexture on that frame (the pipeline renders enabled cameras with a target texture), and the next frame
-    /// the clone is destroyed. Any failure disables the renderer (logged once); cards then keep their family icon.
+    /// Offscreen thumbnails of catalog prototypes, one piece per frame. A script-free, collider-free clone is posed
+    /// far from the level and a disabled camera, enabled for that frame, renders it into one shared MSAA + depth
+    /// target (the pipeline renders enabled cameras with a target texture). The next frame the result is blitted
+    /// into a small per-piece RenderTexture (no MSAA, no depth, 64 KB) and the clone is destroyed. The cache is an
+    /// LRU of <see cref="Capacity"/> entries (about 19 MB); evicted textures are destroyed and re-rendered on demand.
+    /// Any failure disables the renderer (logged once); cards then keep their family icon.
     /// </summary>
     public sealed class PieceThumbnails
     {
-        public const int Size = 128;
+        public const int Size = 128, Capacity = 300;
         private static readonly Vector3 Stage = new Vector3(0f, 12000f, 0f);
 
-        private readonly Dictionary<string, RenderTexture> _cache = new Dictionary<string, RenderTexture>();
+        private readonly Dictionary<string, LinkedListNode<(string id, RenderTexture rt)>> _cache = new Dictionary<string, LinkedListNode<(string, RenderTexture)>>();
+        private readonly LinkedList<(string id, RenderTexture rt)> _lru = new LinkedList<(string, RenderTexture)>(); // first = most recent
         private readonly HashSet<string> _failed = new HashSet<string>();
         private readonly List<string> _queue = new List<string>();
         private Camera _cam;
+        private RenderTexture _target;
         private GameObject _clone;
         private string _cloneId;
-        private RenderTexture _cloneRt;
         private int _renderFrame;
         private bool _broken;
+
+        public int CachedCount => _cache.Count;
 
         /// <summary>The cached texture, or null (queued). <paramref name="failed"/>: no thumbnail will come.</summary>
         public Texture Get(string id, out bool failed)
         {
             failed = _broken || _failed.Contains(id);
-            if (_cache.TryGetValue(id, out var rt) && rt) return rt;
+            if (_cache.TryGetValue(id, out var node))
+            {
+                var rt = node.Value.rt;
+                if (rt && rt.IsCreated())
+                {
+                    _lru.Remove(node);
+                    _lru.AddFirst(node);
+                    return rt;
+                }
+                Drop(node); // lost (device reset) or destroyed: render again
+            }
             if (!failed && id != _cloneId && !_queue.Contains(id)) _queue.Add(id);
             return null;
         }
+
+        public void ClearQueue() => _queue.Clear();
 
         public void Tick()
         {
             if (_broken) return;
             try
             {
-                if (_clone)
+                if (_clone || _cloneId != null)
                 {
-                    if (Time.frameCount <= _renderFrame) return; // not rendered yet
+                    if (_clone && Time.frameCount <= _renderFrame) return; // not rendered yet
                     Finish();
                 }
                 while (_queue.Count > 0)
@@ -435,7 +445,7 @@ namespace MapEditor.Editor.UI
             {
                 _broken = true;
                 UiKit.LogOnce("thumbs", $"[Editor] piece thumbnails unavailable, cards show family icons (logged once): {e}");
-                Cleanup();
+                Stop();
             }
         }
 
@@ -443,7 +453,9 @@ namespace MapEditor.Editor.UI
         {
             if (!PieceCatalog.Instance.TryGet(id, out var t) || t?.Prototype == null || t.Info == null) { _failed.Add(id); return; }
             EnsureCamera();
-            var go = UObject.Instantiate(t.Prototype); // inactive like the prototype
+            _cloneId = id;
+            _clone = UObject.Instantiate(t.Prototype); // inactive like the prototype; owned at once, so Stop/Finish clean it up
+            var go = _clone;
             go.name = "MapEditorThumbnail";
             foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true)) mb.enabled = false;
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
@@ -451,7 +463,7 @@ namespace MapEditor.Editor.UI
             go.transform.localScale = t.Info.NativeScale;
             go.SetActive(true);
             var b = LiveScene.WorldBounds(go);
-            if (!b.HasValue) { UObject.Destroy(go); _failed.Add(id); return; }
+            if (!b.HasValue) { DestroyClone(); _failed.Add(id); return; }
             var bounds = b.Value;
             float radius = Mathf.Max(0.5f, bounds.extents.magnitude);
             float dist = radius / Mathf.Sin(_cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 1.02f;
@@ -460,69 +472,79 @@ namespace MapEditor.Editor.UI
             _cam.transform.LookAt(bounds.center, Vector3.up);
             _cam.nearClipPlane = Mathf.Max(0.05f, dist - radius * 1.5f);
             _cam.farClipPlane = dist + radius * 1.5f;
-            var rt = new RenderTexture(Size, Size, 16, RenderTextureFormat.ARGB32) { name = "MapEditorThumb " + id, antiAliasing = 2 };
-            rt.Create();
-            _cam.targetTexture = rt;
+            _cam.targetTexture = _target;
             _cam.enabled = true;
-            _clone = go;
-            _cloneId = id;
-            _cloneRt = rt;
             _renderFrame = Time.frameCount;
         }
 
         private void Finish()
         {
             _cam.enabled = false;
-            _cam.targetTexture = null;
-            _cache[_cloneId] = _cloneRt;
-            UObject.Destroy(_clone);
+            string id = _cloneId;
+            DestroyClone();
+            if (id == null) return;
+            var small = new RenderTexture(Size, Size, 0, RenderTextureFormat.ARGB32) { name = "MapEditorThumb " + id, antiAliasing = 1 };
+            small.Create();
+            Graphics.Blit(_target, small); // resolves the MSAA target
+            _cache[id] = _lru.AddFirst((id, small));
+            while (_cache.Count > Capacity) Drop(_lru.Last);
+        }
+
+        private void Drop(LinkedListNode<(string id, RenderTexture rt)> node)
+        {
+            _lru.Remove(node);
+            _cache.Remove(node.Value.id);
+            var rt = node.Value.rt;
+            if (rt) { rt.Release(); UObject.Destroy(rt); }
+        }
+
+        private void DestroyClone()
+        {
+            if (_clone) UObject.Destroy(_clone);
             _clone = null;
             _cloneId = null;
-            _cloneRt = null;
         }
 
         private void EnsureCamera()
         {
+            if (!_target || !_target.IsCreated())
+            {
+                if (_target) UObject.Destroy(_target);
+                _target = new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGB32) { name = "MapEditorThumbTarget", antiAliasing = 4 };
+                _target.Create();
+            }
             if (_cam) return;
             var go = new GameObject("MapEditorThumbnailCamera");
             UObject.DontDestroyOnLoad(go);
             _cam = go.AddComponent<Camera>();
             _cam.enabled = false;
             _cam.clearFlags = CameraClearFlags.SolidColor;
-            _cam.backgroundColor = new Color(0.16f, 0.17f, 0.27f, 1f);
+            _cam.backgroundColor = UiKit.CardPreview;
             _cam.fieldOfView = 30f;
             _cam.allowHDR = false;
             _cam.allowMSAA = true;
             _cam.depth = -100;
             _cam.cullingMask = ~0; // only the clone is inside the clip range far above the level
-            UiKit.LogOnce("thumbsOn", "[Editor] piece thumbnails: rendering lazily into 128x128 textures", false);
+            UiKit.LogOnce("thumbsOn", $"[Editor] piece thumbnails: rendering lazily, {Size}x{Size}, LRU of {Capacity}", false);
         }
 
-        /// <summary>Stops a pending render (the editor closed); the cache stays.</summary>
+        /// <summary>Stops a pending render (the editor closed or the panel collapsed); the cache stays.</summary>
         public void Stop()
         {
-            if (_clone)
+            try
             {
-                UObject.Destroy(_clone);
-                if (_cloneRt) { _cloneRt.Release(); UObject.Destroy(_cloneRt); }
+                DestroyClone();
+                if (_cam) { _cam.enabled = false; _cam.targetTexture = null; }
             }
-            _clone = null;
-            _cloneId = null;
-            _cloneRt = null;
-            if (_cam) { _cam.enabled = false; _cam.targetTexture = null; }
+            catch { }
             _queue.Clear();
-        }
-
-        private void Cleanup()
-        {
-            try { Stop(); } catch { }
         }
 
         public void Dispose()
         {
-            Cleanup();
-            foreach (var rt in _cache.Values) if (rt) { rt.Release(); UObject.Destroy(rt); }
-            _cache.Clear();
+            Stop();
+            while (_lru.Last != null) Drop(_lru.Last);
+            if (_target) { _target.Release(); UObject.Destroy(_target); }
             if (_cam) UObject.Destroy(_cam.gameObject);
         }
     }

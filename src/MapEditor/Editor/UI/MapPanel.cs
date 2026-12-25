@@ -59,12 +59,12 @@ namespace MapEditor.Editor.UI
             Label(r1, "Name");
             _name = UiKit.Input(r1, "Map name", OnName);
             Label(r1, "Id");
-            _id = UiKit.Input(r1, "auto", OnId, 220);
+            _id = UiKit.Input(r1, "auto", OnId, 200);
             Label(r1, "Author");
-            _author = UiKit.Input(r1, "Author", s => Meta(m => m.Author = s.Trim()), 170);
+            _author = UiKit.Input(r1, "Author", s => Meta(m => m.Author = s.Trim()), 160);
             Label(r1, "Version");
             _version = UiKit.Input(r1, "1.0.0", s => Meta(m => m.Version = s.Trim()), 90);
-            Label(r1, "Death depth");
+            Label(r1, "Depth");
             _depth = UiKit.Input(r1, "-50", OnDepth, 80, 30, TMP_InputField.ContentType.DecimalNumber);
             _dirty = UiKit.Text(r1, "", 17, TextAlignmentOptions.MidlineRight);
             UiKit.Size(_dirty.gameObject, 110, -1);
@@ -97,7 +97,8 @@ namespace MapEditor.Editor.UI
         private static void Label(Transform row, string text)
         {
             var t = UiKit.Text(row, text, 15, TextAlignmentOptions.MidlineRight, UiKit.DimText);
-            UiKit.Size(t.gameObject, Mathf.Max(30, text.Length * 8.5f), -1);
+            t.overflowMode = TextOverflowModes.Overflow; // labels are never truncated (fix round 1)
+            UiKit.Size(t.gameObject, UiKit.LabelWidth(t, text), -1);
         }
 
         private static void Gap(Transform row) => UiKit.Size(UiKit.Rect(row, "Gap").gameObject, 14, -1);

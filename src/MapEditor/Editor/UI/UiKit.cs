@@ -2,13 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Game;
-using Menus.UI;
-using Obstacles;
-using Obstacles.ObstacleAffixes;
 using TMPro;
 using UI.Inputs;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using UObject = UnityEngine.Object;
@@ -18,13 +14,13 @@ namespace MapEditor.Editor.UI
     /// <summary>
     /// Factory helpers for the editor UI (uGUI + TMP built from code, spike §3 and §8 option (b)). Game assets are
     /// reused where they exist: the obstacle selection font (<c>InGameMenu.obstacleSelectionLabel.font</c>), the
-    /// obstacle card prefab (<c>InGameMenu.obstacleSelectionElementPrefab</c>) and its accent colour, and the key icons
+    /// obstacle card prefab's colours (<c>InGameMenu.obstacleSelectionElementPrefab</c>), and the key icons
     /// (<c>InputDeviceManager.GetIcon</c>). Each reuse is wrapped in try/catch with a plain fallback and logged once.
     /// </summary>
     public static class UiKit
     {
         // ---- theme (dark translucent panels with the card's warm accent, like the game's placement screens) ----
-        public static Color PanelColor = new Color(0.06f, 0.07f, 0.13f, 0.88f);
+        public static Color PanelColor = new Color(0.06f, 0.07f, 0.13f, 0.97f);
         public static Color SubPanelColor = new Color(0.12f, 0.13f, 0.22f, 0.95f);
         public static Color FieldColor = new Color(0.02f, 0.02f, 0.05f, 0.85f);
         public static Color ButtonColor = new Color(0.20f, 0.22f, 0.36f, 1f);
@@ -143,6 +139,9 @@ namespace MapEditor.Editor.UI
         }
 
         // ------------------------------------------------------------ widgets
+
+        /// <summary>Width a single-line label needs in the UI font, plus <paramref name="pad"/>.</summary>
+        public static float LabelWidth(TextMeshProUGUI t, string text, float pad = 8) => Mathf.Ceil(t.GetPreferredValues(text).x) + pad;
 
         public static TextMeshProUGUI Text(Transform parent, string text, float size = 18, TextAlignmentOptions align = TextAlignmentOptions.MidlineLeft, Color? color = null)
         {
@@ -352,112 +351,46 @@ namespace MapEditor.Editor.UI
             return chip.gameObject;
         }
 
-        // ------------------------------------------------------------ game card
+        // ------------------------------------------------------------ game card style
 
-        private static GameObject _cardTemplate;
-        private static Vector2 _cardSize;
+        /// <summary>Card colours, taken from the game's obstacle card prefab when it is loaded (see <see cref="ResolveGameStyle"/>).</summary>
+        public static Color CardBorder = new Color(1f, 0.76f, 0.18f, 1f);
+        public static Color CardBackground = new Color(0.93f, 0.90f, 0.82f, 1f);
+        public static Color CardText = new Color(0.12f, 0.10f, 0.16f, 1f);
+        public static Color CardPreview = new Color(0.16f, 0.17f, 0.27f, 1f);
+        private static bool _styleResolved;
 
         /// <summary>
-        /// A styled, script-free copy of the game's obstacle card (<c>obstacleSelectionElementPrefab</c>), kept inactive
-        /// under <paramref name="hidden"/>; null when the prefab is not loaded (plain cards are used then).
-        /// Retried on later calls until it succeeds once.
+        /// Reads the colours of the game's obstacle card prefab (<c>InGameMenu.obstacleSelectionElementPrefab</c>:
+        /// border, background, name label) into <see cref="CardBorder"/>, <see cref="CardBackground"/>,
+        /// <see cref="CardText"/> and <see cref="Accent"/>. Call before building panels. The prefab itself is not
+        /// instantiated: scaled into a palette cell its nested canvases and rounded graphics overflow the panel
+        /// (fix round 1), so the palette draws compact cards of its own in these colours. Retried until it succeeds.
         /// </summary>
-        public static GameObject CardTemplate(Transform hidden, out Vector2 size)
+        public static void ResolveGameStyle()
         {
-            size = _cardSize;
-            if (_cardTemplate) return _cardTemplate;
+            if (_styleResolved) return;
             try
             {
                 var gm = GameManager.instance;
-                var prefab = gm && gm.inGameMenu ? gm.inGameMenu.obstacleSelectionElementPrefab : null;
-                if (!prefab) { LogOnce("cardMissing", "[Editor] the game's obstacle card prefab is not loaded: palette uses plain cards"); return null; }
-                var go = UObject.Instantiate(prefab.gameObject, hidden, false);
-                go.name = "MapEditorCardTemplate";
-                var el = go.GetComponentInChildren<ObstacleSelectionElement>(true);
-                if (el)
-                {
-                    InitCard(el);
-                    el.enabled = false; // its LateUpdate reads the selection canvas; the card is only a look here
-                }
-                foreach (var er in go.GetComponentsInChildren<Effects.MotionEasing.EasedRotation>(true)) er.enabled = false;
-                foreach (var g in go.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
-                foreach (var s in go.GetComponentsInChildren<Selectable>(true)) s.enabled = false;
-                var rt = (RectTransform)go.transform;
-                var r = rt.rect.size;
-                _cardSize = r.x > 1 && r.y > 1 ? r : new Vector2(240, 340);
-                go.SetActive(false);
-                _cardTemplate = go;
-                size = _cardSize;
-                LogOnce("card", $"[Editor] palette cards use the game's obstacle card '{prefab.name}' ({_cardSize.x:0}x{_cardSize.y:0})", false);
-                return go;
+                var el = gm && gm.inGameMenu ? gm.inGameMenu.obstacleSelectionElementPrefab : null;
+                if (!el) { LogOnce("cardMissing", "[Editor] the game's obstacle card prefab is not loaded: palette cards use the default colours", false); return; }
+                bool Usable(Color c) => c.a > 0.5f && c != Color.white && c != Color.black;
+                if (el.border && Usable(el.border.color)) CardBorder = Opaque(el.border.color);
+                if (el.backgroundGraphic && el.backgroundGraphic.color.a > 0.5f) CardBackground = Opaque(el.backgroundGraphic.color);
+                else if (el.backgroundImage && el.backgroundImage.color.a > 0.5f) CardBackground = Opaque(el.backgroundImage.color);
+                if (el.nameLabel && el.nameLabel.color.a > 0.5f) CardText = Opaque(el.nameLabel.color);
+                if (Mathf.Abs(Luma(CardText) - Luma(CardBackground)) < 0.35f) // unreadable pair: keep text dark or light
+                    CardText = Luma(CardBackground) > 0.5f ? new Color(0.1f, 0.1f, 0.14f, 1f) : Color.white;
+                if (Usable(CardBorder)) Accent = CardBorder;
+                _styleResolved = true;
+                LogOnce("card", $"[Editor] palette cards use the colours of the game's card '{el.name}' (border #{ColorUtility.ToHtmlStringRGB(CardBorder)}, " +
+                                $"background #{ColorUtility.ToHtmlStringRGB(CardBackground)})", false);
             }
-            catch (Exception e)
-            {
-                LogOnce("cardErr", $"[Editor] the game's obstacle card failed, palette uses plain cards (logged once): {e}");
-                return null;
-            }
+            catch (Exception e) { LogOnce("cardErr", $"[Editor] reading the game's card style failed, using default colours (logged once): {e.Message}"); }
         }
 
-        // ObstacleSelectionElement.Init with any loaded description (for its style), then the resets of
-        // ObstacleCollectionGridUi.Init (cards start hidden for their deal-in animation).
-        private static void InitCard(ObstacleSelectionElement el)
-        {
-            try
-            {
-                ObstacleDescription desc = null;
-                var om = ObstacleManager.instance;
-                if (om && om.allowedObstacleDescriptions != null) desc = om.allowedObstacleDescriptions.FirstOrDefault(d => d);
-                if (!desc) desc = Resources.FindObjectsOfTypeAll<ObstacleDescription>().FirstOrDefault(d => d && !d.isFullArt);
-                if (desc && ObstacleAffixManager.instance) el.Init(desc, ObstacleAffixManager.None);
-                else LogOnce("cardInit", "[Editor] no obstacle description/affix manager loaded: the card keeps its prefab style", false);
-            }
-            catch (Exception e) { LogOnce("cardInitErr", $"[Editor] obstacle card Init failed, using its prefab style (logged once): {e.Message}"); }
-            void One(Transform t) { if (t) t.localScale = Vector3.one; }
-            try
-            {
-                One(el.visualMainContainer); One(el.mainShadow); One(el.cardWidth); One(el.nameContainer);
-                if (el.typeIcon) One(el.typeIcon.rectTransform.parent);
-                if (el.moveTypeIcon) One(el.moveTypeIcon.rectTransform.parent);
-                if (el.rotateTypeIcon) One(el.rotateTypeIcon.rectTransform.parent);
-                if (el.bodyTypeIcon) One(el.bodyTypeIcon.rectTransform.parent);
-                if (el.cardBack) el.cardBack.gameObject.SetActive(false);
-                if (el.cardOverlay) el.cardOverlay.gameObject.SetActive(false);
-                if (el.iconsContainer) el.iconsContainer.gameObject.SetActive(false); // obstacle type icons mean nothing for a piece
-                if (el.rarityIconHolder) el.rarityIconHolder.gameObject.SetActive(false);
-                if (el.affixNameContainer) el.affixNameContainer.gameObject.SetActive(false);
-                if (el.nameLabel) { var c = el.nameLabel.color; c.a = 1; el.nameLabel.color = c; }
-                if (el.border && el.border.color.a > 0.5f && el.border.color != Color.white)
-                    Accent = new Color(el.border.color.r, el.border.color.g, el.border.color.b, 1f);
-            }
-            catch (Exception e) { LogOnce("cardReset", $"[Editor] obstacle card reset failed (logged once): {e.Message}"); }
-        }
-
-        /// <summary>The parts of a game card clone that the palette fills.</summary>
-        public sealed class CardParts
-        {
-            public TMP_Text Name, Description;
-            public RawImage Preview;
-        }
-
-        /// <summary>A clone of the card template with its name/description/preview found; null on failure.</summary>
-        public static GameObject CloneCard(GameObject template, Transform parent, out CardParts parts)
-        {
-            parts = null;
-            try
-            {
-                var go = UObject.Instantiate(template, parent, false);
-                go.name = "GameCard";
-                var el = go.GetComponentInChildren<ObstacleSelectionElement>(true);
-                if (!el) { UObject.Destroy(go); return null; }
-                parts = new CardParts { Name = el.nameLabel, Description = el.descriptionLabel, Preview = el.previewImage };
-                go.SetActive(true);
-                return go;
-            }
-            catch (Exception e)
-            {
-                LogOnce("cloneCard", $"[Editor] cloning the game card failed, using plain cards (logged once): {e.Message}");
-                return null;
-            }
-        }
+        private static Color Opaque(Color c) => new Color(c.r, c.g, c.b, 1f);
+        private static float Luma(Color c) => 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
     }
 }

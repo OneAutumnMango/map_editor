@@ -32,7 +32,7 @@ namespace MapEditor.Editor.UI
 
         public HintsRow(RectTransform root)
         {
-            var bg = UiKit.Panel(root, "HintsRow", new Color(UiKit.PanelColor.r, UiKit.PanelColor.g, UiKit.PanelColor.b, 0.75f));
+            var bg = UiKit.Panel(root, "HintsRow", UiKit.PanelColor);
             bg.raycastTarget = false;
             _panel = bg.rectTransform;
             UiKit.Anchor(_panel, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 8), new Vector2(-16, Height));

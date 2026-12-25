@@ -21,6 +21,7 @@ namespace MapEditor.Editor.UI
     /// deselected after use, so Enter (hold to place) and W/A/S/D never drive the UI.
     /// </para>
     /// </summary>
+    [DefaultExecutionOrder(-100)] // text focus is computed before EditorController.Update reads the input
     public sealed class EditorCanvas : MonoBehaviour
     {
         public const int SortingOrder = 1000;
@@ -42,6 +43,9 @@ namespace MapEditor.Editor.UI
         private int _selectedFrames;
         private readonly List<RaycastResult> _hits = new List<RaycastResult>();
         private bool _loggedTickError;
+        private float _nextEsScan;
+        private readonly HudHider _hud = new HudHider();
+        private TMP_InputField _focused, _selectAllPending;
 
         public MapPanel Map => _map;
         public PalettePanel Palette => _palette;
@@ -62,6 +66,7 @@ namespace MapEditor.Editor.UI
         private void OnDestroy()
         {
             if (_ctrl) _ctrl.ModeChanged -= OnModeChanged;
+            _hud.Restore();
             if (_root) Destroy(_root);
             if (_ownEventSystem) Destroy(_ownEventSystem);
             _palette?.Dispose();
@@ -87,8 +92,10 @@ namespace MapEditor.Editor.UI
         private void Show()
         {
             if (!_built) Build();
+            _nextEsScan = 0;
             EnsureEventSystem();
             _root.SetActive(true);
+            _hud.Hide(_root, Toast.CanvasObject);
             _map.OnShow(_ctrl);
             _palette.OnShow(_ctrl);
             _inspector.OnShow(_ctrl);
@@ -98,6 +105,7 @@ namespace MapEditor.Editor.UI
         private void Hide()
         {
             if (_root) _root.SetActive(false);
+            _hud.Restore();
             _palette?.OnHide();
             if (_ownEventSystem) _ownEventSystem.SetActive(false); // give the game's menus their EventSystem back
             try { _ctrl.Input.UiHasTextFocus = false; } catch { }
@@ -120,11 +128,9 @@ namespace MapEditor.Editor.UI
             scaler.matchWidthOrHeight = 0.5f;
             _rootRect = (RectTransform)_root.transform;
 
-            var hidden = UiKit.Rect(_root.transform, "Templates");
-            hidden.gameObject.SetActive(false);
-
+            UiKit.ResolveGameStyle(); // the card colours and accent, before any panel reads them
             _map = new MapPanel(_rootRect);
-            _palette = new PalettePanel(_rootRect, hidden);
+            _palette = new PalettePanel(_rootRect);
             _inspector = new InspectorPanel(_rootRect);
             _hints = new HintsRow(_rootRect);
             _built = true;
@@ -136,6 +142,13 @@ namespace MapEditor.Editor.UI
         private void EnsureEventSystem()
         {
             var es = EventSystem.current;
+            // Prefer a usable game EventSystem even while ours is current: look for one about once a second.
+            if ((!es || es.gameObject == _ownEventSystem || !Usable(es)) && Time.unscaledTime >= _nextEsScan)
+            {
+                _nextEsScan = Time.unscaledTime + 1f;
+                foreach (var other in FindObjectsOfType<EventSystem>())
+                    if (other && other.gameObject != _ownEventSystem && Usable(other)) { es = other; EventSystem.current = other; break; }
+            }
             if (es && es.gameObject != _ownEventSystem && Usable(es))
             {
                 if (_ownEventSystem && _ownEventSystem.activeSelf) _ownEventSystem.SetActive(false);
@@ -188,6 +201,7 @@ namespace MapEditor.Editor.UI
             try
             {
                 EnsureEventSystem();
+                _hud.Tick(_root, Toast.CanvasObject);
                 TextFocusAndSelection();
                 var input = _ctrl.Input;
                 if (input.ToggleHints) _hints.Toggle();
@@ -218,13 +232,86 @@ namespace MapEditor.Editor.UI
                 var field = sel.GetComponent<TMP_InputField>();
                 var dd = sel.GetComponent<TMP_Dropdown>();
                 if (field) focus = field.isFocused;
+                // Focusing a field selects all of its text, once the click that focused it is released (the click
+                // itself places the caret); later clicks edit normally.
+                if (field && focus && field != _focused) _selectAllPending = field;
+                if (_selectAllPending == field && focus && (Mouse.current == null || !Mouse.current.leftButton.isPressed))
+                {
+                    field.selectionStringAnchorPosition = 0;
+                    field.selectionStringFocusPosition = field.text.Length;
+                    field.stringPosition = field.text.Length;
+                    field.ForceLabelUpdate();
+                    _selectAllPending = null;
+                }
+                _focused = focus ? field : null;
                 bool drop = (sel.GetComponent<Button>() && !sel.GetComponentInParent<TMP_Dropdown>()) ||
                             (dd && !dd.IsExpanded && _selectedFrames > 1) ||
                             (field && !field.isFocused && _selectedFrames > 3);
                 if (drop) { es.SetSelectedGameObject(null); _selectedSince = null; }
             }
             else _selectedSince = null;
+            if (!focus) { _focused = null; _selectAllPending = null; }
             _ctrl.Input.UiHasTextFocus = focus;
+        }
+    }
+
+    /// <summary>
+    /// Hides the game's race HUD while the editor is open (fix round 1): control hints
+    /// (<c>InputDeviceHintsMenu</c> canvases), the timer and the camera hints sit on screen-space canvases that
+    /// overlap the panels. Every enabled screen-space canvas that is not the editor's or the toast's is disabled
+    /// (re-checked every 0.5 s, since the game re-enables some), and exactly those are re-enabled on
+    /// <see cref="Restore"/>. World-space canvases (in-level signs) are left alone.
+    /// </summary>
+    internal sealed class HudHider
+    {
+        private readonly List<Canvas> _hidden = new List<Canvas>();
+        private float _next;
+        private bool _active, _logged;
+
+        public void Hide(GameObject editorRoot, GameObject toastRoot)
+        {
+            _active = true;
+            _next = 0;
+            Tick(editorRoot, toastRoot);
+        }
+
+        public void Tick(GameObject editorRoot, GameObject toastRoot)
+        {
+            if (!_active) return;
+            foreach (var h in _hidden) if (h && h.enabled) h.enabled = false; // the game re-enabled it: hide again at once
+            if (Time.unscaledTime < _next) return;
+            _next = Time.unscaledTime + 0.5f;
+            try
+            {
+                int before = _hidden.Count;
+                foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>())
+                {
+                    if (!c || !c.enabled || c.renderMode == RenderMode.WorldSpace) continue;
+                    var go = c.gameObject;
+                    if (editorRoot && go.transform.IsChildOf(editorRoot.transform)) continue;
+                    if (toastRoot && go.transform.IsChildOf(toastRoot.transform)) continue;
+                    c.enabled = false;
+                    if (!_hidden.Contains(c)) _hidden.Add(c);
+                }
+                if (!_logged && _hidden.Count > 0)
+                {
+                    _logged = true;
+                    Plugin.Log.LogInfo($"[Editor] hid {_hidden.Count} game HUD canvas(es) while editing: {string.Join(", ", _hidden.ConvertAll(c => c ? c.name : "?"))}");
+                }
+                else if (_hidden.Count > before) Plugin.Log.LogInfo($"[Editor] hid {_hidden.Count - before} more game canvas(es)");
+            }
+            catch (Exception e) { UiKit.LogOnce("hudHide", $"[Editor] hiding the game HUD failed (logged once): {e.Message}"); }
+        }
+
+        public void Restore()
+        {
+            _active = false;
+            foreach (var c in _hidden)
+            {
+                try { if (c) c.enabled = true; }
+                catch (Exception e) { UiKit.LogOnce("hudRestore", $"[Editor] restoring a game canvas failed (logged once): {e.Message}"); }
+            }
+            _hidden.Clear();
         }
     }
 }

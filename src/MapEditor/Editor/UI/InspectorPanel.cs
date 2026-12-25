@@ -60,7 +60,8 @@ namespace MapEditor.Editor.UI
 
             var sr = UiKit.Row(_body.transform, "Surface", 30).transform;
             var sl = UiKit.Text(sr, "Surface", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
-            UiKit.Size(sl.gameObject, 70, -1);
+            sl.overflowMode = TextOverflowModes.Overflow;
+            UiKit.Size(sl.gameObject, LabelColumn(sl), -1);
             _surface = UiKit.Dropdown(sr, "Surface", OnSurface);
 
             var del = UiKit.Button(_body.transform, "Delete piece", DeleteSelected, -1, 32);
@@ -68,11 +69,22 @@ namespace MapEditor.Editor.UI
             _body.SetActive(false);
         }
 
+        // One width for every label column: the widest of the labels in the UI font.
+        private float _labelColumn;
+        private float LabelColumn(TextMeshProUGUI probe)
+        {
+            if (_labelColumn <= 0)
+                foreach (var s in new[] { "Position", "Rotation", "Scale", "Surface" })
+                    _labelColumn = Mathf.Max(_labelColumn, UiKit.LabelWidth(probe, s));
+            return _labelColumn;
+        }
+
         private void Vector3Row(string label, TMP_InputField[] fields, Action commit)
         {
             var row = UiKit.Row(_body.transform, label, 30, 4).transform;
             var l = UiKit.Text(row, label, 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
-            UiKit.Size(l.gameObject, 70, -1);
+            l.overflowMode = TextOverflowModes.Overflow;
+            UiKit.Size(l.gameObject, LabelColumn(l), -1);
             string[] axes = { "X", "Y", "Z" };
             for (int i = 0; i < 3; i++)
                 fields[i] = UiKit.Input(row, axes[i], _ => commit(), -1, 30, TMP_InputField.ContentType.DecimalNumber);
