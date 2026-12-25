@@ -610,10 +610,10 @@ namespace MapEditor.Editor
             return Quaternion.Euler(Snap.Angle(e.x, AngleStep), Snap.Angle(e.y, AngleStep), Snap.Angle(e.z, AngleStep));
         }
 
-        // E8 flush anchor snap (Snap.AnchorFlush): pivot-relative mesh boxes of the moving piece and its neighbours, in
-        // the target's frame; the moving piece turns to the nearest axis-aligned heading of the target, touches the
-        // nearest side face (no gap, no overlap), is centred across it and has its top level with the target's.
-        // Neighbours come from the document poses and the same mesh boxes (not renderer bounds), so both sides agree.
+        // E8 anchor snap by faces (FaceSnap.Join): the planar faces of the moving piece and of its neighbours (FaceProbe,
+        // from their meshes; the mesh box's faces for a piece without a readable mesh). The pair whose lowest corners are
+        // closest wins: normals turned exactly opposite, the least twist lining the edges up, lowest corners together.
+        // Neighbours come from the document poses; the mesh boxes only pick which pieces are near enough to try.
         private void AnchorSnap()
         {
             string movingId;
@@ -623,13 +623,12 @@ namespace MapEditor.Editor
             else return;
             var mb = CentrePivot.LocalBox(_cat, movingId, movingScale);
             if (!mb.HasValue) return;
-            var moving = new PieceBox(ToVec3(_outPos), ToQ(_outRot), ToVec3(mb.Value.min), ToVec3(mb.Value.max));
+            var movingFaces = FaceProbe.Get(_cat, movingId, movingScale);
+            if (movingFaces.Count == 0) return;
             var mc = _outPos + _outRot * mb.Value.center;
             float mr = mb.Value.extents.magnitude;
 
-            var targets = new List<PieceBox>();
-            var ends = new List<ConnectedPiece>();
-            var indexes = new List<int>();
+            var targets = new List<FacedPiece>();
             int skip = Drives ? _drivenIndex : -1;
             for (int i = 0; i < _s.Doc.Pieces.Count; i++)
             {
@@ -640,20 +639,14 @@ namespace MapEditor.Editor
                 var pos = HostLevelAdapter.ToVec(p.Pos);
                 var rot = HostLevelAdapter.ToQuat(p.Rot);
                 var c = pos + rot * tb.Value.center;
-                float reach = mr + tb.Value.extents.magnitude + Snap.AnchorReach + 0.5f;
+                float reach = mr + tb.Value.extents.magnitude + FaceSnap.MaxDistance + 0.5f;
                 if ((c - mc).sqrMagnitude > reach * reach) continue;
-                targets.Add(new PieceBox(ToVec3(pos), ToQ(rot), ToVec3(tb.Value.min), ToVec3(tb.Value.max)));
                 var sc = p.Scale != null && p.Scale.Length == 3 ? HostLevelAdapter.ToVec(p.Scale) : Vector3.one;
-                var te = RoadEndProbe.Get(_cat, p.Piece, sc);
-                if (te.Count > 0) ends.Add(new ConnectedPiece(ToVec3(pos), ToQ(rot), te));
-                indexes.Add(i);
+                var tf = FaceProbe.Get(_cat, p.Piece, sc);
+                if (tf.Count > 0) targets.Add(new FacedPiece(ToVec3(pos), ToQ(rot), tf));
             }
             if (targets.Count == 0) return;
-            // Road ends first (slopes chain, nothing is squared); the box fit for pieces without clear ends.
-            AnchorFit? fit = null;
-            var movingEnds = RoadEndProbe.Get(_cat, movingId, movingScale);
-            if (movingEnds.Count > 0 && ends.Count > 0) fit = RoadEnds.Connect(ToVec3(_outPos), ToQ(_outRot), movingEnds, ends);
-            if (!fit.HasValue) fit = Snap.AnchorFlush(moving, targets);
+            var fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets);
             if (!fit.HasValue) return;
             var f = fit.Value;
             _outPos = ToV(f.Pos);

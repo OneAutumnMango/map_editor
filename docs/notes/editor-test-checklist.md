@@ -60,18 +60,19 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       overshoot, about the piece's middle; the camera does not move. Pressing again mid-turn continues smoothly.
       Shift+R does not drop the piece onto the surface; Alt+R does not show the rotation sphere (Alt alone still
       does, and orbiting works again after Alt+R). Try in Place, Move and Scale, with Grid on and off.
-- [ ] (E8) Anchor snap joins road ends: place a 45° slope, bring a second identical slope near its top end and hold
-      Ctrl: a yellow bar marks the top edge and the second slope continues it as one straight, even 45° slope (no
-      step, no kink, no gap). Release Ctrl: it stays. Then a flat piece after the top (it continues the slope's
-      direction), a slope after a flat piece (its entry continues the flat road), a reversed piece (joins with the
-      smaller turn), a scaled piece, a yawed target and a long corner-pivoted piece. Holding Ctrl and moving jumps to
-      the nearest road end. The log lists each piece's road ends once ("road ends: '<id>' ... N end(s)"); report a road
-      piece with 0 ends or a joint that lands off (name both pieces). Scenery without ends still joins box-to-box.
+- [ ] (E8) Anchor snap joins the closest faces: place a 45° slope, bring a second identical slope near its top end and
+      hold Ctrl: a yellow slab covers the top end cap and the second slope continues it as one straight, even 45° slope
+      (no step, no kink, no gap). Release Ctrl: it stays. Then flat road against flat road (end to end, flush), a
+      small block against a tall one (bottoms line up, not centred), a piece twisted a little (it turns the least that
+      lines the edges up), a scaled piece and a yawed target. Holding Ctrl and moving jumps to whichever pair of faces
+      has the closest lowest corners (within about 4 m). The log lists each piece's faces once ("faces: '<id>' N planar
+      faces ..."); "no readable mesh" means that piece uses its box's six faces. Report a joint that lands off (name both
+      pieces).
 - [ ] (E8) Camera re-centre: select a piece far from the screen centre: the camera does not move. Press W (or R,
       Shift, Ctrl snap, a scale drag): the camera glides to the piece's centre in about 0.4 s, then follows it; MMB
       orbit turns around the piece's centre. Same for the ghost in Place mode. Selecting another piece or undo
       stops the glide and keeps the camera.
-- [ ] (E8) The anchor face preview is a see-through yellow slab.
+- [ ] (E8) The anchor face preview is a see-through yellow slab on the matched target face, shown only while Ctrl holds a fit.
 - [ ] (E8) Anchor snap in Move mode is one undo step; Ctrl+Z while holding Ctrl drops the snap (no anchor kept).
 
 ## 3. Placing, selecting, editing

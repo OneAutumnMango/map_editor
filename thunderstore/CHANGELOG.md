@@ -13,7 +13,7 @@
 - Shift+R pitches and Alt+R rolls a piece by 90° (R still yaws), with the same smooth 0.4 s turn.
 - Clicking a piece selects it and makes it the piece you move; clicking empty space or Escape goes back to Place.
 - Enter places on a single press (no hold, no repeat). Grid snap is on by default (1 m).
-- Anchor snap (Ctrl) now joins road ends: the edges meet, the road continues in the same heading and slope, and the surfaces are flush, so slopes chain into one even slope. A yellow bar marks the joined edge. It works with rotated, reversed and scaled pieces and keeps the join when Ctrl is released; pieces without road ends join box-to-box.
+- Anchor snap (Ctrl) now joins the two closest flat faces, taken from the pieces' real shapes: the faces press flat together, the piece twists the least that lines the edges up, and the lowest corners meet. Slopes chain into one even slope and smaller pieces line up at the bottom. A yellow slab marks the joined face. It works with rotated and scaled pieces and keeps the join when Ctrl is released; pieces whose shape can't be read use their box's faces.
 - Editor UI: the hints row shows the main keys and expands to the full list; readable key caps; a larger Surface list with clear highlights; arrows on the piece tree branches.
 - Runs on a custom map never save personal bests or ghosts.
 - New `[Editor]` config entries: `ToggleKey` (F7) and `TestDriveKey` (F5).

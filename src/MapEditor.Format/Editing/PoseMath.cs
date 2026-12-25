@@ -58,11 +58,11 @@ namespace MapEditor.Format.Editing
         /// <summary>As Unity's <c>Quaternion.LookRotation</c>: +Z to <paramref name="forward"/>, +Y as close to <paramref name="up"/> as possible.</summary>
         public static Quat LookRotation(Vec3 forward, Vec3 up)
         {
-            var z = RoadEnds.Norm(forward);
-            var x = RoadEnds.Cross(up, z);
-            if (RoadEnds.Len(x) < 1e-6f) x = RoadEnds.Cross(Math.Abs(z.Y) < 0.9f ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0), z);
-            x = RoadEnds.Norm(x);
-            var y = RoadEnds.Cross(z, x);
+            var z = V3.Norm(forward);
+            var x = V3.Cross(up, z);
+            if (V3.Len(x) < 1e-6f) x = V3.Cross(Math.Abs(z.Y) < 0.9f ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0), z);
+            x = V3.Norm(x);
+            var y = V3.Cross(z, x);
             // Rotation matrix columns x, y, z -> quaternion.
             float m00 = x.X, m01 = y.X, m02 = z.X, m10 = x.Y, m11 = y.Y, m12 = z.Y, m20 = x.Z, m21 = y.Z, m22 = z.Z;
             float tr = m00 + m11 + m22;
@@ -88,6 +88,22 @@ namespace MapEditor.Format.Editing
                 qw = (m10 - m01) / s; qx = (m02 + m20) / s; qy = (m12 + m21) / s; qz = 0.25 * s;
             }
             return new Quat((float)qx, (float)qy, (float)qz, (float)qw);
+        }
+
+        /// <summary>As Unity's <c>Quaternion.FromToRotation</c>: the shortest rotation taking direction <paramref name="from"/> to <paramref name="to"/>.</summary>
+        public static Quat FromTo(Vec3 from, Vec3 to)
+        {
+            var a = V3.Norm(from);
+            var b = V3.Norm(to);
+            float d = V3.Dot(a, b);
+            if (d > 0.999999f) return Identity;
+            if (d < -0.999999f)
+            {
+                var perp = V3.Cross(Math.Abs(a.X) < 0.9f ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0), a);
+                return AngleAxis(180f, perp);
+            }
+            float deg = (float)(Math.Acos(Math.Max(-1.0, Math.Min(1.0, d))) * 180.0 / Math.PI);
+            return AngleAxis(deg, V3.Cross(a, b));
         }
 
         public static float Dot(Quat a, Quat b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z + a.W * b.W;
