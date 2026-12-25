@@ -630,6 +630,7 @@ namespace MapEditor.Editor
             float mr = mb.Value.extents.magnitude;
 
             var targets = new List<FacedPiece>();
+            var targetIds = new List<string>();
             int skip = Drives ? _drivenIndex : -1;
             for (int i = 0; i < _s.Doc.Pieces.Count; i++)
             {
@@ -644,22 +645,26 @@ namespace MapEditor.Editor
                 if ((c - mc).sqrMagnitude > reach * reach) continue;
                 var sc = p.Scale != null && p.Scale.Length == 3 ? HostLevelAdapter.ToVec(p.Scale) : Vector3.one;
                 var tf = FaceProbe.Get(_cat, p.Piece, sc);
-                if (tf.Count > 0) targets.Add(new FacedPiece(ToVec3(pos), ToQ(rot), tf));
+                if (tf.Count > 0) { targets.Add(new FacedPiece(ToVec3(pos), ToQ(rot), tf)); targetIds.Add($"#{i} {p.Piece}"); }
             }
             if (targets.Count == 0) { AnchorLog($"anchor snap: no pieces within {FaceSnap.FallbackDistance:0} m of '{movingId}'"); return; }
             // Within 4 m of the lowest corners first; failing that, the closest pair out to 10 m.
-            var fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, out int pairs, out float nearest);
-            if (!fit.HasValue && pairs > 0 && nearest <= FaceSnap.FallbackDistance)
-                fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.FallbackDistance);
+            var fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, out var info);
+            if (!fit.HasValue && info.Pairs > 0 && info.Nearest <= FaceSnap.FallbackDistance)
+                fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.FallbackDistance, out info);
             if (!fit.HasValue)
             {
-                AnchorLog(pairs == 0
-                    ? $"anchor snap: no facing face pair ({movingFaces.Count} moving faces, {targets.Count} piece(s) near)"
-                    : $"anchor snap: no face pair within {FaceSnap.FallbackDistance:0} m (closest lowest corners {nearest:0.00} m, {pairs} facing pairs)");
+                AnchorLog(info.Pairs == 0
+                    ? $"anchor snap: no face pair ({movingFaces.Count} moving faces, {targets.Count} piece(s) near)"
+                    : $"anchor snap: no face pair within {FaceSnap.FallbackDistance:0} m (closest lowest corners {info.Nearest:0.00} m, {info.Pairs} pairs)");
                 return;
             }
             var fn = fit.Value.FaceNormal;
-            AnchorLog($"anchor snap: '{movingId}' joins a face (normal {fn.X:0.00},{fn.Y:0.00},{fn.Z:0.00}) of near piece {fit.Value.Target + 1}/{targets.Count}, lowest corners {fit.Value.Distance:0.0} m apart");
+            int ti = fit.Value.Target;
+            string targetId = ti >= 0 && ti < targetIds.Count ? targetIds[ti] : "?";
+            AnchorLog($"anchor snap: '{movingId}' joins a face (normal {fn.X:0.00},{fn.Y:0.00},{fn.Z:0.00}) of '{targetId}' ({ti + 1}/{targets.Count} near): " +
+                      $"score {info.Score:0.0} = distance {info.Distance:0.0} m + turn {info.RotationDeg:0}° + mismatch {info.Mismatch:0.0}{(info.OverRotationCap ? " (over the turn cap: nothing else)" : "")}",
+                      $"{targetId}|{fn.X:0.00},{fn.Y:0.00},{fn.Z:0.00}");
             var f = fit.Value;
             _outPos = ToV(f.Pos);
             _outRot = ToQuat(f.Rot);
@@ -671,11 +676,12 @@ namespace MapEditor.Editor
 
         private string _anchorLogLast;
 
-        // Logs an anchor-snap outcome when it changes (not every frame); cleared when Ctrl is released.
-        private void AnchorLog(string msg)
+        // Logs an anchor-snap outcome when it (or its key: the joined piece and face) changes, not every frame; cleared when Ctrl is released.
+        private void AnchorLog(string msg, string key = null)
         {
-            if (msg == _anchorLogLast) return;
-            _anchorLogLast = msg;
+            key ??= msg;
+            if (key == _anchorLogLast) return;
+            _anchorLogLast = key;
             Plugin.Log.LogInfo("[Editor] " + msg);
         }
 

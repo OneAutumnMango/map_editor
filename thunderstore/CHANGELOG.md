@@ -13,7 +13,7 @@
 - Shift+R pitches and Alt+R rolls a piece by 90° (R still yaws), with the same smooth 0.4 s turn.
 - Clicking a piece selects it and makes it the piece you move; clicking empty space or Escape goes back to Place.
 - Enter places on a single press (no hold, no repeat). Grid snap is on by default (1 m).
-- Anchor snap (Ctrl) now joins the two closest flat faces, taken from the pieces' real shapes: the faces press flat together, the piece twists the least that lines the edges up, and the lowest corners meet. Slopes chain into one even slope and smaller pieces line up at the bottom. A yellow slab marks the joined face. It works with rotated and scaled pieces and keeps the join when Ctrl is released; faces come from the mesh or, for the stock pieces whose meshes can't be read, from their collision surfaces.
+- Anchor snap (Ctrl) now joins the best pair of flat faces, taken from the pieces' real shapes (close lowest corners, matching size and shape, least turning): the faces press flat together, the piece twists the least that lines the edges up, and the lowest corners meet. Slopes chain into one even slope and smaller pieces line up at the bottom. A yellow slab marks the joined face. It works with rotated and scaled pieces and keeps the join when Ctrl is released; faces come from the mesh or, for the stock pieces whose meshes can't be read, from their collision surfaces.
 - Editor UI: the hints row shows the main keys and expands to the full list; readable key caps; a larger Surface list with clear highlights; arrows on the piece tree branches.
 - Runs on a custom map never save personal bests or ghosts.
 - New `[Editor]` config entries: `ToggleKey` (F7) and `TestDriveKey` (F5).

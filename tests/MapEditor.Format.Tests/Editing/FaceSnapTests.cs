@@ -314,5 +314,99 @@ namespace MapEditor.Format.Tests.Editing
             Assert.True(Quat.Angle(tRot, fit.Rot) < 0.1f, $"off by {Quat.Angle(tRot, fit.Rot)}");
             Near(tPos + tRot * run, fit.Pos, 3e-3f);
         }
+
+        // ---------------------------------------------------------------- scoring: matching faces, least turn
+
+        private static readonly Vec3 Run = Quat.AngleAxis(-45f, X) * new Vec3(0, 0, 4);
+        private static readonly Vec3 Up45 = V3.Norm(Quat.AngleAxis(-45f, X) * new Vec3(0, 0, 1));
+
+        [Theory]
+        [InlineData(false, 1.0f, 0.3f)]
+        [InlineData(false, 2.5f, -0.4f)]
+        [InlineData(true, 1.5f, 0.6f)]
+        [InlineData(true, 3.0f, 0.0f)]
+        public void Same_orientation_ghost_past_the_top_end_continues_the_slope(bool rays, float past, float lift)
+        {
+            var faces = rays ? RaySlope() : Slope();
+            var tRot = Quat.AngleAxis(180f, Y); // as placed in the game test
+            var target = new FacedPiece(default, tRot, faces);
+            var start = tRot * (Run + V3.Mul(Up45, past) + new Vec3(0.2f, lift, 0));
+            var fit = FaceSnap.Join(start, tRot, faces, new[] { target }, FaceSnap.MaxDistance, out var info);
+            Assert.True(fit.HasValue);
+            Assert.True(info.RotationDeg < 0.1f, $"turn {info.RotationDeg}");
+            Near(tRot * Run, fit.Value.Pos, 3e-3f);
+            Near(tRot * Up45, fit.Value.FaceNormal);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Same_orientation_ghost_before_the_low_end_leads_into_the_slope(bool rays)
+        {
+            var faces = rays ? RaySlope() : Slope();
+            var tRot = Quat.AngleAxis(180f, Y);
+            var target = new FacedPiece(default, tRot, faces);
+            var start = tRot * (V3.Mul(Run, -1f) - V3.Mul(Up45, 1.5f) + new Vec3(-0.3f, 0.2f, 0));
+            var fit = FaceSnap.Join(start, tRot, faces, new[] { target }, FaceSnap.MaxDistance, out var info);
+            Assert.True(fit.HasValue);
+            Assert.True(info.RotationDeg < 0.1f, $"turn {info.RotationDeg}");
+            Near(tRot * V3.Mul(Run, -1f), fit.Value.Pos, 3e-3f);
+        }
+
+        [Fact]
+        public void A_closer_but_turned_and_mismatched_pair_loses_to_the_matching_end_cap()
+        {
+            var faces = Slope();
+            var target = new FacedPiece(default, Quat.Identity, faces);
+            // The ghost lined up 1.5 m past the top end.
+            var start = Run + V3.Mul(Up45, 1.5f);
+            // A big plate whose top face's lowest corner touches the ghost's underside lowest corner: the closest pair by
+            // distance alone, but it needs a 45° turn and the faces differ in size.
+            var under = faces.Find(f => V3.Dot(f.Normal, Quat.AngleAxis(-45f, X) * V3.Mul(Y, -1f)) > 0.99f);
+            var uLow = FaceSnap.LowestCorner(under, start, Quat.Identity, FaceSnap.SideOf(under.Normal, under.Axis));
+            var plateFaces = Faces(BoxMesh(new Vec3(-2, -0.5f, -2), new Vec3(2, 0, 2)));
+            var plateTop = plateFaces.Find(f => f.Normal.Y > 0.99f);
+            var pLow = FaceSnap.LowestCorner(plateTop, default, Quat.Identity, FaceSnap.SideOf(Y, plateTop.Axis));
+            var plate = new FacedPiece(uLow - pLow, Quat.Identity, plateFaces);
+            var fit = FaceSnap.Join(start, Quat.Identity, faces, new[] { plate, target }, FaceSnap.MaxDistance, out var info);
+            Assert.True(fit.HasValue);
+            Assert.Equal(1, fit.Value.Target); // the slope, not the plate
+            Near(Up45, fit.Value.FaceNormal);
+            Assert.True(info.RotationDeg < 0.1f, $"turn {info.RotationDeg}");
+            Near(Run, fit.Value.Pos);
+            Assert.True(info.Distance > 1f && info.Nearest < 0.01f, $"a pair with touching corners existed ({info.Nearest}) but lost to one {info.Distance} m apart");
+            // Same-size faces score no mismatch; a slope's top face against its end cap scores a lot.
+            var top = faces.Find(f => V3.Dot(f.Normal, Quat.AngleAxis(-45f, X) * Y) > 0.99f);
+            var cap = faces.Find(f => V3.Dot(f.Normal, Up45) > 0.99f);
+            Assert.True(FaceSnap.Mismatch(cap, cap) < 1e-4f);
+            Assert.True(FaceSnap.Mismatch(top, cap) > 3f, $"mismatch {FaceSnap.Mismatch(top, cap)}");
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Reversed_ghost_joins_an_end_cap_with_the_least_turn(bool rays)
+        {
+            var faces = rays ? RaySlope() : Slope();
+            var target = new FacedPiece(default, Quat.Identity, faces);
+            var ghostRot = Quat.AngleAxis(180f, Y);
+            // Its high end a metre and a half past the target's high end (a peak, as dropped in the game).
+            var start = new Vec3(0.6f, 0f, 6.2f);
+            var fit = FaceSnap.Join(start, ghostRot, faces, new[] { target }, FaceSnap.MaxDistance, out var info);
+            Assert.True(fit.HasValue, $"pairs {info.Pairs} nearest {info.Nearest}");
+            Near(Up45, fit.Value.FaceNormal); // the target's top end cap
+            Assert.True(info.RotationDeg <= 90.5f, $"turn {info.RotationDeg}");
+            // One of the moving piece's end caps now lies flush on the target's top cap, centred: the slope continues.
+            var capC = Quat.Identity * faces.Find(f => V3.Dot(f.Normal, Up45) > 0.99f).Centre;
+            bool flush = false;
+            foreach (var f in faces)
+            {
+                if (Math.Abs(V3.Dot(f.Normal, Up45)) < 0.99f) continue; // end caps only
+                var n = fit.Value.Rot * f.Normal;
+                var c = fit.Value.Pos + fit.Value.Rot * f.Centre;
+                if (V3.Dot(n, Up45) < -0.999f && V3.Len(c - capC) < 3e-3f) flush = true;
+            }
+            Assert.True(flush, "an end cap of the ghost sits on the target's top cap");
+        }
     }
 }

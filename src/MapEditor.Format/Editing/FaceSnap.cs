@@ -47,6 +47,14 @@ namespace MapEditor.Format.Editing
         public bool Squareish => HalfLength > 0f && HalfWidth / HalfLength > 0.85f;
     }
 
+    /// <summary>How <see cref="FaceSnap.Join(Vec3, Quat, IReadOnlyList{FacePatch}, IReadOnlyList{FacedPiece}, float, out JoinInfo)"/> chose (for the log).</summary>
+    public struct JoinInfo
+    {
+        public int Pairs;
+        public float Nearest, Distance, RotationDeg, Mismatch, Score;
+        public bool OverRotationCap;
+    }
+
     /// <summary>A placed piece and its faces (pose frame).</summary>
     public readonly struct FacedPiece
     {
@@ -65,19 +73,20 @@ namespace MapEditor.Format.Editing
     /// <summary>
     /// Anchor snap by faces (E8 user feedback: "snap the closest surfaces together", then "by the lowest corner of
     /// each"). Each face's anchor is its lowest corner in the world (ties within <see cref="TieY"/>: the end with the
-    /// smallest coordinate along the target face's horizontal edge direction, so both faces use the same side). Of all
-    /// pairs (moving face, target face) that face each other (normals opposed, each in front of the other's plane), the one whose anchors are closest wins. The moving piece
-    /// turns so the normals are exactly opposite, twists about the normal by the least amount that lines the faces'
-    /// dominant edges up (parallel either way; any 90° for square faces), and moves so the anchors coincide. Two
-    /// identical slopes joined end cap to end cap form one continuous slope.
+    /// smallest coordinate along the target face's horizontal edge direction, so both faces use the same side). Every
+    /// pair (moving face, target face in front of which the moving face lies) within reach of the anchors is placed:
+    /// the moving piece turns so the normals are exactly opposite, twists about the normal to line the dominant edges
+    /// up (parallel either way; any 90° for square faces) choosing the twist that turns it least overall, and moves so
+    /// the anchors coincide. Each placement is scored: anchor distance + 0.05 m per degree of turn + face mismatch
+    /// (|ln area ratio| × 2 m + |ln aspect ratio| × 1 m); pairs turning more than <see cref="MaxRotation"/> only count
+    /// when nothing else does; the lowest score wins. A ghost roughly lined up with a slope therefore joins end cap to
+    /// end cap with no turn, and two identical slopes form one continuous slope.
     /// </summary>
     public static class FaceSnap
     {
         public const float MaxDistance = 4f;
         /// <summary>When no pair is within <see cref="MaxDistance"/>, the editor tries again out to this.</summary>
         public const float FallbackDistance = 10f;
-        /// <summary>Faces count as facing each other when normal · normal ≤ this (they need less than ~107° of turn).</summary>
-        public const float FacingDot = -0.3f;
         /// <summary>The moving face must not sit deeper than this behind the target face's plane (no snapping through a piece).</summary>
         public const float FrontMargin = 0.25f;
         public const float TieY = 0.01f;
@@ -446,27 +455,27 @@ namespace MapEditor.Format.Editing
         /// extents along its axis and across) for the preview. Null when no pair qualifies.
         /// </summary>
         public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance = MaxDistance) =>
-            Join(pos, rot, moving, targets, maxDistance, out _, out _);
+            Join(pos, rot, moving, targets, maxDistance, out _);
 
-        /// <summary>As <see cref="Join(Vec3, Quat, IReadOnlyList{FacePatch}, IReadOnlyList{FacedPiece}, float)"/>, also giving the number of facing pairs and the closest of their lowest-corner distances (any distance) for the log.</summary>
-        public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, out int facingPairs, out float nearest)
+        /// <summary>
+        /// As <see cref="Join(Vec3, Quat, IReadOnlyList{FacePatch}, IReadOnlyList{FacedPiece}, float)"/>, also giving
+        /// the chosen pair's score breakdown and, when nothing qualifies, how many pairs were tried and the closest
+        /// lowest-corner distance (any distance) for the log.
+        /// </summary>
+        public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, out JoinInfo info)
         {
-            facingPairs = 0;
-            nearest = float.PositiveInfinity;
+            info = new JoinInfo { Nearest = float.PositiveInfinity };
             if (moving == null || moving.Count == 0 || targets == null) return null;
-            int bestT = -1;
-            FacePatch bestTf = null, bestMf = null;
-            float bestD = maxDistance;
-            Vec3 bestLt = default;
+            Candidate best = default, bestAny = default;
+            best.Score = bestAny.Score = float.PositiveInfinity;
             // Lowest corners of the moving faces at the current pose (each with its own side direction).
             var mLow = new Vec3[moving.Count];
-            var mN = new Vec3[moving.Count];
             var mC = new Vec3[moving.Count];
             for (int i = 0; i < moving.Count; i++)
             {
-                mN[i] = V3.Norm(rot * moving[i].Normal);
+                var n = V3.Norm(rot * moving[i].Normal);
                 mC[i] = pos + rot * moving[i].Centre;
-                mLow[i] = LowestCorner(moving[i], pos, rot, SideOf(mN[i], rot * moving[i].Axis));
+                mLow[i] = LowestCorner(moving[i], pos, rot, SideOf(n, rot * moving[i].Axis));
             }
             for (int ti = 0; ti < targets.Count; ti++)
             {
@@ -478,37 +487,82 @@ namespace MapEditor.Format.Editing
                     var ct = t.Pos + t.Rot * tf.Centre;
                     for (int i = 0; i < moving.Count; i++)
                     {
-                        if (V3.Dot(mN[i], nt) > FacingDot) continue;
-                        if (V3.Dot(mC[i] - ct, nt) < -FrontMargin || V3.Dot(ct - mC[i], mN[i]) < -FrontMargin) continue;
+                        if (V3.Dot(mC[i] - ct, nt) < -FrontMargin) continue; // behind the target face
                         float d = V3.Len(mLow[i] - lt);
-                        facingPairs++;
-                        nearest = Math.Min(nearest, d);
-                        if (d > bestD) continue;
-                        if (d == bestD && bestMf != null) continue;
-                        bestD = d; bestT = ti; bestTf = tf; bestMf = moving[i]; bestLt = lt;
+                        info.Pairs++;
+                        info.Nearest = Math.Min(info.Nearest, d);
+                        if (d > maxDistance) continue;
+                        var c = Place(pos, rot, moving[i], t, tf, lt);
+                        c.Target = ti;
+                        c.Distance = d;
+                        c.Mismatch = Mismatch(moving[i], tf);
+                        c.Score = d + RotationWeight * c.RotationDeg + c.Mismatch;
+                        if (c.Score < bestAny.Score) bestAny = c;
+                        if (c.RotationDeg <= MaxRotation && c.Score < best.Score) best = c;
                     }
                 }
             }
-            if (bestTf == null) return null;
+            var pick = !float.IsPositiveInfinity(best.Score) ? best : bestAny;
+            if (float.IsPositiveInfinity(pick.Score)) return null;
+            info.Distance = pick.Distance;
+            info.RotationDeg = pick.RotationDeg;
+            info.Mismatch = pick.Mismatch;
+            info.Score = pick.Score;
+            info.OverRotationCap = pick.RotationDeg > MaxRotation;
+            var f = pick.Fit;
+            return new AnchorFit(f.Pos, f.Rot, pick.Target, f.FaceCentre, f.FaceNormal, f.FaceU, f.FaceV, pick.Distance);
+        }
 
-            var target = targets[bestT];
-            var Nt = V3.Norm(target.Rot * bestTf.Normal);
-            var At = V3.Norm(target.Rot * bestTf.Axis);
-            var Nm = V3.Norm(rot * bestMf.Normal);
+        /// <summary>Score weights: metres per degree of turn, and the shape-mismatch metres per unit of |ln(ratio)|.</summary>
+        public const float RotationWeight = 0.05f, AreaWeight = 2f, AspectWeight = 1f;
+        /// <summary>Pairs needing more turn than this lose to any pair that needs less.</summary>
+        public const float MaxRotation = 100f;
+
+        /// <summary>Size and shape mismatch of two faces, in metres of score: |ln(area ratio)| × 2 + |ln(aspect ratio)| × 1.</summary>
+        public static float Mismatch(FacePatch a, FacePatch b)
+        {
+            float aa = Math.Max(a.Area, 1e-4f), ab = Math.Max(b.Area, 1e-4f);
+            float ra = a.HalfLength / Math.Max(a.HalfWidth, 1e-3f), rb = b.HalfLength / Math.Max(b.HalfWidth, 1e-3f);
+            return AreaWeight * Math.Abs((float)Math.Log(aa / ab)) + AspectWeight * Math.Abs((float)Math.Log(Math.Max(ra, 1e-3f) / Math.Max(rb, 1e-3f)));
+        }
+
+        private struct Candidate
+        {
+            public AnchorFit Fit;
+            public int Target;
+            public float Distance, RotationDeg, Mismatch, Score;
+        }
+
+        // The pose putting moving face mf flat against target face tf (normals opposite, the twist about the normal that
+        // turns the piece least from its current pose while lining the edges up), lowest corners together.
+        private static Candidate Place(Vec3 pos, Quat rot, FacePatch mf, FacedPiece target, FacePatch tf, Vec3 lt)
+        {
+            var Nt = V3.Norm(target.Rot * tf.Normal);
+            var At = V3.Norm(target.Rot * tf.Axis);
+            var Nm = V3.Norm(rot * mf.Normal);
             var align = Quat.FromTo(Nm, V3.Mul(Nt, -1f));
-            var am = V3.Norm(align * (rot * bestMf.Axis));
+            var am = V3.Norm(align * (rot * mf.Axis));
             var twistAxis = V3.Mul(Nt, -1f);
             float theta = (float)(Math.Atan2(V3.Dot(V3.Cross(am, At), twistAxis), V3.Dot(am, At)) * 180.0 / Math.PI);
-            float step = bestTf.Squareish || bestMf.Squareish ? 90f : 180f;
-            float twist = theta - step * (float)Math.Round(theta / step);
-            var newRot = Quat.AngleAxis(twist, twistAxis) * align * rot;
+            float step = tf.Squareish || mf.Squareish ? 90f : 180f;
+            float twist0 = theta - step * (float)Math.Round(theta / step);
+            Quat newRot = default;
+            float bestAngle = float.MaxValue;
+            for (int k = -2; k <= 2; k++)
+            {
+                var q = Quat.AngleAxis(twist0 + k * step, twistAxis) * align * rot;
+                float ang = Quat.Angle(rot, q);
+                if (ang < bestAngle - 1e-3f) { bestAngle = ang; newRot = q; }
+            }
             // The moving face's lowest corner after the turn, on the same side as the target's.
-            var side = SideOf(Nt, At);
-            var lm = LowestCorner(bestMf, default, newRot, side);
-            var newPos = bestLt - lm;
+            var lm = LowestCorner(mf, default, newRot, SideOf(Nt, At));
             var across = V3.Cross(Nt, At);
-            return new AnchorFit(newPos, newRot, bestT, target.Pos + target.Rot * bestTf.Centre, Nt,
-                V3.Mul(At, bestTf.HalfLength), V3.Mul(across, bestTf.HalfWidth), bestD);
+            return new Candidate
+            {
+                RotationDeg = bestAngle,
+                Fit = new AnchorFit(lt - lm, newRot, -1, target.Pos + target.Rot * tf.Centre, Nt,
+                    V3.Mul(At, tf.HalfLength), V3.Mul(across, tf.HalfWidth), 0f),
+            };
         }
 
         private static float Get(Vec3 v, int i) => i == 0 ? v.X : i == 1 ? v.Y : v.Z;
