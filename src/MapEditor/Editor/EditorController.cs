@@ -67,6 +67,7 @@ namespace MapEditor.Editor
         {
             Instance = this;
             USceneManager.sceneUnloaded += OnSceneUnloaded;
+            UI.EditorCanvas.Init(this);
         }
 
         private void OnDestroy()
@@ -112,7 +113,10 @@ namespace MapEditor.Editor
                     if (Mode == EditorMode.Off)
                     {
                         if (!TryEnter(out var reason))
-                            Plugin.Log.LogWarning($"[Editor] can't open the editor: {reason}"); // toast once E4 exists
+                        {
+                            Plugin.Log.LogWarning($"[Editor] can't open the editor: {reason}");
+                            UI.Toast.Show($"Can't open the editor: {reason}", 4);
+                        }
                     }
                     else Exit();
                 }

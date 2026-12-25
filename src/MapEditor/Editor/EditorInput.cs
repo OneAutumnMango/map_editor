@@ -67,6 +67,8 @@ namespace MapEditor.Editor
         public bool Duplicate => Key(k => Ctrl(k) && k.dKey.wasPressedThisFrame);
         public bool Delete => Key(k => k.deleteKey.wasPressedThisFrame);
         public bool Save => Key(k => Ctrl(k) && k.sKey.wasPressedThisFrame);
+        /// <summary>Tab: show or hide the palette (E4).</summary>
+        public bool TogglePalette => Key(k => k.tabKey.wasPressedThisFrame && !Ctrl(k));
         /// <summary>The map's ToggleInputHints action (T / L3, rebinds kept); T on the keyboard if the action is missing.</summary>
         public bool ToggleHints => !_uiHasTextFocus && (_hintsAction ? _hintsFrame == Time.frameCount : Key(k => k.tKey.wasPressedThisFrame));
 
@@ -98,6 +100,13 @@ namespace MapEditor.Editor
         public bool OrbitHeld => Mouse.current != null && Mouse.current.middleButton.isPressed;
 
         private bool Blocked => _uiHasTextFocus || _inputs == null;
+
+        /// <summary>The borrowed player's action <c>ObstaclePlacement/name</c> (effective bindings, for the hints row); null when detached or missing.</summary>
+        public InputAction FindPlacementAction(string name)
+        {
+            try { return _inputs != null ? _inputs.actions.FindActionMap(PlacementMap)?.FindAction(name) : null; }
+            catch { return null; }
+        }
 
         private bool Key(Func<Keyboard, bool> f)
         {

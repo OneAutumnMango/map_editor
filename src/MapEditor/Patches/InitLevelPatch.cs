@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Game.Levels;
 using HarmonyLib;
 using MapEditor.Building;
@@ -132,6 +133,12 @@ namespace MapEditor.Patches
                 _builtDef = def;
                 _builtDoc = doc;
                 Plugin.Log.LogInfo($"Built {doc.Id} on '{doc.Host}': {report.Spawned} pieces, {report.MissingPieces.Count} missing, {report.Warnings.Count} warnings");
+                if (report.MissingPieces.Count > 0)
+                {
+                    var kinds = report.MissingPieces.Distinct().ToList();
+                    MapEditor.Editor.UI.Toast.Show($"Map '{doc.Name ?? doc.Id}': {report.MissingPieces.Count} piece(s) missing from the catalog " +
+                                                   $"({string.Join(", ", kinds.Take(3))}{(kinds.Count > 3 ? ", ..." : "")})", 8);
+                }
             }
             else
                 Plugin.Log.LogError($"Map '{doc.Id}' failed to build on '{doc.Host}'; level stays stock");

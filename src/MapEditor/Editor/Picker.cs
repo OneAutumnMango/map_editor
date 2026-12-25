@@ -32,6 +32,9 @@ namespace MapEditor.Editor
         {
             try
             {
+                // The editor canvas raycasts only its own panels, so full-screen game HUD graphics do not count.
+                var ui = MapEditor.Editor.UI.EditorCanvas.Instance;
+                if (ui != null && ui.Visible) return ui.IsPointerOverUi();
                 var es = EventSystem.current;
                 return es != null && es.IsPointerOverGameObject();
             }

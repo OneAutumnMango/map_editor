@@ -130,6 +130,29 @@ namespace MapEditor.Format.Editing
         }
     }
 
+    /// <summary>Sets a piece's scale (the inspector's scale fields).</summary>
+    public sealed class SetScale : IEditCommand
+    {
+        private readonly int _index;
+        private readonly float[] _before, _after;
+
+        public SetScale(int index, float[] before, float[] after)
+        {
+            _index = index;
+            _before = Copies.Of(before ?? throw new ArgumentNullException(nameof(before)));
+            _after = Copies.Of(after ?? throw new ArgumentNullException(nameof(after)));
+        }
+
+        public void Do(MapDocument d, List<EditChange> ch) => Apply(d, _after, ch);
+        public void Undo(MapDocument d, List<EditChange> ch) => Apply(d, _before, ch);
+
+        private void Apply(MapDocument d, float[] scale, List<EditChange> ch)
+        {
+            d.Pieces[_index].Scale = Copies.Of(scale);
+            ch.Add(new EditChange(EditChangeKind.Updated, _index));
+        }
+    }
+
     public sealed class SetMarkers : IEditCommand
     {
         private readonly Markers _before, _after;

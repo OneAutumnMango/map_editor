@@ -113,8 +113,7 @@ namespace MapEditor.Editor
             _scene.Synced += OnSynced;
             CreateMarkerGizmos();
             CurrentPieceId = _roadPieces.Count > 0 ? _roadPieces[0] : null;
-            Plugin.Log.LogInfo($"[Editor] cursor ready: {_roadPieces.Count} road pieces, mode {_mode}, speed {Speed}; " +
-                               "debug keys: [ ] piece, G grid, M mode");
+            Plugin.Log.LogInfo($"[Editor] cursor ready: {_roadPieces.Count} road pieces, mode {_mode}, speed {Speed}; [ ] grid size");
         }
 
         // ------------------------------------------------------------ public state
@@ -154,11 +153,30 @@ namespace MapEditor.Editor
         }
 
         public CursorSpeed Speed { get; set; } = CursorSpeed.Standard;
-        /// <summary>Grid snap of the position (and, with <see cref="AngleStep"/> &gt; 0, of the rotation angles).</summary>
+        /// <summary>Grid snap of the position (step <see cref="GridSize"/>).</summary>
         public bool GridOn { get; set; }
         public float GridSize { get; set; } = 1f;
-        /// <summary>Degrees; applied to each Euler angle while <see cref="GridOn"/>. 0 or less: no angle snap.</summary>
+        /// <summary>Angle snap of each Euler angle (step <see cref="AngleStep"/>), independent of the grid.</summary>
+        public bool AngleOn { get; set; }
+        /// <summary>Degrees; applied while <see cref="AngleOn"/>. 0 or less: no angle snap.</summary>
         public float AngleStep { get; set; } = 15f;
+        /// <summary>Grid sizes cycled by <c>[</c> / <c>]</c> and the map panel.</summary>
+        public static readonly float[] GridSizes = { 0.25f, 0.5f, 1f, 2f, 5f, 10f };
+        /// <summary>Angle steps offered by the map panel.</summary>
+        public static readonly float[] AngleSteps = { 5f, 15f, 30f, 45f, 90f };
+        /// <summary>Raised when a setting the UI shows changes from the keyboard (grid size).</summary>
+        public event Action SettingsChanged;
+
+        /// <summary>Next (or previous, <paramref name="step"/> &lt; 0) entry of <see cref="GridSizes"/>, clamped.</summary>
+        public void StepGridSize(int step)
+        {
+            int i = Array.IndexOf(GridSizes, GridSize);
+            if (i < 0) i = Array.IndexOf(GridSizes, 1f);
+            i = Mathf.Clamp(i + step, 0, GridSizes.Length - 1);
+            GridSize = GridSizes[i];
+            Plugin.Log.LogInfo($"[Editor] grid size: {GridSize} m{(GridOn ? "" : " (grid snap is off)")}");
+            SettingsChanged?.Invoke();
+        }
 
         /// <summary>0..1 fill while place is held (Place and marker modes), 0 otherwise.</summary>
         public float PlaceHoldProgress => _mode == CursorMode.MoveSelected ? 0f : _in.PlaceHoldProgress;
@@ -174,7 +192,8 @@ namespace MapEditor.Editor
         public void Tick(float dt)
         {
             dt = Mathf.Clamp(dt, 0f, 0.1f);
-            DebugKeys();
+            if (_in.GridSmaller) StepGridSize(-1);
+            if (_in.GridBigger) StepGridSize(1);
             Shortcuts();
             if (_in.SpeedCyclePressed)
             {
@@ -199,30 +218,6 @@ namespace MapEditor.Editor
 
         private float MoveSpeed => Speed == CursorSpeed.Slow ? 1f : Speed == CursorSpeed.Fast ? 30f : 8f;
         private float TurnSpeed => (Speed == CursorSpeed.Slow ? 5f : Speed == CursorSpeed.Fast ? 50f : 20f) * 5f;
-
-        // Temporary keyboard controls until the UI (E4).
-        private void DebugKeys()
-        {
-            var kb = Keyboard.current;
-            bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
-            if (kb != null && !ctrl && _roadPieces.Count > 0)
-            {
-                int step = kb.rightBracketKey.wasPressedThisFrame ? 1 : kb.leftBracketKey.wasPressedThisFrame ? -1 : 0;
-                if (step != 0)
-                {
-                    int i = _roadPieces.IndexOf(_pieceId);
-                    i = i < 0 ? 0 : (i + step + _roadPieces.Count) % _roadPieces.Count;
-                    CurrentPieceId = _roadPieces[i];
-                }
-            }
-            if (_in.Grid)
-            {
-                GridOn = !GridOn;
-                Plugin.Log.LogInfo($"[Editor] grid: {(GridOn ? $"on ({GridSize} m, {AngleStep}°)" : "off")}");
-            }
-            if (kb != null && !ctrl && kb.mKey.wasPressedThisFrame)
-                Mode = _mode == CursorMode.MarkerFinish ? CursorMode.Place : _mode + 1;
-        }
 
         private void Shortcuts()
         {
@@ -356,6 +351,9 @@ namespace MapEditor.Editor
                 _movedByInput = true;
             }
 
+            // Real movement during a modifier hold: a later chord revert only undoes snaps made after it.
+            if (_modDown && _movedByInput) { _preModPos = _rawPos; _preModRot = _rawRot; }
+
             if (_in.SurfaceSnapHeld && !_shortcutLatch && !ctrl) SurfaceSnap();
         }
 
@@ -402,7 +400,7 @@ namespace MapEditor.Editor
         private void ComputeOutput(float dt)
         {
             _outPos = GridOn && !_anchored && GridSize > 0f ? ToV(Snap.Grid(ToVec3(_rawPos), GridSize)) : _rawPos;
-            _outRot = GridOn && AngleStep > 0f ? SnapAngles(_rawRot) : _rawRot;
+            _outRot = AngleOn && AngleStep > 0f ? SnapAngles(_rawRot) : _rawRot;
 
             if (_anchorHeld >= AnchorHoldDelay) AnchorSnap();
 
@@ -533,7 +531,7 @@ namespace MapEditor.Editor
             var rot = _outRot;
             if (_tweenT >= 0f)
             {
-                var snapped = GridOn && AngleStep > 0f;
+                var snapped = AngleOn && AngleStep > 0f;
                 var to = snapped ? SnapAngles(_tweenTo) : _tweenTo;
                 var from = snapped ? SnapAngles(_tweenFrom) : _tweenFrom;
                 rot = Quaternion.SlerpUnclamped(from, to, BackOut(_tweenT));
@@ -552,6 +550,8 @@ namespace MapEditor.Editor
         {
             _rawPos = _outPos = _shownPos = pos;
             _rawRot = _outRot = _shownRot = rot;
+            _preModPos = pos; // a chord revert must not jump back to a pose from before the teleport
+            _preModRot = rot;
             _tweenT = -1f;
             _userMoved = false;
             _ease.Reset(pos);

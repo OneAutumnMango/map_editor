@@ -128,6 +128,7 @@ namespace MapEditor.Editor
             if (!_loggedZoom && Mathf.Abs(y) > 0f) { _loggedZoom = true; Plugin.Log.LogInfo($"[Editor] zoom input from {c.control?.path}: {y}"); }
             if (wheel)
             {
+                if (Picker.PointerOverUi()) return; // the wheel scrolls the panel under the pointer instead
                 if (c.performed && Mathf.Abs(y) > 0.0001f)
                 {
                     SetDistance(GetDistance() * (y > 0 ? 0.85f : 1f / 0.85f));

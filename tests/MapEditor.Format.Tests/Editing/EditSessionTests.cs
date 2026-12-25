@@ -234,6 +234,22 @@ namespace MapEditor.Format.Tests.Editing
         }
 
         [Fact]
+        public void SetScale_DoUndo_Copies()
+        {
+            var s = Session();
+            var after = new[] { 2f, 1f, 0.5f };
+            s.Execute(new SetScale(1, s.Doc.Pieces[1].Scale, after));
+            after[0] = 99f; // the command keeps its own copy
+            Assert.Equal(new[] { 2f, 1f, 0.5f }, s.Doc.Pieces[1].Scale);
+            AssertLast(EditChangeKind.Updated, 1);
+            Assert.True(s.Dirty);
+            s.Undo();
+            Assert.Equal(new[] { 1f, 1f, 1f }, s.Doc.Pieces[1].Scale);
+            s.Redo();
+            Assert.Equal(2f, s.Doc.Pieces[1].Scale[0]);
+        }
+
+        [Fact]
         public void SetMarkers_DoUndo_DeepCopies()
         {
             var s = Session();
