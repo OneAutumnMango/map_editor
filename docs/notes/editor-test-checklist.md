@@ -221,3 +221,13 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] Selection panel reads "N pieces selected"; entering Scale with several selected keeps the last clicked, toast "Scale works on one piece: kept the last one clicked".
 - [ ] Hold G near another piece: anchor snap joins them. Ctrl+C / V / D / Z / A never snap or move anything.
 - [ ] N toggles the grid; the toolbar Grid button still works.
+
+## 0.4.0 round 2
+
+- [ ] Select a piece and deselect it without input: it doesn't move or rise at any point.
+- [ ] Grid on: tapping W / A / S / D / E / Q moves one grid step each; holding moves smoothly.
+- [ ] New Map, then Load a map: its pieces are in view. Load, then Load another: the camera moves to it. Test drive, back, Load: visible.
+- [ ] Test drive: use the dash, press R: the dash is back.
+- [ ] I and O toggle infinite jumps and dashes (toast and strip labels); the strip buttons click with the cursor shown. A real race has normal jumps and dashes.
+- [ ] Select: click the Start marker, move it; Ctrl+A includes both markers; a group move with markers undoes in one step; Delete leaves the markers.
+- [ ] Palette: Expand arrow points > collapsed and < expanded; scroll speed 1-5 changes the wheel distance; default 2.

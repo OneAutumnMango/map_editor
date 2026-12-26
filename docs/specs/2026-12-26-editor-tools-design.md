@@ -175,3 +175,12 @@ In game, using the checklist:
 - **Mirrored colliders.** Negative scale on a BoxCollider makes Unity use its absolute size. This works, but logs a warning in some versions. Mesh colliders flip their winding. Checked in game; if a piece type misbehaves, it is listed in the checklist.
 - **Selection refactor reach.** `Selected` is used across the editor. It is done as the first task, with no behaviour change (one-element selection), and reviewed before the multi-select behaviour builds on it.
 - **Locked level count.** `LevelSelect` sizes its entries as `levels + 1 + lockedLevels` (line 386). Adding entries to `lockedLevels` must be done before the level select is built, the same moment `levels` is rebuilt today.
+
+## Round 2 (after the first in-game test)
+
+- **Selecting never moves anything.** Until the first input, a selected piece or marker is drawn at its saved pose (grid and angle snap wait for the first move, turn or snap).
+- **Grid-step taps.** With the grid on, a W A S D E Q press shorter than 0.2 s moves exactly one grid step (horizontal along the grid axis nearest the camera direction). Holding moves smoothly.
+- **Load focuses the map.** Load takes the cursor and camera to the map's start marker (else its first piece). New is unchanged.
+- **Test drive.** Restart (and every start) refills dashes and jumps. I / O toggle infinite jumps / dashes (config `[TestDrive] InfiniteJumps`, `InfiniteDashes`), shown as clickable buttons on the test-drive strip. Test drive only.
+- **Markers in the selection.** Start and Finish can be clicked in Select, are included in Ctrl+A, and move and turn with a group in one undo step. Delete, copy and mirror act on pieces only. Checkpoints and the podium are not selectable.
+- **Palette.** Scroll speed defaults to 2; the Expand button is an arrow (> expand, < contract).

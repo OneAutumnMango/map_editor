@@ -29,7 +29,7 @@ The placement keys are the game's own obstacle placement bindings, so rebinds ap
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
-| Move | W A S D / arrows | left stick |
+| Move (with the grid on, a tap moves one grid step) | W A S D / arrows | left stick |
 | Up / down | E / Q | right stick up / down |
 | Cycle speed (slow, standard, fast) | F | X |
 | Snap to the surface below (hold) | Shift | LB |
@@ -48,9 +48,9 @@ Editor keys (mouse and keyboard):
 | Action | Key |
 |---|---|
 | Place the held piece (Place tool) | LMB |
-| Select a piece and move it (Select tool); click it again to deselect | LMB |
+| Select a piece, or the Start / Finish marker, and move it (Select tool); click it again to deselect | LMB |
 | Add or remove a piece from the selection | Ctrl+LMB |
-| Select every piece | Ctrl+A |
+| Select every piece and both markers | Ctrl+A |
 | Clear the selection | Escape, or LMB on empty space |
 | Mirror the selection across X / Y / Z | H / J / K |
 | Scale tool on / off (needs a selected piece) | B |
@@ -64,7 +64,8 @@ Editor keys (mouse and keyboard):
 | Collapse the palette | Tab |
 | Save | Ctrl+S |
 | Test drive from the cursor (while test driving: back to the editor) | F5 |
-| Restart the test drive at the start (while test driving) | R |
+| Restart the test drive at the start, dashes and jumps refilled (while test driving) | R |
+| Infinite jumps / infinite dashes on or off (while test driving) | I / O |
 | Clear the test drive replay | Backspace |
 
 The camera also orbits with the gamepad right stick or numpad 4, 6, 8, 2, and zooms with the d-pad.

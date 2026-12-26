@@ -3,11 +3,13 @@
 ## 0.4.0
 
 - Save a map without a finish: it is marked unfinished, shows greyed out as "Unfinished" in the level select and can't be played until it has a finish. Edit Map tags it " · unfinished".
-- R restarts a test drive at the start (timer, checkpoints and replay reset). Real races keep the game's own R.
-- Piece selection options: 2 to 6 columns, five scroll speeds, and Expand (the tree fills the height on the left with the cards beside it). All three are remembered.
+- R restarts a test drive at the start (timer, checkpoints, replay, dashes and jumps reset). Real races keep the game's own R.
+- Test drive toggles for infinite jumps (I) and infinite dashes (O), also clickable on the bottom strip. Remembered; test drive only.
+- Piece selection options: 2 to 6 columns, five scroll speeds, and Expand (the arrow button: the tree fills the height on the left with the cards beside it). All three are remembered. Each wheel notch scrolls a fixed distance; the default speed is 2.
 - H / J / K mirror the selection across X / Y / Z. One piece flips about its centre; several pieces flip as one arrangement. One undo step.
-- Place and Select tools. In Place a click places the piece. In Select a click selects a piece and moves it, clicking it again deselects it, Ctrl+click adds or removes pieces, Ctrl+A selects all. Several pieces move, turn, delete, copy, paste and change surface together, each as one undo step. Scale works on one piece.
-- Anchor snap is held on G (gamepad LT unchanged), so Ctrl shortcuts never snap. The grid toggle moves to N.
+- Place and Select tools. In Place a click places the piece. In Select a click selects a piece and moves it, clicking it again deselects it, Ctrl+click adds or removes pieces, Ctrl+A selects all. Selecting never moves a piece. The Start and Finish markers can be selected and moved too, alone or with pieces, and Ctrl+A includes them. Several pieces move, turn, delete, copy, paste and change surface together, each as one undo step. Scale works on one piece.
+- Anchor snap is held on G (gamepad LT unchanged), so Ctrl shortcuts never snap. The grid toggle moves to N. With the grid on, each W A S D E Q tap moves one grid step (hold to move smoothly).
+- Loading a map takes the camera to it (after New Map it could be far out of view).
 
 ## 0.3.0
 

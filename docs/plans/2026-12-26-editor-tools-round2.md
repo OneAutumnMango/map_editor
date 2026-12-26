@@ -52,20 +52,20 @@
 
 **Does NOT cover:** gamepad stick steps. The stick keeps moving smoothly.
 
-- [ ] **Step 1: Find the cause.** Find why selecting a piece shows it moved and slightly raised, and why it goes back on deselect without input. The rendered object is posed from the cursor's seeded pose, not the document pose. Suspects:
+- [x] **Step 1: Find the cause.** Find why selecting a piece shows it moved and slightly raised, and why it goes back on deselect without input. The rendered object is posed from the cursor's seeded pose, not the document pose. Suspects:
   - the CentrePivot / visual-centre seed;
   - surface or anchor snap applied to the seed;
   - grid snap applied to the seed;
   - the "raise" offset used for placement ghosts.
 
   Write the cause in the report, with file:line.
-- [ ] **Step 2: Fix it.** On selection the driven pose equals the document pose exactly. The rendered piece doesn't move until the user gives movement or rotation input. The first input applies snapping as usual. Add a regression test for any pure seeding helper.
-- [ ] **Step 3: Grid-step taps.**
+- [x] **Step 2: Fix it.** On selection the driven pose equals the document pose exactly. The rendered piece doesn't move until the user gives movement or rotation input. The first input applies snapping as usual. Add a regression test for any pure seeding helper.
+- [x] **Step 3: Grid-step taps.**
   - With the grid on, a W/A/S/D/E/Q key press that is released before the hold-repeat threshold moves exactly one grid step. Use 0.2 s, or the existing hold logic's threshold if there is one.
   - Horizontal steps move along the grid axis closest to the camera-relative direction; E/Q move vertically.
   - Holding past the threshold moves continuously, as today.
   - This works for the Place ghost and for a driven selection, including a group.
-- [ ] **Step 4: Verify.** Build 0/0 and tests pass. Commit with message `Editor: selecting never moves a piece; grid-step taps`.
+- [x] **Step 4: Verify.** Build 0/0 and tests pass. Commit with message `Editor: selecting never moves a piece; grid-step taps`.
 
 ### Task 11: After New Map, Load shows the loaded map
 
@@ -77,17 +77,17 @@
 
 **Does NOT cover:** changing what New Map shows. It stays empty scenery, with the host track hidden.
 
-- [ ] **Step 1: Find the cause.** Trace `MapFiles.New` → `ReplaceSession(build: true)` → `InitLevel` → `OnLevelRebuilt`, then `MapFiles.Load` → `ReplaceSession(build: true)` again. The map's pieces must be visible in the editor afterwards; the build log says it built them. Suspects:
+- [x] **Step 1: Find the cause.** Trace `MapFiles.New` → `ReplaceSession(build: true)` → `InitLevel` → `OnLevelRebuilt`, then `MapFiles.Load` → `ReplaceSession(build: true)` again. The map's pieces must be visible in the editor afterwards; the build log says it built them. Suspects:
   - the new root destroyed or disabled by `OnLevelRebuilt` / `FollowBuild`;
   - the incomplete build's host-hiding also hiding the new map root;
   - `Scene.Adopted` / `Root` confusion between the empty build and the next.
 
   Write the cause in the report, with file:line.
-- [ ] **Step 2: Fix it.** Add a regression test for any pure decision helper you extract. Otherwise describe in the report the exact in-game steps that prove the fix:
+- [x] **Step 2: Fix it.** Add a regression test for any pure decision helper you extract. Otherwise describe in the report the exact in-game steps that prove the fix:
   - New Map → Load "Active Test" → the pieces are visible;
   - Load → Load another map;
   - test drive → back → Load.
-- [ ] **Step 3: Verify.** Build 0/0 and tests pass. Commit with message `Editor: maps loaded after New Map show in the editor`.
+- [x] **Step 3: Verify.** Build 0/0 and tests pass. Commit with message `Editor: maps loaded after New Map show in the editor`.
 
 ### Task 12: Restart resets dashes; infinite jumps and dashes toggles
 
@@ -99,17 +99,17 @@
 
 **Does NOT cover:** real races, which are never affected.
 
-- [ ] **Step 1: Find the counts.** In `C:/msys64/home/david/slipandskid_modding/decompiled`, find how the car's dash and jump counts are stored, used, refilled and reset (`SphereCarController`, `PlayerData`, game rules or modifiers). Write the fields and methods in the report.
-- [ ] **Step 2: Restart resets them.** `TestDrive.Restart()`, and the from-start `Start`, restore dashes and jumps to what a fresh race start gives.
-- [ ] **Step 3: Infinite toggles.**
+- [x] **Step 1: Find the counts.** In `C:/msys64/home/david/slipandskid_modding/decompiled`, find how the car's dash and jump counts are stored, used, refilled and reset (`SphereCarController`, `PlayerData`, game rules or modifiers). Write the fields and methods in the report.
+- [x] **Step 2: Restart resets them.** `TestDrive.Restart()`, and the from-start `Start`, restore dashes and jumps to what a fresh race start gives.
+- [x] **Step 3: Infinite toggles.**
   - While a test drive is running and a toggle is on, keep the corresponding count topped up, or bypass its consumption.
   - Pick the least invasive hook: a per-frame top-up in `TestDrive.Tick`, or a Harmony prefix gated on `TestDrive.Running`.
   - Keys I and O toggle them during a test drive, ignored while typing. Check that the game's Player map doesn't use I or O; if it does, pick free keys and say so.
-- [ ] **Step 4: Strip.**
+- [x] **Step 4: Strip.**
   - The test-drive strip shows the two toggle labels from Global Constraints, updating live.
   - They respond to a click when the cursor is visible, styled like the editor's on/off buttons.
   - Toasts: `Infinite jumps on` / `off` and `Infinite dashes on` / `off`.
-- [ ] **Step 5: Verify.** Build 0/0 and tests pass. Commit with message `Test drive: restart resets dashes; infinite jumps and dashes toggles`.
+- [x] **Step 5: Verify.** Build 0/0 and tests pass. Commit with message `Test drive: restart resets dashes; infinite jumps and dashes toggles`.
 
 ### Task 13: Start and Finish are selectable, movable, and in Ctrl+A
 
@@ -121,27 +121,27 @@
 
 **Does NOT cover:** checkpoints. There are none in the format's markers today, so check, and say so if there are.
 
-- [ ] **Step 1: Model.**
+- [x] **Step 1: Model.**
   - The selection can hold the Start and Finish markers as well as piece indexes, for example as reserved marker entries, without breaking index shifting.
   - Moves and turns of markers are committed through `SetMarkers`. A group move including markers is one `Batch` of the piece `SetPose`s plus one `SetMarkers`.
   - Add tests: select-all includes the markers; a group move batch moves pieces and markers, undone in one step; deleting a selection with markers deletes only the pieces; copying copies only the pieces.
-- [ ] **Step 2: Picking.** In Select, clicking a marker's visual selects it (Ctrl+click toggles it). Use the existing marker visuals or add colliders on an editor-only layer. Ctrl+A includes both markers.
-- [ ] **Step 3: Driving.**
+- [x] **Step 2: Picking.** In Select, clicking a marker's visual selects it (Ctrl+click toggles it). Use the existing marker visuals or add colliders on an editor-only layer. Ctrl+A includes both markers.
+- [x] **Step 3: Driving.**
   - A selected marker moves and turns with the cursor, alone or in a group, with the same commit points and undo merging as pieces.
   - A marker alone ignores mirror (toast `Markers can't be mirrored`) and Scale.
   - Mirroring a group that includes markers mirrors only the pieces, and leaves the markers where they are.
-- [ ] **Step 4: Feedback.**
+- [x] **Step 4: Feedback.**
   - A selected marker is highlighted.
   - The Selection panel shows `Start marker` or `Finish marker` with position and rotation, editable when it is the only thing selected.
   - With several things selected, the title counts all of them (`N selected`).
-- [ ] **Step 5: Verify.** Build 0/0 and tests pass. Commit with message `Editor: Start and Finish markers are selectable, movable and included in Ctrl+A`.
+- [x] **Step 5: Verify.** Build 0/0 and tests pass. Commit with message `Editor: Start and Finish markers are selectable, movable and included in Ctrl+A`.
 
 ### Task 14: Docs
 
 **Files:** Modify `docs/specs/2026-12-26-editor-tools-design.md`, `thunderstore/README.md`, `thunderstore/CHANGELOG.md` and `docs/notes/editor-test-checklist.md`.
 
-- [ ] **Step 1: Spec.** Add a "Round 2" section listing Tasks 10–13 and the scroll default of 2.
-- [ ] **Step 2: Changelog.** Add lines to the 0.4.0 changelog.
-- [ ] **Step 3: README.** Update the README keys: I / O in test drive, and grid-step taps.
-- [ ] **Step 4: Checklist.** Add checklist items for each task.
-- [ ] **Step 5: Commit** with message `Docs: editor tools round 2`.
+- [x] **Step 1: Spec.** Add a "Round 2" section listing Tasks 10–13 and the scroll default of 2.
+- [x] **Step 2: Changelog.** Add lines to the 0.4.0 changelog.
+- [x] **Step 3: README.** Update the README keys: I / O in test drive, and grid-step taps.
+- [x] **Step 4: Checklist.** Add checklist items for each task.
+- [x] **Step 5: Commit** with message `Docs: editor tools round 2`.
