@@ -13,7 +13,8 @@ namespace MapEditor.Editor.UI
     /// <summary>
     /// The editor's Screen Space Overlay canvas (sorted above the game HUD) and its panels: palette (left),
     /// inspector (right), map panel (top), hints row (bottom). Shown while the editor is in
-    /// <see cref="EditorMode.Editing"/>, hidden otherwise; built on the first show and kept afterwards.
+    /// <see cref="EditorMode.Editing"/>, hidden otherwise (a test drive keeps the hints row); built on the first show
+    /// and kept afterwards.
     /// <para>
     /// Uses the game's <see cref="EventSystem"/> when one is active with a working
     /// <see cref="InputSystemUIInputModule"/>; otherwise its own (Input System module, default actions).
@@ -78,7 +79,11 @@ namespace MapEditor.Editor.UI
             try
             {
                 if (m == EditorMode.Editing) Show();
-                else Hide();
+                else
+                {
+                    Hide();
+                    if (m == EditorMode.TestDrive) ShowDriveHints();
+                }
             }
             catch (Exception e)
             {
@@ -94,6 +99,8 @@ namespace MapEditor.Editor.UI
             if (!_built) Build();
             _nextEsScan = 0;
             EnsureEventSystem();
+            foreach (var panel in _offForDrive) if (panel) panel.SetActive(true);
+            _offForDrive.Clear();
             _root.SetActive(true);
             _hud.Hide();
             _map.OnShow(_ctrl);
@@ -112,6 +119,22 @@ namespace MapEditor.Editor.UI
             var es = EventSystem.current;
             if (es && es.currentSelectedGameObject && _rootRect && es.currentSelectedGameObject.transform.IsChildOf(_rootRect))
                 es.SetSelectedGameObject(null);
+        }
+
+        private readonly List<GameObject> _offForDrive = new List<GameObject>();
+
+        // The canvas comes back with only the hints row on it; the game HUD stays restored.
+        private void ShowDriveHints()
+        {
+            if (!_built) return;
+            foreach (Transform child in _rootRect)
+                if (child.gameObject != _hints.Panel && child.gameObject.activeSelf)
+                {
+                    child.gameObject.SetActive(false);
+                    _offForDrive.Add(child.gameObject);
+                }
+            _root.SetActive(true);
+            _hints.OnTestDrive();
         }
 
         private void Build()

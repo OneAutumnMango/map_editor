@@ -160,7 +160,12 @@ namespace MapEditor.Editor
                     }
                     if (Session != null && Session.Dirty && !InitLevelPatch.EditorOverride) ArmOverride("unsaved edits");
                 }
-                else if (Mode == EditorMode.TestDrive) Drive.Tick();
+                else if (Mode == EditorMode.TestDrive)
+                {
+                    // Editor input is detached while driving, so R is read raw and never also turns the cursor.
+                    if (!typing && UnityEngine.InputSystem.Keyboard.current?.rKey.wasPressedThisFrame == true) Drive.Restart();
+                    Drive.Tick();
+                }
             }
             catch (Exception e)
             {

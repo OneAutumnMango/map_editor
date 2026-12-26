@@ -30,6 +30,9 @@ namespace MapEditor.Editor
 
         public TestDrive(EditorController ctrl) { _ctrl = ctrl; }
 
+        /// <summary>A test drive is on (read from the editor's mode, so it cannot stay set after the editor closes).</summary>
+        public static bool Running => EditorController.Instance && EditorController.Instance.Mode == EditorMode.TestDrive;
+
         /// <summary>A test-drive run is recorded (the replay shows it while editing).</summary>
         public bool HasReplay => _recap.HasRun;
 
@@ -112,6 +115,29 @@ namespace MapEditor.Editor
             _recap.BeginCapture(c.Player);
             UI.Toast.Show($"Test drive from the {(fromCursor && cursor != null ? "cursor" : "start")}: press {Plugin.EditorTestDriveKey.Value} to return to the editor", 5);
             Plugin.Log.LogInfo($"[Editor] test drive of '{snap.Id}' ({snap.Pieces.Count} pieces) from {(fromCursor ? "the cursor" : "the start")} at {pos}");
+        }
+
+        /// <summary>
+        /// R while test driving: the car goes back to the Start marker with the race objects, checkpoints, timer and
+        /// replay as a fresh test drive from the start has them. The level is not rebuilt.
+        /// </summary>
+        public void Restart()
+        {
+            var c = _ctrl;
+            var start = c.Session?.Doc.Markers?.Start;
+            string refuse = c.Mode != EditorMode.TestDrive || start == null || !c.Player ? "not test driving" : FinishedRunReason(c.Player);
+            if (refuse != null)
+            {
+                UI.Toast.Show($"Can't restart: {refuse}", 5);
+                return;
+            }
+            ResetRaceObjects();
+            Try("ClearCheckpoints", c.Player.ClearCheckpoints); // Start gets this from the level rebuild
+            Try("Timer.Reset", () => GameManager.instance.Timer.Reset());
+            MarkRunForbidden();
+            PlaceCar(c.Player, HostLevelAdapter.ToVec(start.Pos), HostLevelAdapter.ToQuat(start.Rot));
+            _recap.BeginCapture(c.Player); // forgets the aborted run
+            UI.Toast.Show("Restarted at the start", 2);
         }
 
         /// <summary>Back to Editing (test-drive key while driving).</summary>

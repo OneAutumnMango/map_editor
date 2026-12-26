@@ -13,6 +13,7 @@ namespace MapEditor.Editor.UI
     /// for the session) and as many lines as the screen width needs. Placement actions show the effective (rebound)
     /// controls of the borrowed player's <c>ObstaclePlacement</c> actions, editor shortcuts their fixed keys.
     /// Rebuilt on each show (rebinds), toggled with T (the map's ToggleInputHints action).
+    /// While test driving it is a short centred strip with the test-drive keys only, clear of the game HUD.
     /// </summary>
     public sealed class HintsRow
     {
@@ -24,7 +25,11 @@ namespace MapEditor.Editor.UI
         private static bool _expanded;
 
         private readonly RectTransform _panel, _lines, _arrow;
-        private bool _hidden;
+        private readonly GameObject _button;
+        private bool _hidden, _driving;
+
+        /// <summary>The panel itself, the one part of the canvas that stays up during a test drive.</summary>
+        public GameObject Panel => _panel.gameObject;
         private EditorInput _input;
         private float _builtWidth;
 
@@ -41,6 +46,7 @@ namespace MapEditor.Editor.UI
 
             var b = UiKit.Button(bg.transform, "", ToggleExpanded, ButtonWidth);
             UiKit.Anchor((RectTransform)b.transform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-Pad, Pad), new Vector2(ButtonWidth, LineHeight));
+            _button = b.gameObject;
             _arrow = UiKit.Arrow(b.transform, 16, UiKit.ArrowUp, UiKit.Accent);
         }
 
@@ -55,6 +61,19 @@ namespace MapEditor.Editor.UI
         public void OnShow(EditorController ctrl)
         {
             _input = ctrl.Input;
+            SetDriving(false);
+        }
+
+        public void OnTestDrive() => SetDriving(true);
+
+        private void SetDriving(bool driving)
+        {
+            _driving = driving;
+            _panel.anchorMin = new Vector2(driving ? 0.5f : 0, 0);
+            _panel.anchorMax = new Vector2(driving ? 0.5f : 1, 0);
+            _panel.sizeDelta = new Vector2(-16, _panel.sizeDelta.y); // Rebuild sets the width while driving
+            _button.SetActive(!driving);
+            UiKit.Stretch(_lines, Pad, driving ? Pad : ButtonWidth + 2 * Pad, Pad, Pad);
             _panel.gameObject.SetActive(!_hidden);
             Build();
         }
@@ -132,6 +151,15 @@ namespace MapEditor.Editor.UI
             void Fixed(string label, params (InputControl, string)[] keys) => Add(label, keys);
             string drive;
             try { drive = Plugin.EditorTestDriveKey.Value.ToString(); } catch { drive = "F5"; }
+
+            if (_driving)
+            {
+                Fixed("Restart", K(kb?.rKey, "R"));
+                Fixed("Back to editor", K(null, drive));
+                _panel.sizeDelta = new Vector2(used + 2 * Pad, LineHeight + 2 * Pad);
+                CurrentHeight = _hidden ? 0 : _panel.sizeDelta.y;
+                return;
+            }
 
             // Main keys.
             Placement("Move", "HorizontalAxis");
