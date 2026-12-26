@@ -139,6 +139,11 @@ namespace MapEditor.Editor.UI
             Placement("Turn 90\u00B0", "QuarterTurnRotation");
             Placement("Place", "PlaceObstacle");
             Fixed("Select", K(mouse?.leftButton, "LMB"));
+            Fixed("Multi", K(kb?.ctrlKey, "Ctrl"), K(mouse?.leftButton, "Click"));
+            Fixed("All", K(kb?.ctrlKey, "Ctrl"), K(kb?.aKey, "A"));
+            Fixed("Snap", K(kb?.gKey, "G"));
+            Fixed("Grid", K(kb?.nKey, "N"));
+            Fixed("Mirror", K(kb?.hKey, "H"), K(kb?.jKey, "J"), K(kb?.kKey, "K"));
             Fixed("Orbit", K(mouse?.middleButton, "MMB"));
             Fixed("Zoom", K(mouse?.scroll, "Wheel"));
             Fixed("Undo / redo", K(kb?.ctrlKey, "Ctrl"), K(kb?.zKey, "Z"), K(kb?.yKey, "Y"));
@@ -152,7 +157,6 @@ namespace MapEditor.Editor.UI
                 Fixed("Scale mode", K(kb?.bKey, "B"));
                 Placement("Speed", "EnableSpeedUp");
                 Placement("Surface snap", "EnableSnapToSurface");
-                Placement("Anchor snap", "EnableAnchorSnap");
                 Placement("Rotate sphere", "EnableRotation");
                 Placement("Grab sphere", "Grab");
                 Placement("Yaw", "RotateWorldY");
@@ -161,7 +165,6 @@ namespace MapEditor.Editor.UI
                 Fixed("Clear replay", K(kb?.backspaceKey, "Bksp"));
                 Fixed("Copy / paste / duplicate", K(kb?.ctrlKey, "Ctrl"), K(kb?.cKey, "C"), K(kb?.vKey, "V"), K(kb?.dKey, "D"));
                 Fixed("Save", K(kb?.ctrlKey, "Ctrl"), K(kb?.sKey, "S"));
-                Fixed("Grid", K(kb?.gKey, "G"));
                 Fixed("Grid size", K(kb?.leftBracketKey, "["), K(kb?.rightBracketKey, "]"));
                 Fixed("Palette", K(kb?.tabKey, "Tab"));
                 var hints = _input?.FindPlacementAction("ToggleInputHints");

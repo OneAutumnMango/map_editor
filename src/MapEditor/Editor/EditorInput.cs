@@ -45,7 +45,11 @@ namespace MapEditor.Editor
         public float Vertical => Blocked ? 0f : _vertical;
         public bool SpeedCyclePressed => !Blocked && _speedFrame == Time.frameCount;
         public bool SurfaceSnapHeld => !Blocked && _surfaceSnap;
-        public bool AnchorSnapHeld => !Blocked && _anchorSnap;
+        /// <summary>
+        /// Anchor snap held: G on the keyboard (not with Ctrl, so Ctrl shortcuts never snap), or the map's
+        /// EnableAnchorSnap action from a gamepad (its keyboard binding, Ctrl, is ignored: see Attach).
+        /// </summary>
+        public bool AnchorSnapHeld => !Blocked && (_anchorSnap || Key(k => k.gKey.isPressed && !Ctrl(k)));
         public bool QuarterTurnPressed => !Blocked && _quarterFrame == Time.frameCount;
         /// <summary>EnableRotation held (RMB / Alt / RT), unless <see cref="SuppressRotateHold"/> was called during this hold.</summary>
         public bool RotateHeld => !Blocked && _rotate && !_rotateSuppressed;
@@ -81,8 +85,21 @@ namespace MapEditor.Editor
         /// <summary>Ctrl held (keyboard): a click toggles a piece in or out of the selection.</summary>
         public bool CtrlHeld => Key(Ctrl);
         public bool Save => Key(k => Ctrl(k) && k.sKey.wasPressedThisFrame);
-        /// <summary>G: toggle grid snap (the spec's key; same as the map panel's Grid button). Not with Ctrl.</summary>
-        public bool ToggleGrid => Key(k => k.gKey.wasPressedThisFrame && !Ctrl(k));
+        /// <summary>N: toggle grid snap (same as the map panel's Grid button). Not with Ctrl.</summary>
+        public bool ToggleGrid => Key(k => k.nKey.wasPressedThisFrame && !Ctrl(k));
+        /// <summary>H / J / K this frame: mirror across X / Y / Z (0, 1, 2); -1 otherwise. Not with Ctrl, never while typing.</summary>
+        public int MirrorAxis
+        {
+            get
+            {
+                var kb = Keyboard.current;
+                if (kb == null || _uiHasTextFocus || Ctrl(kb)) return -1;
+                if (kb.hKey.wasPressedThisFrame) return 0;
+                if (kb.jKey.wasPressedThisFrame) return 1;
+                if (kb.kKey.wasPressedThisFrame) return 2;
+                return -1;
+            }
+        }
         /// <summary>Backspace: clear the test-drive replay (E5, E7, E8). Not in the ObstaclePlacement map.</summary>
         public bool ClearTrail => Key(k => k.backspaceKey.wasPressedThisFrame && !Ctrl(k)); // clears the replay (E8: no trail)
         /// <summary>B: toggle the scale tool (E8). Not with Ctrl.</summary>
@@ -160,7 +177,8 @@ namespace MapEditor.Editor
             Sub(map, "VerticalAxis", c => _vertical = c.canceled ? 0f : c.ReadValue<Vector2>().y, true);
             Sub(map, "EnableSpeedUp", c => _speedFrame = Time.frameCount, false);
             Sub(map, "EnableSnapToSurface", c => _surfaceSnap = !c.canceled, true);
-            Sub(map, "EnableAnchorSnap", c => _anchorSnap = !c.canceled, true);
+            // Keyboard anchor snap is G (AnchorSnapHeld): the action's keyboard binding (Ctrl) would snap on Ctrl shortcuts.
+            Sub(map, "EnableAnchorSnap", c => _anchorSnap = !c.canceled && !(c.control?.device is Keyboard), true);
             Sub(map, "QuarterTurnRotation", c => _quarterFrame = Time.frameCount, false);
             Sub(map, "EnableRotation", OnRotate, true);
             Sub(map, "Grab", c => _grab = !c.canceled, true);

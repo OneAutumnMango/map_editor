@@ -39,7 +39,8 @@ namespace MapEditor.Editor
     /// piece along that local axis about its centre (one <see cref="SetTransform"/> per drag).</item>
     /// <item><b>MarkerStart / MarkerFinish</b>: the cursor drives that marker's gizmo; a press of place commits <see cref="SetMarkers"/>.</item>
     /// </list>
-    /// R / Shift+R / Alt+R: 90° yaw / pitch / roll. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+Z / Ctrl+Y go through the session.
+    /// R / Shift+R / Alt+R: 90° yaw / pitch / roll. H / J / K: mirror X / Y / Z (the held piece, one selected piece in
+    /// its local axes, or several across a world plane through their centre). G (hold): anchor snap. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+Z / Ctrl+Y go through the session.
     /// The editor <see cref="EditorController.Target"/> (what the camera orbits) follows the shown position.
     /// </summary>
     public sealed class PlacementCursor
@@ -53,7 +54,7 @@ namespace MapEditor.Editor
         public const float MinSphereRadius = 3.5f;    // InputsUtils.GetObstacleBoundingSphere
         public const float DeathPlaneBelowFog = 3.5f; // PlayerNetworking.FixedUpdate
         // ---- ours ----
-        public const float AnchorHoldDelay = 0.15f; // Ctrl must be held this long before anchor snap (Ctrl+Z etc.)
+        public const float AnchorHoldDelay = 0.15f; // G must be held this long before anchor snap
         private const float PosEpsilon = 1e-4f, AngleEpsilon = 0.01f;
 
         private readonly EditSession _s;
@@ -66,6 +67,7 @@ namespace MapEditor.Editor
         private readonly List<string> _roadPieces;
 
         private string _pieceId;
+        private Vector3 _heldScale = Vector3.one; // Place: the map scale the next place uses (H/J/K mirror it); reset per piece
         private CursorMode _mode = CursorMode.Place;
         private Vector3 _rawPos;               // the invisible target
         private Quaternion _rawRot = Quaternion.identity; // map rotation (native rotation excluded)
@@ -100,8 +102,8 @@ namespace MapEditor.Editor
         private InputsUtils.Sphere _grabSphere;
         private Vector3 _grabPrev, _grabStart;
 
-        // Anchor snap (E8): while Ctrl is held the output shows the flush fit (the target stays free underneath, so
-        // moving slides between faces); releasing Ctrl keeps the fit.
+        // Anchor snap (E8): while G is held the output shows the flush fit (the target stays free underneath, so
+        // moving slides between faces); releasing G keeps the fit.
         private bool _anchorLive;
         private Vector3 _anchorPos;
         private Quaternion _anchorRot;
@@ -184,6 +186,7 @@ namespace MapEditor.Editor
             set
             {
                 if (_pieceId == value && _ghost) return;
+                if (_pieceId != value) _heldScale = Vector3.one; // a mirror is per piece (its scale is in that piece's native frame)
                 _pieceId = value;
                 RebuildGhost();
                 int i = _roadPieces.IndexOf(value);
@@ -366,6 +369,7 @@ namespace MapEditor.Editor
                 Mode = CursorMode.Select;
                 return;
             }
+            if (_in.MirrorAxis is int axis && axis >= 0) { EndDrags(); Mirror(axis); return; }
             if (_in.Delete && _s.Selection.Count > 0)
             {
                 var idx = _s.Selection.Indexes;
@@ -378,6 +382,63 @@ namespace MapEditor.Editor
                 if (_mode == CursorMode.Scale) Mode = CursorMode.Select;
             }
         }
+
+        public static string MirrorToast(int axis) => "Mirrored across " + "XYZ"[axis];
+
+        // H / J / K (spec section 6). Place: the held piece's scale (the next place uses it). One selected piece: one
+        // SetScale, in its local axes. Several: one Batch of SetTransforms reflecting the layout across the world plane
+        // through the group centre. Map scale is indexed in the native frame, so the axis goes through NativeRotation.
+        private void Mirror(int axis)
+        {
+            if (_mode == CursorMode.Place)
+            {
+                if (string.IsNullOrEmpty(_pieceId) || !_cat.TryGet(_pieceId, out _)) return;
+                int oi = PoseOps.ObjectAxisFor(ToQ(NativeRotation(_pieceId)), axis);
+                _heldScale = HostLevelAdapter.ToVec(PoseOps.MirrorScale(ToArr(_heldScale), oi));
+                Plugin.Log.LogInfo($"[Editor] held piece mirrored across {"XYZ"[axis]}: scale {HostLevelAdapter.V(_heldScale)}");
+                UI.Toast.Show(MirrorToast(axis), 2);
+                return;
+            }
+            if (!SelectTool || _s.Selection.Count == 0) return;
+            var idx = _s.Selection.Indexes;
+            foreach (int i in idx) if (i < 0 || i >= _s.Doc.Pieces.Count) return;
+            if (idx.Count == 1)
+            {
+                var p = _s.Doc.Pieces[idx[0]];
+                var before = ScaleArr(p);
+                int oi = PoseOps.ObjectAxisFor(ToQ(NativeRotation(p.Piece)), axis);
+                _s.Execute(new SetScale(idx[0], before, PoseOps.MirrorScale(before, oi)));
+                Plugin.Log.LogInfo($"[Editor] mirrored [{idx[0]}] {p.Piece} across local {"XYZ"[axis]} (scale index {oi})");
+                UI.Toast.Show(MirrorToast(axis), 2);
+                return;
+            }
+            ReleaseDriven(); // the live objects at their document poses, for the bounds
+            Bounds? all = null;
+            foreach (int i in idx)
+            {
+                var p = _s.Doc.Pieces[i];
+                var b = LiveScene.WorldBounds(_scene.Get(i)) ??
+                        PieceBounds(p.Piece, HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), ScaleOf(p));
+                if (b.HasValue) { if (all.HasValue) { var x = all.Value; x.Encapsulate(b.Value); all = x; } else all = b; }
+            }
+            var centre = all.HasValue ? all.Value.center : HostLevelAdapter.ToVec(_s.Doc.Pieces[idx[idx.Count - 1]].Pos);
+            var cmds = new List<IEditCommand>(idx.Count);
+            foreach (int i in idx)
+            {
+                var p = _s.Doc.Pieces[i];
+                var n = ToQ(NativeRotation(p.Piece));
+                var scale = ScaleArr(p);
+                var r = PoseOps.MirrorAbout(ToVec3(HostLevelAdapter.ToVec(p.Pos)), ToQ(HostLevelAdapter.ToQuat(p.Rot)) * n, scale, axis, ToVec3(centre));
+                var rot = ToQuat(r.rot * n.Inverse()).normalized;
+                cmds.Add(new SetTransform(i, new Pose { Pos = p.Pos, Rot = p.Rot }, scale,
+                                          new Pose { Pos = ToArr(ToV(r.pos)), Rot = ToArr(rot) }, r.scale));
+            }
+            _s.Execute(new Batch(cmds)); // one undo step; FollowSelection re-seeds from the new poses
+            Plugin.Log.LogInfo($"[Editor] mirrored {idx.Count} pieces across world {"XYZ"[axis]} about {HostLevelAdapter.V(centre)}");
+            UI.Toast.Show(MirrorToast(axis), 2);
+        }
+
+        private static float[] ScaleArr(PieceRef p) => p.Scale != null && p.Scale.Length == 3 ? (float[])p.Scale.Clone() : new[] { 1f, 1f, 1f };
 
         private void EndDrags()
         {
@@ -447,7 +508,7 @@ namespace MapEditor.Editor
             bool ctrl = _in.CtrlHeld;
             if (ctrl)
             {
-                // Ctrl is also the anchor snap: a Ctrl+click is a shortcut chord, so this Ctrl hold snaps nothing.
+                // A Ctrl+click is a shortcut chord: snaps made during this Ctrl hold are reverted on release.
                 _shortcutLatch = true;
                 _chordUsed = true;
                 _anchorLive = false;
@@ -581,8 +642,8 @@ namespace MapEditor.Editor
             bool letterPressed = kb != null && (kb.zKey.wasPressedThisFrame || kb.yKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame ||
                                                 kb.vKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame ||
                                                 kb.aKey.wasPressedThisFrame);
-            // Ctrl+Z/Y/C/V/D/S/A: S, D and A are also movement and Ctrl is anchor snap. Latch only when the letter goes
-            // down while Ctrl is already held (D then Ctrl is movement + anchor snap), release when both are up.
+            // Ctrl+Z/Y/C/V/D/S/A: S, D and A are also movement. Latch only when the letter goes down while Ctrl is
+            // already held (D then Ctrl is movement), release when both are up. With Ctrl held nothing snaps.
             if (ctrl && letterPressed) _shortcutLatch = true;
             else if (!ctrl && !letterHeld) _shortcutLatch = false;
 
@@ -727,7 +788,7 @@ namespace MapEditor.Editor
 
         private void ComputeOutput(float dt)
         {
-            // Ctrl released after a live anchor fit: the fit is kept (the target joins it). A chord drops it instead
+            // G released after a live anchor fit: the fit is kept (the target joins it). A chord drops it instead
             // (RevertChordSnaps clears _anchorLive).
             if (_anchorLive && !_in.AnchorSnapHeld)
             {
@@ -781,7 +842,7 @@ namespace MapEditor.Editor
         {
             string movingId;
             Vector3 movingScale;
-            if (_mode == CursorMode.Place) { movingId = _pieceId; movingScale = Vector3.one; }
+            if (_mode == CursorMode.Place) { movingId = _pieceId; movingScale = _heldScale; }
             else if (DrivingPiece) { var mp = _s.Doc.Pieces[_drivenIndex]; movingId = mp.Piece; movingScale = HostLevelAdapter.ToVec(mp.Scale); }
             else return;
             var mb = CentrePivot.LocalBox(_cat, movingId, movingScale);
@@ -933,7 +994,7 @@ namespace MapEditor.Editor
             switch (_mode)
             {
                 case CursorMode.Place:
-                    return PieceBounds(_pieceId, pos, rot, Vector3.one);
+                    return PieceBounds(_pieceId, pos, rot, _heldScale);
                 default:
                     if (!DrivingPiece) return null;
                     if (!Group)
@@ -1104,7 +1165,7 @@ namespace MapEditor.Editor
                 if (place && _cat.TryGet(_pieceId, out var t))
                 {
                     _ghost.transform.SetPositionAndRotation(_shownPos, _shownRot * t.Info.NativeRotation);
-                    _ghost.transform.localScale = t.Info.NativeScale;
+                    _ghost.transform.localScale = Vector3.Scale(_heldScale, t.Info.NativeScale);
                     SetGhostInvalid(IsInvalid);
                 }
             }
@@ -1209,7 +1270,7 @@ namespace MapEditor.Editor
                     Piece = _pieceId,
                     Pos = ToArr(_outPos),
                     Rot = ToArr(_outRot),
-                    Scale = new[] { 1f, 1f, 1f },
+                    Scale = ToArr(_heldScale),
                 }, null));
                 AfterAdd(before, $"placed {_pieceId} at {HostLevelAdapter.V(_outPos)}:", select: false);
                 return;
@@ -1236,7 +1297,7 @@ namespace MapEditor.Editor
             switch (_mode)
             {
                 case CursorMode.Place:
-                    return CentrePivot.LocalCentre(_cat, _pieceId, Vector3.one);
+                    return CentrePivot.LocalCentre(_cat, _pieceId, _heldScale);
                 default:
                     if (!DrivingPiece) return Vector3.zero;
                     if (Group) return _groupCentre; // the group pivot: turns go about it

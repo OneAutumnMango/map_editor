@@ -97,6 +97,53 @@ namespace MapEditor.Format.Tests.Editing
             Near(new Vec3(8, 0, 0), r.pos);
         }
 
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(1, 1)]
+        [InlineData(2, 2)]
+        public void ObjectAxisFor_IdentityNative_SameAxis(int poseAxis, int expected) =>
+            Assert.Equal(expected, PoseOps.ObjectAxisFor(Quat.Identity, poseAxis));
+
+        // Road tiles: native rotation Euler(270,0,0), so object Y is pose -Z and object Z is pose up.
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(1, 2)]
+        [InlineData(2, 1)]
+        public void ObjectAxisFor_RoadNative_PermutesYZ(int poseAxis, int expected) =>
+            Assert.Equal(expected, PoseOps.ObjectAxisFor(Euler(270, 0, 0), poseAxis));
+
+        // Negating the chosen object scale index reflects the piece along its pose axis: N·F_i·S applied to any
+        // object vector equals F_axis·N·S applied to it (the pose doesn't change).
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void ObjectAxisFor_MirrorScale_ReflectsPoseFrame(int poseAxis)
+        {
+            var n = Euler(270, 0, 0);
+            var s0 = new float[] { 1.5f, 2f, 0.5f };
+            var s = PoseOps.MirrorScale(s0, PoseOps.ObjectAxisFor(n, poseAxis));
+            for (int j = 0; j < 3; j++) Near(Reflect(Column(n, s0, j), poseAxis), Column(n, s, j));
+        }
+
+        // Group use with a native rotation: MirrorAbout(rot * N), then newRot = r.rot * N.Inverse(); the object's
+        // world matrix (rot * N) * S is reflected exactly.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void MirrorAbout_WithNativeRotation_WorldMatrixReflected(int axis)
+        {
+            var n = Euler(270, 0, 0);
+            var r0 = Euler(0, 90, 0);
+            var s0 = new float[] { 1.5f, 2f, 0.5f };
+            var r = PoseOps.MirrorAbout(new Vec3(1, 2, 3), r0 * n, s0, axis, new Vec3(4, 0, -1));
+            var newRot = r.rot * n.Inverse();
+            AssertMirrored(r0 * n, s0, newRot * n, r.scale, axis);
+            Near(new Vec3(4, 0, -1) + Reflect(new Vec3(1, 2, 3) - new Vec3(4, 0, -1), axis), r.pos);
+            Assert.True(Quat.Angle(r0, newRot) < 0.1f, "a 90° piece keeps its rotation: " + newRot);
+        }
+
         [Fact]
         public void RotateAbout_90Yaw()
         {

@@ -258,6 +258,25 @@ namespace MapEditor.Format.Editing
             return (newPos, newRot, MirrorScale(scale, local));
         }
 
+        /// <summary>
+        /// The object-frame scale index (0, 1, 2) whose axis, after <paramref name="nativeRotation"/>, lies along pose
+        /// axis <paramref name="poseAxis"/> (the largest component; ties go to the lowest index). Map scale is indexed in
+        /// the native frame, so mirroring a piece along its pose X / Y / Z negates this index:
+        /// <c>MirrorScale(scale, ObjectAxisFor(nativeRotation, poseAxis))</c>.
+        /// </summary>
+        public static int ObjectAxisFor(Quat nativeRotation, int poseAxis)
+        {
+            int best = 0;
+            float bestAbs = -1f;
+            for (int i = 0; i < 3; i++)
+            {
+                var a = nativeRotation * new Vec3(i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0);
+                float c = Math.Abs(Component(a, poseAxis));
+                if (c > bestAbs + 1e-6f) { best = i; bestAbs = c; }
+            }
+            return best;
+        }
+
         /// <summary>Turns a pose by the world rotation <paramref name="turn"/> about <paramref name="pivot"/>.</summary>
         public static (Vec3 pos, Quat rot) RotateAbout(Vec3 pos, Quat rot, Vec3 pivot, Quat turn) =>
             (pivot + turn * (pos - pivot), turn * rot);
