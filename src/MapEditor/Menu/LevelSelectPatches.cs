@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using Game;
 using Game.Levels;
 using HarmonyLib;
@@ -31,6 +33,37 @@ namespace MapEditor.Menu
         {
             try { CustomLevels.Sync("level select opened"); }
             catch (Exception e) { Plugin.Log.LogError($"Refreshing the maps in the level select failed: {e}"); }
+        }
+    }
+
+    /// <summary>
+    /// The locked label reads "Unfinished" while an unfinished map is shown. The game only toggles the label's
+    /// visibility per level and writes its text when the localized string changes, so both are followed, and the
+    /// game's text is put back for a stock locked level.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class LockedLabelPatch
+    {
+        private const string Unfinished = "Unfinished";
+
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(LevelSelect), "UpdateSelectedLevel");
+            yield return AccessTools.Method(typeof(LevelSelect), "UpdateHeaders");
+        }
+
+        private static void Postfix(LevelSelect __instance, Level ____level)
+        {
+            try
+            {
+                var label = __instance.isLockedLevelLabel;
+                if (!label) return;
+                if (CustomLevels.TryGetMap(____level, out var entry) && entry.Unfinished)
+                    label.text = Unfinished;
+                else if (label.text == Unfinished && __instance.isLockedLevelLocalizedString != null)
+                    label.text = __instance.isLockedLevelLocalizedString.GetLocalizedString();
+            }
+            catch (Exception e) { Plugin.Log.LogError($"Setting the locked level label failed: {e}"); }
         }
     }
 
