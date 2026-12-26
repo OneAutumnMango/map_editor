@@ -127,7 +127,7 @@ namespace MapEditor.Editor
 
             // Everything is checked before the document changes: Save As applies its new id only once accepted.
             var v = MapValidator.Validate(doc, HostExists());
-            var errors = v.Issues.Where(i => i.IsError && !(saveAs && i.Path == "id")).ToList();
+            var errors = MapFileRules.SaveBlockingErrors(v, saveAs);
             if (errors.Count > 0)
             {
                 Toast.Show("Can't save: " + string.Join("; ", errors.Take(2).Select(Friendly)) + (errors.Count > 2 ? $" (+{errors.Count - 2} more)" : ""), 6);
@@ -176,6 +176,8 @@ namespace MapEditor.Editor
             string file = Path.GetFileName(target);
             if (!listed)
                 Toast.Show($"Saved {file}, but the map scan did not list it (see LogOutput.log)", 6);
+            else if (MapFileRules.IsUnfinished(doc))
+                Toast.Show("Saved (unfinished: no finish marker, not playable yet)", 5);
             else
                 Toast.Show($"Saved '{doc.Name}' to {file}. Play it from the Time Trial or Classic level select", 6);
         }
@@ -194,7 +196,6 @@ namespace MapEditor.Editor
             switch (i.Path)
             {
                 case "markers.start": return "set a Start marker (Mode: Start)";
-                case "markers.finish": return "set a Finish marker (Mode: Finish)";
                 case "id": return "the Id is not valid (3 to 64 characters: a-z, 0-9, '.', '-', '_')";
                 default: return $"{i.Path}: {i.Message}";
             }

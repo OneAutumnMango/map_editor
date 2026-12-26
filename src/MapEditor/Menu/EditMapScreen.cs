@@ -290,7 +290,7 @@ namespace MapEditor.Menu
             if (!IsOpen) return;
             var doc = entry.Doc;
             if (_title) _title.text = NameOf(entry);
-            if (_subtitle) _subtitle.text = $"{doc.Pieces?.Count ?? 0} pieces · scenery {doc.Host}";
+            if (_subtitle) _subtitle.text = $"{doc.Pieces?.Count ?? 0} pieces · scenery {doc.Host}" + (entry.Unfinished ? " · unfinished" : "");
             SetPreview(MapPreview.Get(entry));
             if (_selectingHovered) return;
 

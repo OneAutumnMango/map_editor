@@ -18,7 +18,8 @@ namespace MapEditor.Menu
     /// named after the map and appended to <c>LevelManager.levels</c> after the stock levels. Picking one makes the
     /// map the <see cref="Patches.InitLevelPatch.PendingMap"/> and selects its stock host level in the game's place
     /// (<see cref="SelectLevelPatch"/>), so the race loads the host scene and the mod builds the map on it, and online
-    /// clients are only ever sent stock level names.
+    /// clients are only ever sent stock level names. Unfinished maps (no finish marker) go to
+    /// <c>LevelManager.lockedLevels</c> instead, so the game shows them greyed out and cannot start them.
     ///
     /// Code that needs the real levels (host lookup, piece harvest) uses <see cref="Stock"/>.
     /// </summary>
@@ -26,6 +27,7 @@ namespace MapEditor.Menu
     {
         private static LevelManager _owner;
         private static Level[] _stock;
+        private static Level[] _stockLocked;
         private static readonly Dictionary<Level, MapEntry> MapByLevel = new Dictionary<Level, MapEntry>();
 
         /// <summary>The game's own levels (without the map entries), or null when there is no LevelManager yet.</summary>
@@ -75,12 +77,14 @@ namespace MapEditor.Menu
             _owner = lm;
             // A new LevelManager starts from its serialized (stock) list; entries left in it by an old one are dropped.
             _stock = lm.levels.Where(l => l != null && !MapByLevel.ContainsKey(l)).ToArray();
+            _stockLocked = lm.lockedLevels?.Where(l => l != null && !MapByLevel.ContainsKey(l)).ToArray() ?? Array.Empty<Level>();
         }
 
         /// <summary>
-        /// Rebuilds <c>LevelManager.levels</c> as the stock levels followed by one entry per map. A client in someone
-        /// else's session gets the stock list only, so its level select indices match the host's stock levels (the
-        /// host's map entries then show no highlight on the client; the host's map is still built for it).
+        /// Rebuilds <c>LevelManager.levels</c> and <c>lockedLevels</c> as the stock levels followed by one entry per
+        /// finished and unfinished map respectively. A client in someone else's session gets the stock lists only, so
+        /// its level select indices match the host's stock levels (the host's map entries then show no highlight on the
+        /// client; the host's map is still built for it).
         /// </summary>
         public static void Sync(string why)
         {
@@ -93,12 +97,13 @@ namespace MapEditor.Menu
             MapByLevel.Clear();
 
             var list = new List<Level>(_stock);
+            var locked = new List<Level>(_stockLocked);
             var nm = NetworkManager.Singleton;
             bool client = nm != null && nm.IsListening && !nm.IsServer;
             var repo = MapRepository.Instance;
             if (!client && repo != null)
             {
-                var names = new HashSet<string>(_stock.Where(l => l != null).Select(l => l.name?.Trim()), StringComparer.OrdinalIgnoreCase);
+                var names = new HashSet<string>(_stock.Concat(_stockLocked).Where(l => l != null).Select(l => l.name?.Trim()), StringComparer.OrdinalIgnoreCase);
                 foreach (var entry in repo.Maps.OrderBy(m => m.Doc.Name ?? m.Doc.Id, StringComparer.OrdinalIgnoreCase))
                 {
                     var host = StockHost(entry.Doc.Host);
@@ -110,11 +115,13 @@ namespace MapEditor.Menu
                     // Unique: the name is shown and keys the game's ghost files and best-time list.
                     var level = Make(entry, host, MenuLists.UniqueName(SafeName(entry.Doc.Name), entry.Doc.Id, names));
                     MapByLevel[level] = entry;
-                    list.Add(level);
+                    (entry.Unfinished ? locked : list).Add(level);
                 }
             }
             lm.levels = list.ToArray();
-            Plugin.Log.LogInfo($"Level select: {_stock.Length} stock levels + {MapByLevel.Count} maps ({why}{(client ? "; client session, maps hidden" : "")})");
+            lm.lockedLevels = locked.ToArray();
+            int unfinished = locked.Count - _stockLocked.Length;
+            Plugin.Log.LogInfo($"Level select: {_stock.Length} stock levels + {MapByLevel.Count - unfinished} maps, {unfinished} unfinished ({why}{(client ? "; client session, maps hidden" : "")})");
         }
 
         // The game builds ghost file paths from the level name (Path.Combine throws on some characters).
