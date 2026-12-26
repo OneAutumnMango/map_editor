@@ -127,6 +127,19 @@ namespace MapEditor.Menu
             Stretch(_subtitle.rectTransform, new Vector2(0.04f, 0.75f), new Vector2(0.55f, 0.82f));
 
             // Centre-left: the turning track, rendered into a square texture.
+            // Behind it, a copy of the game-mode panel's description box (dark, rounded), so the turning track reads
+            // against the menu scenery like the level select's preview area.
+            var holder = menu.gameModeDescriptionLabel ? menu.gameModeDescriptionLabel.transform.parent : null;
+            if (holder)
+            {
+                var backdrop = Object.Instantiate(holder.gameObject, _root.transform, false);
+                backdrop.name = "PreviewBackdrop";
+                foreach (Transform child in backdrop.transform.Cast<Transform>().ToList()) Object.DestroyImmediate(child.gameObject);
+                foreach (var c in backdrop.GetComponents<Component>())
+                    if (c is LayoutElement || c is AspectRatioFitter) Object.DestroyImmediate(c);
+                Stretch((RectTransform)backdrop.transform, new Vector2(0.04f, 0.08f), new Vector2(0.55f, 0.73f));
+                backdrop.SetActive(true);
+            }
             var frame = new GameObject("Preview", typeof(RectTransform));
             frame.transform.SetParent(_root.transform, false);
             Stretch((RectTransform)frame.transform, new Vector2(0.04f, 0.08f), new Vector2(0.55f, 0.73f));
@@ -156,7 +169,7 @@ namespace MapEditor.Menu
             cam.nearClipPlane = 0.01f;
             cam.farClipPlane = 20f;
             cam.cullingMask = 1 << PreviewLayer;
-            PlaceCamera(new Vector3(0f, 0.6f, -2.2f).magnitude);
+            PlaceCamera(ViewDirection.magnitude);
             _drawer = _cameraGo.AddComponent<PreviewDrawer>();
             _drawer.Camera = cam;
 
@@ -360,12 +373,15 @@ namespace MapEditor.Menu
             if (_noPreview) _noPreview.gameObject.SetActive(meshes == null);
         }
 
+        // About the level select's view angle (~36 degrees down): the track reads as a layout, not edge-on.
+        private static readonly Vector3 ViewDirection = new Vector3(0f, 1.6f, -2.2f);
+
         /// <summary>The camera on the brief's direction, (0, 0.6, -2.2), at <paramref name="distance"/> from the origin.</summary>
         private static void PlaceCamera(float distance)
         {
             if (!_camera) return;
             var t = _camera.transform;
-            t.position = new Vector3(0f, 0.6f, -2.2f).normalized * distance;
+            t.position = ViewDirection.normalized * distance;
             t.LookAt(Vector3.zero);
             _camera.farClipPlane = distance + 5f;
         }

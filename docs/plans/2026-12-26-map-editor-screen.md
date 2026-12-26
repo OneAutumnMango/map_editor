@@ -72,7 +72,7 @@
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```csharp
 [Fact] public void NewEmpty_HasHostNoMarkersNoPieces() {
@@ -94,14 +94,14 @@
     s.MarkDirty(); Assert.True(s.Dirty); Assert.Equal(0, fired); }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 Run: `dotnet test tests/MapEditor.Format.Tests --filter "MapFileRulesScenery|MarkDirty"`. Expected: FAIL (build error: `NewEmpty`, `WithHost`, `MarkDirty` are not defined).
 
-- [ ] **Step 3: Implement the three members.** `WithHost` uses `Snapshot(doc)`, then sets `Host`.
+- [x] **Step 3: Implement the three members.** `WithHost` uses `Snapshot(doc)`, then sets `Host`.
 
-- [ ] **Step 4: Run all Format tests.** Run: `dotnet test tests/MapEditor.Format.Tests`. Expected: PASS (324 + 4).
+- [x] **Step 4: Run all Format tests.** Run: `dotnet test tests/MapEditor.Format.Tests`. Expected: PASS (324 + 4).
 
-- [ ] **Step 5: Commit**: `git commit -m "Format: NewEmpty, WithHost, EditSession.MarkDirty"`
+- [x] **Step 5: Commit**: `git commit -m "Format: NewEmpty, WithHost, EditSession.MarkDirty"`
 
 ---
 
@@ -125,11 +125,11 @@ Run: `dotnet test tests/MapEditor.Format.Tests --filter "MapFileRulesScenery|Mar
 
 **Does NOT cover:** level select picks of maps without a finish. Those are already refused by `MapValidator` during the scan (they never become `CustomLevels`). This task must not change that.
 
-- [ ] **Step 1: Read** `HostLevelAdapter.ApplyMarkers` in full, and the host-finish capture fields it uses, to find the finish object to deactivate when the finish is null. Note the field name in the commit message.
-- [ ] **Step 2: Implement the flag** across the three files as specified. Log `Markers applied (incomplete: start <kept|set>, finish <hidden|set>)` when the flag is in use.
-- [ ] **Step 3: Build.** Run `dotnet build -c Release` from `map_editor/`. Expected: 0 errors, 0 warnings.
-- [ ] **Step 4: Run the tests.** Run `dotnet test tests/MapEditor.Format.Tests`. Expected: PASS.
-- [ ] **Step 5: Commit**: `git commit -m "Build: incomplete editor builds (host hidden, missing start/finish allowed)"`
+- [x] **Step 1: Read** `HostLevelAdapter.ApplyMarkers` in full, and the host-finish capture fields it uses, to find the finish object to deactivate when the finish is null. Note the field name in the commit message.
+- [x] **Step 2: Implement the flag** across the three files as specified. Log `Markers applied (incomplete: start <kept|set>, finish <hidden|set>)` when the flag is in use.
+- [x] **Step 3: Build.** Run `dotnet build -c Release` from `map_editor/`. Expected: 0 errors, 0 warnings.
+- [x] **Step 4: Run the tests.** Run `dotnet test tests/MapEditor.Format.Tests`. Expected: PASS.
+- [x] **Step 5: Commit**: `git commit -m "Build: incomplete editor builds (host hidden, missing start/finish allowed)"`
 
 ---
 
@@ -150,9 +150,9 @@ Run: `dotnet test tests/MapEditor.Format.Tests --filter "MapFileRulesScenery|Mar
 
 **Does NOT cover:** changing scenery (Task 4).
 
-- [ ] **Step 1: Implement.** `NewDoc(player)` builds on `MapFileRules.NewEmpty(InitLevelPatch.HostNameFor(LiveScene.LevelDef()), Application.buildGUID)` and then sets Start from the car. Add a private `EnsureStart(MapDocument doc, PlayerData player)` used by `NewDoc` and `OpenSession`.
-- [ ] **Step 2: Build.** Expected: 0 errors, 0 warnings.
-- [ ] **Step 3: Commit**: `git commit -m "Editor: new maps show empty scenery; start marker from the car when missing"`
+- [x] **Step 1: Implement.** `NewDoc(player)` builds on `MapFileRules.NewEmpty(InitLevelPatch.HostNameFor(LiveScene.LevelDef()), Application.buildGUID)` and then sets Start from the car. Add a private `EnsureStart(MapDocument doc, PlayerData player)` used by `NewDoc` and `OpenSession`.
+- [x] **Step 2: Build.** Expected: 0 errors, 0 warnings.
+- [x] **Step 3: Commit**: `git commit -m "Editor: new maps show empty scenery; start marker from the car when missing"`
 
 ---
 
@@ -186,10 +186,10 @@ Run: `dotnet test tests/MapEditor.Format.Tests --filter "MapFileRulesScenery|Mar
 
 **Does NOT cover:** loading maps of other scenery from the Load menu (non-goal).
 
-- [ ] **Step 1: Implement** the launcher changes, then `ExitToMainMenu(skipConfirm)`, then the action, then the dropdown.
-- [ ] **Step 2: Build.** Expected: 0 errors, 0 warnings.
-- [ ] **Step 3: Run the tests.** Expected: PASS.
-- [ ] **Step 4: Commit**: `git commit -m "Editor: Scenery dropdown relaunches on another level, keeping file and unsaved state"`
+- [x] **Step 1: Implement** the launcher changes, then `ExitToMainMenu(skipConfirm)`, then the action, then the dropdown.
+- [x] **Step 2: Build.** Expected: 0 errors, 0 warnings.
+- [x] **Step 3: Run the tests.** Expected: PASS.
+- [x] **Step 4: Commit**: `git commit -m "Editor: Scenery dropdown relaunches on another level, keeping file and unsaved state"`
 
 ---
 
@@ -215,10 +215,10 @@ Run: `dotnet test tests/MapEditor.Format.Tests --filter "MapFileRulesScenery|Mar
 
 **Does NOT cover:** `previewImage` thumbnails (non-goal).
 
-- [ ] **Step 1: Read** `MapBuilder`'s piece placement (how a `PieceRef` pose becomes a world transform) and reuse the same maths. Do not invent a second transform convention.
-- [ ] **Step 2: Implement** `MapPreview`, the `CustomLevels` change and the `Plugin` change. Log `[Preview] '<id>': N meshes, V vertices, M missing pieces` once per build.
-- [ ] **Step 3: Build.** Expected: 0 errors, 0 warnings.
-- [ ] **Step 4: Commit**: `git commit -m "Menu: track previews for custom maps in the level select"`
+- [x] **Step 1: Read** `MapBuilder`'s piece placement (how a `PieceRef` pose becomes a world transform) and reuse the same maths. Do not invent a second transform convention.
+- [x] **Step 2: Implement** `MapPreview`, the `CustomLevels` change and the `Plugin` change. Log `[Preview] '<id>': N meshes, V vertices, M missing pieces` once per build.
+- [x] **Step 3: Build.** Expected: 0 errors, 0 warnings.
+- [x] **Step 4: Commit**: `git commit -m "Menu: track previews for custom maps in the level select"`
 
 ---
 
@@ -240,9 +240,9 @@ Run: `dotnet test tests/MapEditor.Format.Tests --filter "MapFileRulesScenery|Mar
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Implement**, keeping the existing panel copy, spacer and badge stripping, localized Back, side-button handling and the `Busy` guards.
-- [ ] **Step 2: Build.** Expected: 0 errors, 0 warnings.
-- [ ] **Step 3: Commit**: `git commit -m "Menu: Map Editor panel with New Map and Edit Map"`
+- [x] **Step 1: Implement**, keeping the existing panel copy, spacer and badge stripping, localized Back, side-button handling and the `Busy` guards.
+- [x] **Step 2: Build.** Expected: 0 errors, 0 warnings.
+- [x] **Step 3: Commit**: `git commit -m "Menu: Map Editor panel with New Map and Edit Map"`
 
 ---
 
@@ -277,9 +277,9 @@ Run: `dotnet test tests/MapEditor.Format.Tests --filter "MapFileRulesScenery|Mar
 
 **Does NOT cover:** gamepad scroll acceleration. Navigation is one row per press.
 
-- [ ] **Step 1: Implement.** Reuse `MainMenuEntry`'s strip helpers by making them `internal static` there; don't duplicate them.
-- [ ] **Step 2: Build.** Expected: 0 errors, 0 warnings.
-- [ ] **Step 3: Commit**: `git commit -m "Menu: Edit Map screen with a scrollable list and rotating track preview"`
+- [x] **Step 1: Implement.** Reuse `MainMenuEntry`'s strip helpers by making them `internal static` there; don't duplicate them.
+- [x] **Step 2: Build.** Expected: 0 errors, 0 warnings.
+- [x] **Step 3: Commit**: `git commit -m "Menu: Edit Map screen with a scrollable list and rotating track preview"`
 
 ---
 
@@ -292,7 +292,7 @@ Run: `dotnet test tests/MapEditor.Format.Tests --filter "MapFileRulesScenery|Mar
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Checklist.** Replace the panel and paging items with:
+- [x] **Step 1: Checklist.** Replace the panel and paging items with:
   - The main menu shows `Map Editor`, with title case on every label.
   - The panel has exactly `New Map` and `Edit Map`, plus Back.
   - New Map opens the editor on Snake with no track: just the scenery, with the car on the start marker.
@@ -302,6 +302,6 @@ Run: `dotnet test tests/MapEditor.Format.Tests --filter "MapFileRulesScenery|Mar
   - With every map file moved out of the maps folder, Edit Map shows "No maps yet".
   - In the Time Trial level select, each custom map shows its own track preview, not the host's.
   - The in-editor New button empties the scenery too.
-- [ ] **Step 2: CHANGELOG.** In the 0.3.0 entry, replace the panel line with: `Map Editor on the main menu: New Map opens an empty map, Edit Map lists your maps with a 3D track preview. Change a map's scenery from the editor's Map panel. Custom maps show their own track in the level select.`
-- [ ] **Step 3: README.** Update the "Making a map" section to match: Main menu → Map Editor → New Map or Edit Map; Scenery is in the Map panel; no level chooser.
-- [ ] **Step 4: Commit**: `git commit -m "Docs: Map Editor screen, scenery and previews"`
+- [x] **Step 2: CHANGELOG.** In the 0.3.0 entry, replace the panel line with: `Map Editor on the main menu: New Map opens an empty map, Edit Map lists your maps with a 3D track preview. Change a map's scenery from the editor's Map panel. Custom maps show their own track in the level select.`
+- [x] **Step 3: README.** Update the "Making a map" section to match: Main menu → Map Editor → New Map or Edit Map; Scenery is in the Map panel; no level chooser.
+- [x] **Step 4: Commit**: `git commit -m "Docs: Map Editor screen, scenery and previews"`
