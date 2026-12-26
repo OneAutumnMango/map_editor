@@ -43,6 +43,41 @@ namespace MapEditor.Format.Editing
             return new Batch(cmds);
         }
 
+        /// <summary>The pose of marker <paramref name="kind"/> (null when the map has none).</summary>
+        public static Pose MarkerPose(Markers markers, MarkerKind kind) =>
+            markers == null ? null : kind == MarkerKind.Start ? markers.Start : markers.Finish;
+
+        /// <summary>A copy of <paramref name="markers"/> with marker <paramref name="kind"/> at <paramref name="pose"/> (the rest kept).</summary>
+        public static Markers WithMarker(Markers markers, MarkerKind kind, Pose pose)
+        {
+            var m = Copies.Of(markers ?? new Markers());
+            if (kind == MarkerKind.Start) m.Start = Copies.Of(pose);
+            else m.Finish = Copies.Of(pose);
+            return m;
+        }
+
+        /// <summary>
+        /// Moves the listed pieces and the markers: the plain <see cref="SetPoses"/> when the markers are not moved
+        /// (<paramref name="markersAfter"/> null), a lone <see cref="SetMarkers"/> without pieces, else one
+        /// <see cref="Batch"/> of the pieces' <see cref="SetPose"/>s plus one <see cref="SetMarkers"/>. Null when
+        /// nothing is listed.
+        /// </summary>
+        public static IEditCommand Move(IReadOnlyList<int> indexes, IReadOnlyList<Pose> before, IReadOnlyList<Pose> after,
+                                        Markers markersBefore, Markers markersAfter)
+        {
+            if (markersAfter == null) return SetPoses(indexes, before, after);
+            if (markersBefore == null) throw new ArgumentNullException(nameof(markersBefore));
+            if (indexes == null) throw new ArgumentNullException(nameof(indexes));
+            if (before == null || after == null || before.Count != indexes.Count || after.Count != indexes.Count)
+                throw new ArgumentException("one before and one after pose per index");
+            var markers = new SetMarkers(markersBefore, markersAfter);
+            if (indexes.Count == 0) return markers;
+            var cmds = new List<IEditCommand>(indexes.Count + 1);
+            for (int k = 0; k < indexes.Count; k++) cmds.Add(new SetPose(indexes[k], before[k], after[k]));
+            cmds.Add(markers);
+            return new Batch(cmds);
+        }
+
         /// <summary>
         /// Sets the surface of every listed piece whose surface differs, as one <see cref="Batch"/>. Null when none
         /// changes. Null and empty both mean the piece's default surface.

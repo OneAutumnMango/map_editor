@@ -30,7 +30,7 @@ namespace MapEditor.Format.Editing
                 clock = () => watch.Elapsed.TotalSeconds;
             }
             _clock = clock;
-            Selection = new Selection(() => Doc.Pieces.Count);
+            Selection = new Selection(() => Doc.Pieces.Count, m => GroupEdits.MarkerPose(Doc.Markers, m) != null);
         }
 
         public MapDocument Doc { get; }
@@ -104,7 +104,8 @@ namespace MapEditor.Format.Editing
         /// <summary>Marks the document unsaved after a change made outside the history. Raises no <see cref="Changed"/>.</summary>
         public void MarkDirty() => Dirty = true;
 
-        // Quick consecutive moves of the same piece, or of the same set of pieces, undo as one step.
+        // Quick consecutive moves of the same piece, of the same markers, or of the same set of pieces (and markers),
+        // undo as one step.
         private static bool TryMerge(IEditCommand target, IEditCommand next)
         {
             if (target is SetPose move && next is SetPose nextMove && move.Index == nextMove.Index)
@@ -112,6 +113,7 @@ namespace MapEditor.Format.Editing
                 move.Absorb(nextMove);
                 return true;
             }
+            if (target is SetMarkers markers && next is SetMarkers nextMarkers) return markers.TryAbsorb(nextMarkers);
             return target is Batch batch && next is Batch nextBatch && batch.TryAbsorb(nextBatch);
         }
 

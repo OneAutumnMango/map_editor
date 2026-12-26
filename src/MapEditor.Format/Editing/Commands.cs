@@ -82,18 +82,27 @@ namespace MapEditor.Format.Editing
             Combine(raw, ch);
         }
 
-        /// <summary>Takes over the end poses of <paramref name="next"/> when both only move the same pieces.</summary>
+        /// <summary>
+        /// Takes over the end poses of <paramref name="next"/> when both only move the same pieces (and, with at most
+        /// one <see cref="SetMarkers"/> each, the same markers).
+        /// </summary>
         internal bool TryAbsorb(Batch next)
         {
-            if (!PosesOnly || !next.PosesOnly) return false;
-            var mine = _commands.Cast<SetPose>().ToList();
-            var theirs = next._commands.Cast<SetPose>().ToList();
+            if (!MovesOnly || !next.MovesOnly) return false;
+            var mine = _commands.OfType<SetPose>().ToList();
+            var theirs = next._commands.OfType<SetPose>().ToList();
             if (!new HashSet<int>(mine.Select(m => m.Index)).SetEquals(theirs.Select(m => m.Index))) return false;
+            var myMarkers = _commands.OfType<SetMarkers>().FirstOrDefault();
+            var theirMarkers = next._commands.OfType<SetMarkers>().FirstOrDefault();
+            if ((myMarkers == null) != (theirMarkers == null)) return false;
+            if (myMarkers != null && !myMarkers.SameMarkers(theirMarkers)) return false;
             foreach (var m in mine) m.Absorb(theirs.Last(t => t.Index == m.Index));
+            myMarkers?.TryAbsorb(theirMarkers);
             return true;
         }
 
-        private bool PosesOnly => _commands.Length > 0 && _commands.All(c => c is SetPose);
+        private bool MovesOnly => _commands.Length > 0 && _commands.All(c => c is SetPose || c is SetMarkers) &&
+                                  _commands.Count(c => c is SetMarkers) <= 1;
 
         // Each raw change is relative to the document as it was at that step; the combined one must follow the
         // EditChange rules for the batch as a whole.
@@ -286,15 +295,47 @@ namespace MapEditor.Format.Editing
         }
     }
 
+    /// <summary>Sets the markers. The session merges quick consecutive ones that move the same markers into one undo step.</summary>
     public sealed class SetMarkers : IEditCommand
     {
-        private readonly Markers _before, _after;
+        private readonly Markers _before;
+        private Markers _after;
 
         public SetMarkers(Markers before, Markers after)
         {
             _before = Copies.Of(before ?? throw new ArgumentNullException(nameof(before)));
             _after = Copies.Of(after ?? throw new ArgumentNullException(nameof(after)));
         }
+
+        /// <summary>Takes over the end markers of <paramref name="next"/> when both change the same markers.</summary>
+        internal bool TryAbsorb(SetMarkers next)
+        {
+            if (!SameMarkers(next)) return false;
+            _after = next._after;
+            return true;
+        }
+
+        // Both change the same ones of Start, Finish, Podium and the checkpoints.
+        internal bool SameMarkers(SetMarkers other) => Changes() == other.Changes();
+
+        private int Changes() =>
+            (PoseEq(_before.Start, _after.Start) ? 0 : 1) | (PoseEq(_before.Finish, _after.Finish) ? 0 : 2) |
+            (PoseEq(_before.Podium, _after.Podium) ? 0 : 4) | (CheckpointsEq(_before, _after) ? 0 : 8);
+
+        private static bool CheckpointsEq(Markers a, Markers b)
+        {
+            var x = a.Checkpoints ?? new List<Pose>();
+            var y = b.Checkpoints ?? new List<Pose>();
+            if (x.Count != y.Count) return false;
+            for (int i = 0; i < x.Count; i++) if (!PoseEq(x[i], y[i])) return false;
+            return true;
+        }
+
+        private static bool PoseEq(Pose a, Pose b) =>
+            a == null ? b == null : b != null && ArrEq(a.Pos, b.Pos) && ArrEq(a.Rot, b.Rot);
+
+        private static bool ArrEq(float[] a, float[] b) =>
+            a == null ? b == null : b != null && a.SequenceEqual(b);
 
         public void Do(MapDocument d, List<EditChange> ch) => Apply(d, _after, ch);
         public void Undo(MapDocument d, List<EditChange> ch) => Apply(d, _before, ch);

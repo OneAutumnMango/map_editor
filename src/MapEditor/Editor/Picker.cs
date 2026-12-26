@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -49,13 +50,60 @@ namespace MapEditor.Editor
         }
 
         /// <summary>Index of the piece under <paramref name="screenPos"/> (pixels), or -1.</summary>
-        public int PickPieceIndex(Vector2 screenPos)
+        public int PickPieceIndex(Vector2 screenPos) => Pick(screenPos, out _, out _);
+
+        /// <summary>
+        /// What is under the mouse: the index of a piece (marker -1), or the position in <paramref name="markers"/> of a
+        /// marker visual (piece -1), whichever is nearer; both -1 for nothing. The marker visuals have no colliders:
+        /// their renderer bounds are tested (inactive or null entries are skipped).
+        /// </summary>
+        public int PickPieceOrMarker(IReadOnlyList<GameObject> markers, out int marker)
         {
+            marker = -1;
+            if (Mouse.current == null || PointerOverUi()) return -1;
+            int piece = Pick(Mouse.current.position.ReadValue(), out float dist, out var ray);
+            if (!ray.HasValue || markers == null) return piece;
+            try
+            {
+                for (int k = 0; k < markers.Count; k++)
+                {
+                    var go = markers[k];
+                    if (!go || !go.activeInHierarchy) continue;
+                    var b = MarkerBounds(go);
+                    if (b.HasValue && b.Value.IntersectRay(ray.Value, out float d) && d < dist) { marker = k; dist = d; }
+                }
+            }
+            catch (Exception e)
+            {
+                if (!_loggedError) { _loggedError = true; Plugin.Log.LogError($"[Editor] picking failed (logged once): {e}"); }
+            }
+            return marker >= 0 ? -1 : piece;
+        }
+
+        // The marker's own renderers (the selection highlight's overlays excluded).
+        private static Bounds? MarkerBounds(GameObject go)
+        {
+            Bounds? all = null;
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled || r.gameObject.name == SelectionHighlight.OverlayName) continue;
+                if (all.HasValue) { var x = all.Value; x.Encapsulate(r.bounds); all = x; }
+                else all = r.bounds;
+            }
+            return all;
+        }
+
+        // The piece under screenPos (or -1), the distance to it or to whatever occludes (MaxDistance for nothing), and the ray.
+        private int Pick(Vector2 screenPos, out float distance, out Ray? rayOut)
+        {
+            distance = MaxDistance;
+            rayOut = null;
             try
             {
                 var cam = _camera();
                 if (!cam || !_scene.Root) return -1;
                 var ray = cam.ScreenPointToRay(new Vector3(screenPos.x, screenPos.y, 0f));
+                rayOut = ray;
 
                 // The nearest hit overall decides: a piece is picked, anything else (stock level geometry) occludes.
                 int n = Physics.RaycastNonAlloc(ray, _hits, MaxDistance, PickMask, QueryTriggerInteraction.Ignore);
@@ -63,6 +111,7 @@ namespace MapEditor.Editor
                 Collider nearestCol = null;
                 for (int i = 0; i < n; i++)
                     if (_hits[i].collider && _hits[i].distance < nearest && !IsGhostCar(_hits[i].collider)) { nearest = _hits[i].distance; nearestCol = _hits[i].collider; }
+                distance = nearest;
                 if (nearestCol)
                 {
                     int index = _scene.IndexOf(nearestCol.gameObject);
@@ -83,6 +132,7 @@ namespace MapEditor.Editor
                         bestDist = d;
                     }
                 }
+                distance = bestDist;
                 return best;
             }
             catch (Exception e)

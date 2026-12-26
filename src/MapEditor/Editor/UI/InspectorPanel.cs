@@ -17,7 +17,9 @@ namespace MapEditor.Editor.UI
     /// <summary>
     /// Right panel for the selected piece: index and id, editable position, rotation (Euler degrees) and scale
     /// (each field commits one <see cref="SetPose"/> or <see cref="SetScale"/>), a surface dropdown with the game's
-    /// surfaces (<c>SurfaceManager.instance.surfaces</c>, committed as <see cref="SetSurface"/>), and Delete.
+    /// surfaces (<c>SurfaceManager.instance.surfaces</c>, committed as <see cref="SetSurface"/>), and Delete. With
+    /// only Start / Finish markers selected it shows the last one's position and rotation (yaw), editable when it is
+    /// the only thing selected (committed as <see cref="SetMarkers"/>). The title counts everything selected.
     /// </summary>
     public sealed class InspectorPanel
     {
@@ -33,7 +35,9 @@ namespace MapEditor.Editor.UI
         // The piece a focused field edits, recorded when the field gains focus: a click elsewhere can change the
         // selection before the field's end-edit commits, and the commit must still go to this piece.
         private PieceRef _editPiece;
+        private MarkerKind? _editMarker; // the same for a marker
         private string _shownDefault;
+        private GameObject _scaleRow, _surfaceLabel, _deleteButton;
 
         public InspectorPanel(RectTransform root)
         {
@@ -59,14 +63,16 @@ namespace MapEditor.Editor.UI
 
             Vector3Row("Position", _pos, CommitPose);
             Vector3Row("Rotation", _rot, CommitPose);
-            Vector3Row("Scale", _scale, CommitScale);
+            _scaleRow = Vector3Row("Scale", _scale, CommitScale);
 
             var sl = UiKit.Text(_body.transform, "Surface", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
             UiKit.Size(sl.gameObject, -1, 20);
+            _surfaceLabel = sl.gameObject;
             _surface = UiKit.Dropdown(_body.transform, "Surface", OnSurface, -1, 36); // the whole row is the target
 
             var del = UiKit.Button(_body.transform, "Delete piece", DeleteSelected, -1, 32);
             ((Image)del.targetGraphic).color = UiKit.Danger;
+            _deleteButton = del.gameObject;
             _body.SetActive(false);
         }
 
@@ -80,7 +86,7 @@ namespace MapEditor.Editor.UI
             return _labelColumn;
         }
 
-        private void Vector3Row(string label, TMP_InputField[] fields, Action commit)
+        private GameObject Vector3Row(string label, TMP_InputField[] fields, Action commit)
         {
             var row = UiKit.Row(_body.transform, label, 30, 4).transform;
             var l = UiKit.Text(row, label, 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
@@ -89,6 +95,7 @@ namespace MapEditor.Editor.UI
             string[] axes = { "X", "Y", "Z" };
             for (int i = 0; i < 3; i++)
                 fields[i] = UiKit.Input(row, axes[i], _ => commit(), -1, 30, TMP_InputField.ContentType.DecimalNumber);
+            return row.gameObject;
         }
 
         // ------------------------------------------------------------ lifecycle
@@ -106,19 +113,27 @@ namespace MapEditor.Editor.UI
             _ctrl = ctrl;
             var s = ctrl.Session;
             bool focused = AnyFieldFocused();
-            if (!focused) _editPiece = null;
-            else if (_editPiece == null && s != null && s.Selection.Primary is int fs && fs >= 0 && fs < s.Doc.Pieces.Count)
-                _editPiece = s.Doc.Pieces[fs];
+            if (!focused) { _editPiece = null; _editMarker = null; }
+            else if (_editPiece == null && _editMarker == null && s != null)
+            {
+                if (s.Selection.Primary is int fs && fs >= 0 && fs < s.Doc.Pieces.Count) _editPiece = s.Doc.Pieces[fs];
+                else _editMarker = SelectedMarker(s);
+            }
             int sel = Target(s);
             bool has = s != null && sel >= 0 && sel < s.Doc.Pieces.Count;
-            if (_body.activeSelf != has) _body.SetActive(has);
-            if (_none.gameObject.activeSelf == has) _none.gameObject.SetActive(!has);
-            if (!has) { _shownIndex = -1; if (_title.text != "SELECTION") _title.text = "SELECTION"; return; }
+            var marker = has ? null : MarkerTarget(s);
+            bool show = has || marker.HasValue;
+            if (_body.activeSelf != show) _body.SetActive(show);
+            if (_none.gameObject.activeSelf == show) _none.gameObject.SetActive(!show);
+            if (!show) { _shownIndex = -1; if (_title.text != "SELECTION") _title.text = "SELECTION"; return; }
+
+            int count = s.Selection.Total; // pieces and markers
+            string title = count > 1 ? $"{count} selected" : "SELECTION";
+            if (_title.text != title) _title.text = title;
+            if (marker.HasValue) { ShowMarker(s, marker.Value, count <= 1 || _editMarker.HasValue); return; }
+            ShowPieceRows(true);
 
             var p = s.Doc.Pieces[sel];
-            int count = s.Selection.Count;
-            string title = count > 1 ? $"{count} pieces selected" : "SELECTION";
-            if (_title.text != title) _title.text = title;
             // Scale is per piece: with several selected the fields show the primary's and are read-only.
             bool scaleEditable = count <= 1;
             foreach (var f in _scale) if (f && f.interactable != scaleEditable) f.interactable = scaleEditable;
@@ -143,6 +158,89 @@ namespace MapEditor.Editor.UI
             _shownIndex = sel;
         }
 
+        // Markers have no scale, surface or Delete; their rotation is a yaw (Y) only.
+        private void ShowPieceRows(bool piece)
+        {
+            if (_scaleRow.activeSelf != piece) _scaleRow.SetActive(piece);
+            if (_surfaceLabel.activeSelf != piece) _surfaceLabel.SetActive(piece);
+            if (_surface && _surface.gameObject.activeSelf != piece) _surface.gameObject.SetActive(piece);
+            if (_deleteButton.activeSelf != piece) _deleteButton.SetActive(piece);
+            if (piece) SetInteractable(true, true);
+        }
+
+        private void SetInteractable(bool pos, bool rotXZ, bool rotY = true)
+        {
+            foreach (var f in _pos) if (f && f.interactable != pos) f.interactable = pos;
+            for (int i = 0; i < 3; i++)
+            {
+                bool want = i == 1 ? rotY : rotXZ;
+                if (_rot[i] && _rot[i].interactable != want) _rot[i].interactable = want;
+            }
+        }
+
+        private void ShowMarker(EditSession s, MarkerKind kind, bool editable)
+        {
+            ShowPieceRows(false);
+            SetInteractable(editable, false, editable);
+            var pose = GroupEdits.MarkerPose(s.Doc.Markers, kind);
+            _id.text = kind == MarkerKind.Start ? "Start marker" : "Finish marker";
+            var pos = HostLevelAdapter.ToVec(pose.Pos);
+            var e = HostLevelAdapter.ToQuat(pose.Rot).eulerAngles;
+            for (int i = 0; i < 3; i++)
+            {
+                UiKit.SetField(_pos[i], F(pos[i]));
+                UiKit.SetField(_rot[i], F(Norm(e[i])));
+            }
+            _shownIndex = -3;
+        }
+
+        // Only markers selected: the last one selected (that the map has).
+        private static MarkerKind? SelectedMarker(EditSession s)
+        {
+            if (s == null || s.Selection.Primary != null || !(s.Selection.LastMarker is MarkerKind m)) return null;
+            return GroupEdits.MarkerPose(s.Doc.Markers, m) != null ? m : (MarkerKind?)null;
+        }
+
+        // The marker the fields belong to: the recorded one while a field is being edited, else the selection's.
+        private MarkerKind? MarkerTarget(EditSession s)
+        {
+            if (s == null) return null;
+            if (_editMarker is MarkerKind m) return GroupEdits.MarkerPose(s.Doc.Markers, m) != null ? m : (MarkerKind?)null;
+            return _editPiece == null ? SelectedMarker(s) : null;
+        }
+
+        private void CommitMarker(EditSession s, MarkerKind kind)
+        {
+            var markers = s.Doc.Markers;
+            var p = GroupEdits.MarkerPose(markers, kind);
+            if (p == null) return;
+            var oldPos = HostLevelAdapter.ToVec(p.Pos);
+            var oldYaw = HostLevelAdapter.ToQuat(p.Rot).eulerAngles.y;
+            if (!TryRead(_pos, out var pos) || !TryRead(_rot, out var euler))
+            {
+                var e = HostLevelAdapter.ToQuat(p.Rot).eulerAngles;
+                for (int i = 0; i < 3; i++) { _pos[i].SetTextWithoutNotify(F(oldPos[i])); _rot[i].SetTextWithoutNotify(F(Norm(e[i]))); }
+                return;
+            }
+            const float Tol = 0.0011f; // as CommitPose: an untouched axis keeps its exact value
+            bool posChanged = false;
+            for (int i = 0; i < 3; i++)
+            {
+                if (Mathf.Abs(pos[i] - oldPos[i]) > Tol) posChanged = true;
+                else pos[i] = oldPos[i];
+            }
+            bool rotChanged = Mathf.Abs(Mathf.DeltaAngle(Norm(oldYaw), euler.y)) > Tol;
+            if (!posChanged && !rotChanged) return;
+            var rot = Quaternion.Euler(0f, euler.y, 0f);
+            var after = new Pose
+            {
+                Pos = posChanged ? new[] { pos.x, pos.y, pos.z } : p.Pos,
+                Rot = rotChanged ? new[] { rot.x, rot.y, rot.z, rot.w } : p.Rot,
+            };
+            s.Execute(new SetMarkers(markers, GroupEdits.WithMarker(markers, kind, after))); // copies
+            Plugin.Log.LogInfo($"[Editor] {(kind == MarkerKind.Start ? "start" : "finish")} marker set from the inspector");
+        }
+
         private static float Norm(float a) => a > 180f ? a - 360f : a;
         private static string F(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -162,7 +260,7 @@ namespace MapEditor.Editor.UI
         // index shifts are followed; -1 when it was removed), else the selection.
         private int Target(EditSession s)
         {
-            if (s == null) return -1;
+            if (s == null || _editMarker.HasValue) return -1;
             if (_editPiece != null) return s.Doc.Pieces.IndexOf(_editPiece);
             return s.Selection.Primary ?? -1;
         }
@@ -189,6 +287,11 @@ namespace MapEditor.Editor.UI
 
         private void CommitPose()
         {
+            if (MarkerTarget(_ctrl?.Session) is MarkerKind mk && Target(_ctrl.Session) < 0)
+            {
+                if (_ctrl.Session.Selection.Total <= 1 || _editMarker.HasValue) CommitMarker(_ctrl.Session, mk);
+                return;
+            }
             if (!Selected(out var s, out int sel)) return;
             var p = s.Doc.Pieces[sel];
             if (!TryRead(_pos, out var pos) || !TryRead(_rot, out var euler)) { _shownIndex = -2; ForceRefresh(); return; }
@@ -227,7 +330,7 @@ namespace MapEditor.Editor.UI
         private void CommitScale()
         {
             if (!Selected(out var s, out int sel)) return;
-            if (s.Selection.Count > 1) { ForceRefresh(); return; } // scale works on one piece
+            if (s.Selection.Total > 1) { ForceRefresh(); return; } // scale works on one piece
             var p = s.Doc.Pieces[sel];
             if (!TryRead(_scale, out var v) || v.x == 0f || v.y == 0f || v.z == 0f)
             {
