@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using MapEditor.Format.Editing;
 
 namespace MapEditor.Format
 {
@@ -11,6 +12,8 @@ namespace MapEditor.Format
         public string FilePath { get; set; }
         public MapDocument Doc { get; set; }
         public bool FromUserFolder { get; set; }
+        /// <summary>No finish marker yet: listed for editing, not playable.</summary>
+        public bool Unfinished { get; set; }
     }
 
     /// <summary>Map file paths found by <see cref="MapFileScanner.EnumerateMapFiles"/>, each list sorted ordinally.</summary>
@@ -159,7 +162,8 @@ namespace MapEditor.Format
                     var doc = MapSerializer.Load(File.ReadAllText(path, Encoding.UTF8));
                     var validation = MapValidator.Validate(doc, hostExists);
 
-                    if (!validation.IsValid)
+                    // A missing finish alone does not reject a map: it is listed as unfinished.
+                    if (!validation.IsValid && MapFileRules.SaveBlockingErrors(validation, false).Count > 0)
                     {
                         var sb = new StringBuilder(path).Append(": invalid map");
                         foreach (var i in validation.Issues.Where(i => i.IsError))
@@ -176,7 +180,11 @@ namespace MapEditor.Format
 
                     foreach (var i in validation.Issues)
                         result.Warnings.Add(path + ": " + i.Path + ": " + i.Message);
-                    byId[doc.Id] = new MapEntry { FilePath = path, Doc = doc, FromUserFolder = fromUser };
+                    byId[doc.Id] = new MapEntry
+                    {
+                        FilePath = path, Doc = doc, FromUserFolder = fromUser,
+                        Unfinished = MapFileRules.IsUnfinished(doc),
+                    };
                 }
                 catch (MapFormatException ex)
                 {

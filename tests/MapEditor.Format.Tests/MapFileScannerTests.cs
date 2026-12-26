@@ -144,6 +144,43 @@ namespace MapEditor.Format.Tests
         }
 
         [Fact]
+        public void Scan_UnfinishedMap_ListedWithFlag()
+        {
+            var d = Doc("map-unfinished");
+            d.Markers.Finish = null;
+            File.WriteAllText(Path.Combine(_user, "u.ssmap.json"), MapSerializer.Save(d));
+
+            var r = MapFileScanner.Scan(_user, _plugins, Host);
+
+            Assert.Empty(r.Errors);
+            Assert.True(Assert.Single(r.Maps).Unfinished);
+        }
+
+        [Fact]
+        public void Scan_FinishedMap_FlagFalse()
+        {
+            Write(_user, "a.ssmap.json", "map-finished");
+
+            var r = MapFileScanner.Scan(_user, _plugins, Host);
+
+            Assert.False(Assert.Single(r.Maps).Unfinished);
+        }
+
+        [Fact]
+        public void Scan_UnfinishedAndBroken_IsError()
+        {
+            var d = Doc("map-broken");
+            d.Markers.Finish = null;
+            d.Host = "Nope";
+            File.WriteAllText(Path.Combine(_user, "x.ssmap.json"), MapSerializer.Save(d));
+
+            var r = MapFileScanner.Scan(_user, _plugins, Host);
+
+            Assert.Empty(r.Maps);
+            Assert.Single(r.Errors);
+        }
+
+        [Fact]
         public void MissingDirs_EmptyResult_NoThrow()
         {
             var r = MapFileScanner.Scan(Path.Combine(_root, "nope1"), Path.Combine(_root, "nope2"), Host);

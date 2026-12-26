@@ -72,6 +72,16 @@ namespace MapEditor.Format.Editing
             return null;
         }
 
+        /// <summary>True when the map has no finish marker: it can be saved and edited, but not played.</summary>
+        public static bool IsUnfinished(MapDocument doc) => doc?.Markers?.Finish == null;
+
+        /// <summary>
+        /// The errors that stop a save: all of them except a missing finish, and with <paramref name="saveAs"/>
+        /// except the id (Save As picks a new one).
+        /// </summary>
+        public static List<ValidationIssue> SaveBlockingErrors(ValidationResult v, bool saveAs) =>
+            v.Issues.Where(i => i.IsError && i.Path != "markers.finish" && !(saveAs && i.Path == "id")).ToList();
+
         /// <summary>
         /// The id Save As uses: the document's own id when it is free (no repository map, no file, and not the
         /// document's own file), else a fresh id from the name (<see cref="MapIds.FromName"/>) that is free.
