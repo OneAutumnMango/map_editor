@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Save a map without a finish: it is marked unfinished, shows greyed out as "Unfinished" in the level select and can't be played until it has a finish. Edit Map tags it " · unfinished".
+- R restarts a test drive at the start (timer, checkpoints and replay reset). Real races keep the game's own R.
+- Piece selection options: 2 to 6 columns, five scroll speeds, and Expand (the tree fills the height on the left with the cards beside it). All three are remembered.
+- H / J / K mirror the selection across X / Y / Z. One piece flips about its centre; several pieces flip as one arrangement. One undo step.
+- Place and Select tools. In Place a click places the piece. In Select a click selects a piece and moves it, clicking it again deselects it, Ctrl+click adds or removes pieces, Ctrl+A selects all. Several pieces move, turn, delete, copy, paste and change surface together, each as one undo step. Scale works on one piece.
+- Anchor snap is held on G (gamepad LT unchanged), so Ctrl shortcuts never snap. The grid toggle moves to N.
+
 ## 0.3.0
 
 - Map Editor on the main menu: New Map opens an empty map, Edit Map lists your maps with a 3D track preview. Change a map's scenery from the editor's Map panel. Custom maps show their own track in the level select.

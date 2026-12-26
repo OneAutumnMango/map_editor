@@ -25,7 +25,7 @@ The editor opens from the **Map Editor** button on the main menu, next to Play. 
 
 ### Controls
 
-The placement keys are the game's own obstacle placement bindings, so rebinds apply and a gamepad works for them. The hints row at the bottom shows the main keys with your current bindings; its arrow button expands it to the full list (and collapses it again). The defaults are:
+The placement keys are the game's own obstacle placement bindings, so rebinds apply and a gamepad works for them. The hints row at the bottom shows the main keys with your current bindings; its arrow button expands it to the full list (and collapses it again). The defaults are below. The editor reads anchor snap from G on the keyboard rather than the game's Ctrl binding, so Ctrl shortcuts never snap.
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
@@ -33,7 +33,7 @@ The placement keys are the game's own obstacle placement bindings, so rebinds ap
 | Up / down | E / Q | right stick up / down |
 | Cycle speed (slow, standard, fast) | F | X |
 | Snap to the surface below (hold) | Shift | LB |
-| Anchor snap to a neighbouring piece (hold) | Ctrl | LT |
+| Anchor snap to a neighbouring piece (hold) | G | LT |
 | Quarter turn (90° yaw) | R | B |
 | 90° pitch / 90° roll (tilt) | Shift+R / Alt+R | - |
 | Rotation sphere (hold): the camera locks and a sphere appears around the piece | RMB or Alt | RT |
@@ -47,19 +47,24 @@ Editor keys (mouse and keyboard):
 
 | Action | Key |
 |---|---|
-| Select a piece (it becomes the piece you move) | LMB |
-| Deselect and go back to Place | Escape, or LMB on empty space |
+| Place the held piece (Place tool) | LMB |
+| Select a piece and move it (Select tool); click it again to deselect | LMB |
+| Add or remove a piece from the selection | Ctrl+LMB |
+| Select every piece | Ctrl+A |
+| Clear the selection | Escape, or LMB on empty space |
+| Mirror the selection across X / Y / Z | H / J / K |
 | Scale tool on / off (needs a selected piece) | B |
 | Orbit the camera | hold MMB and move |
 | Zoom / camera pitch | mouse wheel or numpad + - / numpad 8, 2 |
 | Undo / redo | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) |
-| Copy / paste / duplicate the selected piece | Ctrl+C / Ctrl+V / Ctrl+D |
-| Delete the selected piece | Delete |
-| Grid snap on / off (on by default, 1 m) | G |
+| Copy / paste / duplicate the selection | Ctrl+C / Ctrl+V / Ctrl+D |
+| Delete the selection | Delete |
+| Grid snap on / off (on by default, 1 m) | N |
 | Smaller / bigger grid | [ / ] |
 | Collapse the palette | Tab |
 | Save | Ctrl+S |
 | Test drive from the cursor (while test driving: back to the editor) | F5 |
+| Restart the test drive at the start (while test driving) | R |
 | Clear the test drive replay | Backspace |
 
 The camera also orbits with the gamepad right stick or numpad 4, 6, 8, 2, and zooms with the d-pad.
@@ -74,9 +79,9 @@ Clicking a placed piece selects it and switches to **Move**, so W A S D, E / Q, 
 
 **Grid snap** is on by default with a 1 m step (G toggles it, [ and ] change the step; the choice is kept while the editor stays open).
 
-**Anchor snap (hold Ctrl):** bring a piece near another and hold Ctrl. The two closest flat faces snap together: the editor finds every flat face of both pieces from their real shapes, picks the best pair (lowest corners close together, within about 4 m or more for big faces, faces of a similar size and shape, and as little turning as possible: a piece already lined up joins without turning, and it never flips a piece over by more than 100°), turns the moving piece so the faces press flat against each other, twists it the least that lines their edges up, and moves it so the two lowest corners meet. So two 45° slopes joined end to end make one straight 45° slope, flat road joins flat road end to end, and a smaller piece against a bigger one lines up along the bottom. A yellow slab shows the face it joins. You can keep moving while Ctrl is held: it jumps to the closest pair. Releasing Ctrl keeps the join. Faces come from the piece's mesh, or from its collision surfaces when the mesh can't be read; a piece with neither uses the six faces of its box.
+**Anchor snap (hold G):** bring a piece near another and hold G. The two closest flat faces snap together: the editor finds every flat face of both pieces from their real shapes, picks the best pair (lowest corners close together, within about 4 m or more for big faces, faces of a similar size and shape, and as little turning as possible: a piece already lined up joins without turning, and it never flips a piece over by more than 100°), turns the moving piece so the faces press flat against each other, twists it the least that lines their edges up, and moves it so the two lowest corners meet. So two 45° slopes joined end to end make one straight 45° slope, flat road joins flat road end to end, and a smaller piece against a bigger one lines up along the bottom. A yellow slab shows the face it joins. You can keep moving while G is held: it jumps to the closest pair. Releasing G keeps the join. Faces come from the piece's mesh, or from its collision surfaces when the mesh can't be read; a piece with neither uses the six faces of its box.
 
-F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`). `DebugSnapLog` (same section, off by default) makes the anchor snap log every piece's faces once and, for each Ctrl outcome, why each nearby piece's faces could or couldn't join; with it off, the log only notes which piece and face a snap joins.
+F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`). `DebugSnapLog` (same section, off by default) makes the anchor snap log every piece's faces once and, for each snap outcome, why each nearby piece's faces could or couldn't join; with it off, the log only notes which piece and face a snap joins.
 
 ### Panels
 

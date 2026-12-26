@@ -202,3 +202,22 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - The results screen on a custom map shows the stock level's author and personal best times, and stock ghost cars
   may drive. Unlock and achievement checks are not blocked.
 - Leaving the level loses unsaved edits.
+
+## 0.4.0 editor tools
+
+- [ ] Save a map with no Finish: the toast reads "Saved (unfinished: no finish marker, not playable yet)".
+- [ ] In Time Trial and Classic level select the map shows greyed out, its row and the preview label read "Unfinished", and it can't be started.
+- [ ] Edit Map lists it with " · unfinished" in the subtitle. Add a Finish and save: it becomes playable.
+- [ ] Test drive, press R: the car is back at the start, the timer and checkpoints reset, toast "Restarted at the start". The strip shows "R Restart".
+- [ ] In a real Time Trial (not a test drive) R still sets the game's rewind spot.
+- [ ] Palette: Columns 2 and 6 fit the cards; Scroll 1 and 5 change wheel speed in the grid and the tree; Expand puts the tree full height on the left and the cards beside it, equally tall. All three persist after a restart.
+- [ ] H / J / K on one piece flips it about its centre (it stays in place), also on a road. One Ctrl+Z undoes it.
+- [ ] H / J / K on several pieces mirrors the arrangement about its centre; one Ctrl+Z undoes it.
+- [ ] Drive over a mirrored box-shaped piece: the collision matches what is shown.
+- [ ] Place tool: a click places the held piece and selects nothing; clicking on a panel never places.
+- [ ] Select tool: click selects a piece and moves it; clicking it again deselects; empty space clears; Ctrl+click adds and removes; Ctrl+A selects all. Every selected piece glows.
+- [ ] Move and turn (R, numpad, sphere) several pieces: the layout is kept; one Ctrl+Z restores all of them.
+- [ ] Delete several pieces, and copy / paste / duplicate them: one undo step each, the new pieces are selected.
+- [ ] Selection panel reads "N pieces selected"; entering Scale with several selected keeps the last clicked, toast "Scale works on one piece: kept the last one clicked".
+- [ ] Hold G near another piece: anchor snap joins them. Ctrl+C / V / D / Z / A never snap or move anything.
+- [ ] N toggles the grid; the toolbar Grid button still works.

@@ -97,7 +97,7 @@
 
 **Does NOT cover:** a map with a missing finish **and** any other error. That map stays an error in the scanner and stays unsaveable.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `IsUnfinished_NoFinish_True`: a doc with `Markers.Finish = null` gives true.
   - `IsUnfinished_WithFinish_False`.
   - `IsUnfinished_NullMarkers_True`.
@@ -107,12 +107,12 @@
   - `Scan_UnfinishedMap_ListedWithFlag`: write a valid map file without a finish. The scan has 1 map with `Unfinished == true` and 0 errors.
   - `Scan_FinishedMap_FlagFalse`.
   - `Scan_UnfinishedAndBroken_IsError`: no finish plus another error gives 0 maps and 1 error.
-- [ ] **Step 2: Run tests and see them fail.** `dotnet test tests/MapEditor.Format.Tests --filter "Unfinished|SaveBlocking"` → FAIL, because the members don't exist.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run tests and see them fail.** `dotnet test tests/MapEditor.Format.Tests --filter "Unfinished|SaveBlocking"` → FAIL, because the members don't exist.
+- [x] **Step 3: Implement.**
   - `SaveBlockingErrors` returns the error issues whose path isn't `markers.finish`, and isn't `id` when `saveAs` is set.
   - In the scanner (around `MapFileScanner.cs:160`), a validation with errors is accepted when `SaveBlockingErrors(validation, false)` is empty. The entry then gets `Unfinished = true`, and the issues are not added to `Errors`.
-- [ ] **Step 4: Run tests and see them pass.** `dotnet test tests/MapEditor.Format.Tests` → all pass.
-- [ ] **Step 5: Commit** with message `Format: unfinished maps (IsUnfinished, SaveBlockingErrors, scanner flag)`.
+- [x] **Step 4: Run tests and see them pass.** `dotnet test tests/MapEditor.Format.Tests` → all pass.
+- [x] **Step 5: Commit** with message `Format: unfinished maps (IsUnfinished, SaveBlockingErrors, scanner flag)`.
 
 ### Task 2: Unfinished saves, locked in level select, tagged in Edit Map
 
@@ -130,21 +130,21 @@
 
 **Does NOT cover:** client sessions. They keep getting no map entries, either locked or playable.
 
-- [ ] **Step 1: Save.**
+- [x] **Step 1: Save.**
   - In `MapFiles.Save` (around line 129), replace the inline filter with `MapFileRules.SaveBlockingErrors(v, saveAs)`.
   - After a successful write, when `MapFileRules.IsUnfinished(doc)`, show the toast `Saved (unfinished: no finish marker, not playable yet)` for 5 s instead of the normal saved toast.
-- [ ] **Step 2: Level select.**
+- [x] **Step 2: Level select.**
   - In `CustomLevels.Sync`, keep the captured stock locked levels the same way `_stock` is kept.
   - Unfinished entries get their own `Level` objects, created as finished ones are. They are appended to `lm.lockedLevels` after the stock locked levels. Finished entries go to `lm.levels` as today.
   - `MapByLevel` covers both. `Stock` excludes map entries from both arrays.
   - The client path puts no map entries in either array.
   - The log line adds `, N unfinished`.
-- [ ] **Step 3: Locked label.**
+- [x] **Step 3: Locked label.**
   - In `LevelSelectPatches`, add a postfix after the game writes `isLockedLevelLabel` for the shown level, the method containing `LevelSelect.cs:282`.
   - When the shown level is an unfinished map (`CustomLevels.MapByLevel` lookup with `Unfinished`), set `isLockedLevelLabel.text = "Unfinished"`.
-- [ ] **Step 4: Edit Map.** The subtitle appends ` · unfinished` when `entry.Unfinished`.
-- [ ] **Step 5: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapEditor.Format.Tests` → pass.
-- [ ] **Step 6: Commit** with message `Unfinished maps: save without a finish, locked in level select, tagged in Edit Map`.
+- [x] **Step 4: Edit Map.** The subtitle appends ` · unfinished` when `entry.Unfinished`.
+- [x] **Step 5: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapEditor.Format.Tests` → pass.
+- [x] **Step 6: Commit** with message `Unfinished maps: save without a finish, locked in level select, tagged in Edit Map`.
 
 ### Task 3: Selection set and Batch command (no behaviour change)
 
@@ -172,7 +172,7 @@
 
 **Does NOT cover:** any new user-facing behaviour. Every Unity caller uses `Selection.Primary` or `Selection.Set`, so the editor behaves exactly as before.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `Set_ReplacesSelection`.
   - `Toggle_AddsAsPrimary_ThenRemoves`: the primary falls back to the previous last-added entry.
   - `SelectAll_SelectsEveryPiece_PrimaryLast`.
@@ -185,13 +185,13 @@
   - `Batch_DoUndoRedo`: two `SetPose`s in a `Batch`. One `Undo` restores both, and `Redo` re-applies both.
   - `Batch_ChangesCombined`: one `Changed` event lists both indexes.
   - `Batch_PoseOnlySameIndexes_MergesWithinWindow`: two pose batches on {1, 2} within `MergeWindow` give one undo step.
-- [ ] **Step 2: Run tests and see them fail.** `dotnet test tests/MapEditor.Format.Tests --filter "Selection|Batch"` → FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run tests and see them fail.** `dotnet test tests/MapEditor.Format.Tests --filter "Selection|Batch"` → FAIL.
+- [x] **Step 3: Implement.**
   - Selection index shifting moves from `EditSession`'s single `_selected` handling into `Selection` (adjust on Added/Removed changes, as today).
   - The `Batch` merge rule matches today's `SetPose` merge (same index set, within `MergeWindow`).
   - Migrate every `.Selected` caller to `Selection.Primary` / `Selection.Set(i)` / `Selection.Clear()`.
-- [ ] **Step 4: Verify.** `dotnet test tests/MapEditor.Format.Tests` → all pass. `dotnet build -c Release` → 0 warnings, 0 errors.
-- [ ] **Step 5: Commit** with message `Editing: Selection set and Batch command (no behaviour change)`.
+- [x] **Step 4: Verify.** `dotnet test tests/MapEditor.Format.Tests` → all pass. `dotnet build -c Release` → 0 warnings, 0 errors.
+- [x] **Step 5: Commit** with message `Editing: Selection set and Batch command (no behaviour change)`.
 
 ### Task 4: Mirror and group-turn maths
 
@@ -210,7 +210,7 @@
 
 **Does NOT cover:** bounds-based centres. The caller passes `centre`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `MirrorScale_NegatesAxis`: X gives `[-1, 1, 1]`; applying it again restores the original.
   - `MirrorAbout_Identity_X`: pos (3, 0, 0), centre 0, identity rotation, scale 1 → pos (−3, 0, 0), rotation ≈ identity, scale `[-1, 1, 1]`.
   - `MirrorAbout_Yaw90_X`: rotation yaw 90°, mirror X. The rotation is a proper rotation (unit quaternion), the scale has exactly one negative component, and the world matrix `R·S` equals `M·R0·S0` within 1e-4.
@@ -218,10 +218,10 @@
   - `MirrorAbout_Twice_Identity`: mirroring twice returns the original world matrix and position.
   - `MirrorAbout_UsesCentre`: centre (10, 0, 0), pos (12, 0, 0) → (8, 0, 0).
   - `RotateAbout_90Yaw`: pivot 0, pos (1, 0, 0), turn yaw 90° → pos (0, 0, −1) per Unity's left-handed convention, as `Quat * Vec3` already does. Rotation = turn.
-- [ ] **Step 2: Run tests and see them fail.** `dotnet test tests/MapEditor.Format.Tests --filter Mirror` → FAIL.
-- [ ] **Step 3: Implement.** Convert quaternion ↔ 3×3 matrix for `M · R · F_i`. A small private matrix helper is fine.
-- [ ] **Step 4: Run tests and see them pass.** `dotnet test tests/MapEditor.Format.Tests` → all pass.
-- [ ] **Step 5: Commit** with message `PoseMath: mirror (single and about a centre) and rotate-about`.
+- [x] **Step 2: Run tests and see them fail.** `dotnet test tests/MapEditor.Format.Tests --filter Mirror` → FAIL.
+- [x] **Step 3: Implement.** Convert quaternion ↔ 3×3 matrix for `M · R · F_i`. A small private matrix helper is fine.
+- [x] **Step 4: Run tests and see them pass.** `dotnet test tests/MapEditor.Format.Tests` → all pass.
+- [x] **Step 5: Commit** with message `PoseMath: mirror (single and about a centre) and rotate-about`.
 
 ### Task 5: Place and Select tools, multi-select, group moves
 
@@ -242,11 +242,11 @@
 
 **Does NOT cover:** scaling several pieces at once, or marquee selection.
 
-- [ ] **Step 1: Modes.**
+- [x] **Step 1: Modes.**
   - Rename `MoveSelected` to `Select`, everywhere.
   - Mode bar labels: `Place`, `Select`, `Scale`, `Start`, `Finish`.
   - `Drives` is true for `Select` when the selection is non-empty, and for `Scale`.
-- [ ] **Step 2: Clicks.**
+- [x] **Step 2: Clicks.**
   - **Place:** LMB (not over UI, not while `RotateHeld`) places the held piece, exactly as Enter does today. It never picks.
   - **Select:** LMB picks, and the hit index `i` decides what happens:
     - Ctrl held: `Toggle(i)`.
@@ -254,21 +254,21 @@
     - Else: `Set(i)`.
     - Miss with no Ctrl: `Clear()`. The mode stays Select.
   - `EditorInput.SelectAll` (Ctrl+A, not while typing) calls `SelectAll()` and switches to Select.
-- [ ] **Step 3: Group drive.**
+- [x] **Step 3: Group drive.**
   - The pivot is the centre of the combined world renderer bounds of the selected pieces' built objects. It is reseeded when the selection changes, or when the document changes a selected piece outside the drive.
   - The cursor drives the pivot. Each frame the drive has moved, every selected piece gets `PoseOps.RotateAbout(start pose, pivot0 → pivot delta, turn)`.
   - Commit one `Batch` of `SetPose` per drive step, with the same commit points as today's single-piece commits. Anchor and surface snap compute the delta from the primary piece.
   - Turning (R, numpad, sphere) turns about the pivot.
-- [ ] **Step 4: Group actions.**
+- [x] **Step 4: Group actions.**
   - Delete: one `Batch` of `RemovePiece`, in descending index order.
   - Copy uses the multi-copy. Paste and Duplicate add every clipboard piece, keeping offsets, as one `Paste` command. The new pieces become the selection.
   - The surface picker applies a `Batch` of `SetSurface` to every selected piece.
-- [ ] **Step 5: Scale with several pieces.** Entering Scale with `Count > 1` calls `Set(Primary)` and shows the toast `Scale works on one piece: kept the last one clicked`.
-- [ ] **Step 6: Feedback.**
+- [x] **Step 5: Scale with several pieces.** Entering Scale with `Count > 1` calls `Set(Primary)` and shows the toast `Scale works on one piece: kept the last one clicked`.
+- [x] **Step 6: Feedback.**
   - `SelectionHighlight` takes a list of GameObjects and outlines each. Keep one overlay per object.
   - `InspectorPanel`: with `Count > 1`, the title is `N pieces selected` and the scale fields are disabled. Other fields show the primary piece.
-- [ ] **Step 7: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapEditor.Format.Tests` → pass.
-- [ ] **Step 8: Commit** with message `Editor: Place/Select tools, multi-select (click, re-click, Ctrl+click, Ctrl+A), group move/turn/delete/copy`.
+- [x] **Step 7: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapEditor.Format.Tests` → pass.
+- [x] **Step 8: Commit** with message `Editor: Place/Select tools, multi-select (click, re-click, Ctrl+click, Ctrl+A), group move/turn/delete/copy`.
 
 ### Task 6: Mirror keys, G snap, N grid
 
@@ -286,19 +286,19 @@
 
 **Does NOT cover:** gamepad mirror buttons.
 
-- [ ] **Step 1: Keys.**
+- [x] **Step 1: Keys.**
   - `MirrorAxis`: H → 0, J → 1, K → 2. Ignored with Ctrl held or while typing.
   - `ToggleGrid` moves from G to N.
   - `AnchorSnapHeld` is true when G is held on the keyboard (no Ctrl), or when the `EnableAnchorSnap` action is held from a gamepad. Ignore that action when its active control is a keyboard key: check `ctx.control.device is Keyboard`.
-- [ ] **Step 2: Mirror.**
+- [x] **Step 2: Mirror.**
   - **One piece selected, or Place mode with the held piece:**
     - For a selected piece: `SetScale(i, before, MirrorScale(before, axis))`.
     - In Place: flip the cursor's held scale, applied to the next placement.
   - **Several selected:** one `Batch` of `SetTransform` from `MirrorAbout(..., axis, pivot)` for each piece.
   - Toast: `Mirrored across X` / `Y` / `Z`.
-- [ ] **Step 3: Hints.** The hints row lists `G Snap`, `N Grid`, `H J K Mirror`, `Ctrl+A All` and `Ctrl+Click Multi`. Remove the old Ctrl snap hint.
-- [ ] **Step 4: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors.
-- [ ] **Step 5: Commit** with message `Editor: H/J/K mirror, G anchor snap, N grid toggle`.
+- [x] **Step 3: Hints.** The hints row lists `G Snap`, `N Grid`, `H J K Mirror`, `Ctrl+A All` and `Ctrl+Click Multi`. Remove the old Ctrl snap hint.
+- [x] **Step 4: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors.
+- [x] **Step 5: Commit** with message `Editor: H/J/K mirror, G anchor snap, N grid toggle`.
 
 ### Task 7: R restarts the test drive
 
@@ -316,15 +316,15 @@
 
 **Does NOT cover:** real races. Outside a test drive the prefix returns true, so the game's R is untouched.
 
-- [ ] **Step 1: Restart.**
+- [x] **Step 1: Restart.**
   - While `Mode == TestDrive`, a keyboard R press (`Keyboard.current.rKey.wasPressedThisFrame`, not while typing) calls `Restart()`.
   - `Restart()` refuses with a toast for the same reasons `Start` checks (`FinishedRunReason`).
   - Otherwise it runs the from-start path of `Start`: `ResetRaceObjects`, clears the player's checkpoints and timer as `Start` does, `PlaceCar` at the start marker, and clears the replay trail of the aborted run.
   - Toast: `Restarted at the start`.
-- [ ] **Step 2: Patch.** A Harmony prefix on `SphereCarController.SetRewindSpot(InputAction.CallbackContext)` returns false while `TestDrive.Running`, and true otherwise. Wrap it in try/catch, returning true on error.
-- [ ] **Step 3: Hints.** In test drive, the hints row lists `R Restart`.
-- [ ] **Step 4: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors.
-- [ ] **Step 5: Commit** with message `Test drive: R restarts at the start (game's rewind spot off during test drive)`.
+- [x] **Step 2: Patch.** A Harmony prefix on `SphereCarController.SetRewindSpot(InputAction.CallbackContext)` returns false while `TestDrive.Running`, and true otherwise. Wrap it in try/catch, returning true on error.
+- [x] **Step 3: Hints.** In test drive, the hints row lists `R Restart`.
+- [x] **Step 4: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors.
+- [x] **Step 5: Commit** with message `Test drive: R restarts at the start (game's rewind spot off during test drive)`.
 
 ### Task 8: Palette options (columns, scroll speed, expand)
 
@@ -339,22 +339,22 @@
 
 **Does NOT cover:** resizing the panel by dragging.
 
-- [ ] **Step 1: Config.** Bind the three entries in `Plugin` with the defaults and ranges from Global Constraints (`AcceptableValueRange` for the ints). Clamp on read.
-- [ ] **Step 2: Options row.**
+- [x] **Step 1: Config.** Bind the three entries in `Plugin` with the defaults and ranges from Global Constraints (`AcceptableValueRange` for the ints). Clamp on read.
+- [x] **Step 2: Options row.**
   - Under the header and search: `Columns − N +`, `Scroll − N +` and an `Expand` toggle, built with `UiKit` like the existing controls.
   - Each change writes its config entry and relays out the panel in place, keeping the search text, the tree expansion and the scroll position.
-- [ ] **Step 3: Columns.**
+- [x] **Step 3: Columns.**
   - `grid.constraintCount = columns`.
   - `cellSize.x = (gridWidth − padding.left − padding.right − spacing.x·(columns−1)) / columns`.
   - `cellSize.y = cellSize.x × 150 / 116`.
   - The card thumbnail size follows `cellSize.x − 16`.
-- [ ] **Step 4: Scroll.** Set `scrollSensitivity` on the grid's and the tree's ScrollRects to `{10, 20, 35, 55, 80}[speed − 1]`.
-- [ ] **Step 5: Expand.**
+- [x] **Step 4: Scroll.** Set `scrollSensitivity` on the grid's and the tree's ScrollRects to `{10, 20, 35, 55, 80}[speed − 1]`.
+- [x] **Step 5: Expand.**
   - On: the panel width is `2 × Width`.
   - Below the header, search and options rows, the tree fills the left half at full remaining height. The grid fills the right half at the same height. The info line stays under the grid.
   - Off: today's layout (tree 250 px above the grid).
-- [ ] **Step 6: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors.
-- [ ] **Step 7: Commit** with message `Palette: columns, scroll speed and expand options (remembered)`.
+- [x] **Step 6: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors.
+- [x] **Step 7: Commit** with message `Palette: columns, scroll speed and expand options (remembered)`.
 
 ### Task 9: Docs and version
 
@@ -368,10 +368,10 @@
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Version.** Every `0.3.0` listed above becomes `0.4.0`.
-- [ ] **Step 2: CHANGELOG.** Add a `0.4.0` section with one line per spec item (1–8), in the spec's wording.
-- [ ] **Step 3: README.** Update the key table to the Global Constraints keys.
-- [ ] **Step 4: Checklist.** Add a section `0.4.0 editor tools` with these unchecked items:
+- [x] **Step 1: Version.** Every `0.3.0` listed above becomes `0.4.0`.
+- [x] **Step 2: CHANGELOG.** Add a `0.4.0` section with one line per spec item (1–8), in the spec's wording.
+- [x] **Step 3: README.** Update the key table to the Global Constraints keys.
+- [x] **Step 4: Checklist.** Add a section `0.4.0 editor tools` with these unchecked items:
   - an unfinished save, with its toast;
   - the map greyed out as `Unfinished` in Time Trial and Classic;
   - ` · unfinished` in Edit Map;
@@ -389,5 +389,5 @@
   - Scale with several pieces showing its toast;
   - G snap, with Ctrl+C/V/D/Z not snapping;
   - N grid.
-- [ ] **Step 5: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapEditor.Format.Tests` → pass.
-- [ ] **Step 6: Commit** with message `Docs and version 0.4.0`.
+- [x] **Step 5: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapEditor.Format.Tests` → pass.
+- [x] **Step 6: Commit** with message `Docs and version 0.4.0`.
