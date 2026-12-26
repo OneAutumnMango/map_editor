@@ -33,7 +33,9 @@ namespace MapEditor.Menu
         private static TMP_Text _subtitle;
         private static TMP_Text _noPreview;
         private static ScrollRect _scroll;
+        private static Camera _camera;
         private static bool _hooked;
+        private static bool _selectingHovered;
 
         public static bool IsOpen => _root;
 
@@ -42,6 +44,7 @@ namespace MapEditor.Menu
             try
             {
                 if (IsOpen) return;
+                Teardown(); // leftovers when the canvas went without Close
                 var menu = MainMenuEntry.Menu;
                 if (!menu || !menu.classicModeButton)
                 {
@@ -66,7 +69,7 @@ namespace MapEditor.Menu
             {
                 bool wasOpen = IsOpen;
                 Teardown();
-                if (wasOpen && showPanel) MainMenuEntry.ShowPanel();
+                if (wasOpen && showPanel) MainMenuEntry.ShowPanel(1); // back on Edit Map
             }
             catch (Exception e) { Plugin.Log.LogError($"[Menu] closing the Edit Map screen failed: {e}"); }
         }
@@ -81,9 +84,10 @@ namespace MapEditor.Menu
         {
             if (_hooked) { SceneManager.activeSceneChanged -= OnSceneChanged; _hooked = false; }
             if (_root) Object.Destroy(_root);
+            if (_camera) _camera.targetTexture = null; // before Release: Destroy is deferred
             if (_cameraGo) Object.Destroy(_cameraGo);
             if (_texture) { _texture.Release(); Object.Destroy(_texture); }
-            _root = null; _cameraGo = null; _texture = null; _drawer = null;
+            _root = null; _cameraGo = null; _camera = null; _texture = null; _drawer = null;
             _title = null; _subtitle = null; _noPreview = null; _scroll = null;
         }
 
@@ -142,7 +146,8 @@ namespace MapEditor.Menu
             _noPreview.text = "No preview";
 
             _cameraGo = new GameObject("MapEditorEditMapCamera");
-            var cam = _cameraGo.AddComponent<Camera>();
+            var cam = _camera = _cameraGo.AddComponent<Camera>();
+            cam.allowHDR = false; // keeps the alpha of the transparent background
             cam.targetTexture = _texture;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
@@ -151,19 +156,20 @@ namespace MapEditor.Menu
             cam.nearClipPlane = 0.01f;
             cam.farClipPlane = 20f;
             cam.cullingMask = 1 << PreviewLayer;
-            _cameraGo.transform.position = new Vector3(0f, 0.6f, -2.2f);
-            _cameraGo.transform.LookAt(Vector3.zero);
+            PlaceCamera(new Vector3(0f, 0.6f, -2.2f).magnitude);
             _drawer = _cameraGo.AddComponent<PreviewDrawer>();
             _drawer.Camera = cam;
 
             // Right, about 40% wide: the scrollable list.
             var scrollGo = new GameObject("List", typeof(RectTransform));
             scrollGo.transform.SetParent(_root.transform, false);
-            Stretch((RectTransform)scrollGo.transform, new Vector2(0.58f, 0.08f), new Vector2(0.96f, 0.92f));
+            Stretch((RectTransform)scrollGo.transform, new Vector2(0.58f, 0.18f), new Vector2(0.96f, 0.92f));
             var viewport = new GameObject("Viewport", typeof(RectTransform));
             viewport.transform.SetParent(scrollGo.transform, false);
             Stretch((RectTransform)viewport.transform, Vector2.zero, Vector2.one);
+            ((RectTransform)viewport.transform).offsetMax = new Vector2(-ScrollbarWidth - 8f, 0f);
             viewport.AddComponent<RectMask2D>();
+            viewport.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0f); // the wheel and drag work over gaps too
             var content = new GameObject("Content", typeof(RectTransform));
             content.transform.SetParent(viewport.transform, false);
             var crt = (RectTransform)content.transform;
@@ -187,6 +193,10 @@ namespace MapEditor.Menu
             _scroll.scrollSensitivity = 30f;
             _scroll.viewport = (RectTransform)viewport.transform;
             _scroll.content = crt;
+            _scroll.verticalScrollbar = MakeScrollbar(scrollGo.transform);
+            _scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+
+            var back = MakeBack(menu);
 
             var maps = (MapRepository.Instance?.Maps ?? (IReadOnlyList<MapEntry>)new List<MapEntry>())
                 .Where(m => m?.Doc != null && CustomLevels.StockHost(m.Doc.Host) != null)
@@ -202,25 +212,36 @@ namespace MapEditor.Menu
                 _subtitle.text = "";
                 SetPreview(null);
                 Object.Destroy(proto);
+                if (back)
+                {
+                    var bn = back.navigation;
+                    bn.mode = Navigation.Mode.Explicit;
+                    bn.selectOnUp = bn.selectOnDown = bn.selectOnLeft = bn.selectOnRight = null;
+                    back.navigation = bn;
+                    if (menu.eventSystem) menu.eventSystem.SetSelectedGameObject(null);
+                    MainMenuEntry.Select(back);
+                }
                 Plugin.Log.LogInfo("[Menu] Edit Map screen opened: no maps");
                 return;
             }
 
             var rows = new List<CustomButton>();
             for (int i = 0; i < maps.Count; i++)
-                rows.Add(MakeRow(proto, content.transform, maps[i], i, maps.Count));
+                rows.Add(MakeRow(proto, content.transform, maps[i], i));
             Object.Destroy(proto);
 
-            // Explicit up/down, no wrapping.
-            for (int i = 0; i < rows.Count; i++)
+            // Explicit up/down through the rows and Back, no wrapping.
+            var chain = new List<Selectable>(rows);
+            if (back) chain.Add(back);
+            for (int i = 0; i < chain.Count; i++)
             {
-                var n = rows[i].navigation;
+                var n = chain[i].navigation;
                 n.mode = Navigation.Mode.Explicit;
-                n.selectOnUp = i > 0 ? rows[i - 1] : null;
-                n.selectOnDown = i < rows.Count - 1 ? rows[i + 1] : null;
+                n.selectOnUp = i > 0 ? chain[i - 1] : null;
+                n.selectOnDown = i < chain.Count - 1 ? chain[i + 1] : null;
                 n.selectOnLeft = null;
                 n.selectOnRight = null;
-                rows[i].navigation = n;
+                chain[i].navigation = n;
             }
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(crt);
@@ -229,7 +250,7 @@ namespace MapEditor.Menu
             Plugin.Log.LogInfo($"[Menu] Edit Map screen opened: {rows.Count} maps");
         }
 
-        private static CustomButton MakeRow(GameObject proto, Transform parent, MapEntry entry, int index, int count)
+        private static CustomButton MakeRow(GameObject proto, Transform parent, MapEntry entry, int index)
         {
             var go = Object.Instantiate(proto, parent); // the prototype is inactive: so is the copy
             go.name = "MapRow" + index;
@@ -244,21 +265,57 @@ namespace MapEditor.Menu
             b.onEnter = new UnityEvent();
             b.onEnter.AddListener(() =>
             {
-                try { Selected(entry, index, count); }
+                try { Selected(b, entry); }
                 catch (Exception e) { Plugin.Log.LogError($"[Menu] selecting map '{entry.Doc?.Id}' failed: {e}"); }
             });
             go.SetActive(true);
             return b;
         }
 
-        private static void Selected(MapEntry entry, int index, int count)
+        private static void Selected(CustomButton row, MapEntry entry)
         {
             if (!IsOpen) return;
             var doc = entry.Doc;
             if (_title) _title.text = NameOf(entry);
             if (_subtitle) _subtitle.text = $"{doc.Pieces?.Count ?? 0} pieces · scenery {doc.Host}";
             SetPreview(MapPreview.Get(entry));
-            if (_scroll) _scroll.verticalNormalizedPosition = count > 1 ? 1f - (float)index / (count - 1) : 1f;
+            if (_selectingHovered) return;
+
+            var es = MainMenuEntry.Menu ? MainMenuEntry.Menu.eventSystem : null;
+            if (es && es.currentSelectedGameObject != row.gameObject)
+            {
+                // A pointer hover (it fires onEnter without selecting): make it the selection, so Submit opens the map
+                // shown, but never scroll, or the list would move under the pointer.
+                bool sounds = row.useSounds;
+                _selectingHovered = true;
+                row.useSounds = false;
+                try { es.SetSelectedGameObject(row.gameObject); }
+                finally { row.useSounds = sounds; _selectingHovered = false; }
+                return;
+            }
+            ScrollIntoView((RectTransform)row.transform); // keyboard or gamepad navigation
+        }
+
+        /// <summary>Scrolls the least needed to show <paramref name="row"/> whole.</summary>
+        private static void ScrollIntoView(RectTransform row)
+        {
+            if (!_scroll || !_scroll.viewport || !_scroll.content) return;
+            var viewport = _scroll.viewport;
+            var content = _scroll.content;
+            var corners = new Vector3[4];
+            row.GetWorldCorners(corners);
+            float rowBottom = viewport.InverseTransformPoint(corners[0]).y;
+            float rowTop = viewport.InverseTransformPoint(corners[1]).y;
+            var vp = viewport.rect;
+            float delta = 0f;
+            if (rowTop > vp.yMax) delta = vp.yMax - rowTop;            // above: move the content down
+            else if (rowBottom < vp.yMin) delta = vp.yMin - rowBottom; // below: move it up
+            if (delta == 0f) return;
+            _scroll.StopMovement();
+            var pos = content.anchoredPosition;
+            float max = Mathf.Max(0f, content.rect.height - vp.height);
+            pos.y = Mathf.Clamp(pos.y + delta, 0f, max);
+            content.anchoredPosition = pos;
         }
 
         private static void Submit(MapEntry entry)
@@ -281,17 +338,99 @@ namespace MapEditor.Menu
             float scale = 1f;
             if (meshes != null)
             {
-                // Like LevelSelect: the largest mesh's bounds, scaled so its longest axis is 1.
+                // The largest mesh's bounds (as LevelSelect picks them), scaled so the turning footprint (the XZ
+                // diagonal) is 1 wide; the camera then backs off until the sphere around the turning track fits the
+                // field of view with a 10% margin, at any angle.
                 var bounds = default(Bounds);
                 foreach (var m in meshes)
                     if (m.mesh && m.mesh.bounds.size.sqrMagnitude > bounds.size.sqrMagnitude) bounds = m.mesh.bounds;
                 var size = bounds.size;
-                float largest = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
-                if (largest > 0f) scale = 1f / largest;
+                float diagonal = new Vector2(size.x, size.z).magnitude;
+                float span = diagonal > 0f ? diagonal : size.y;
+                if (span > 0f)
+                {
+                    scale = 1f / span;
+                    float radius = 0.5f * new Vector2(diagonal, size.y).magnitude * scale; // the centre is the origin
+                    float fov = _camera ? _camera.fieldOfView : 30f;
+                    PlaceCamera(radius * 1.1f / Mathf.Sin(0.5f * fov * Mathf.Deg2Rad));
+                }
                 else meshes = null;
             }
             if (_drawer) { _drawer.Meshes = meshes; _drawer.Scale = scale; }
             if (_noPreview) _noPreview.gameObject.SetActive(meshes == null);
+        }
+
+        /// <summary>The camera on the brief's direction, (0, 0.6, -2.2), at <paramref name="distance"/> from the origin.</summary>
+        private static void PlaceCamera(float distance)
+        {
+            if (!_camera) return;
+            var t = _camera.transform;
+            t.position = new Vector3(0f, 0.6f, -2.2f).normalized * distance;
+            t.LookAt(Vector3.zero);
+            _camera.farClipPlane = distance + 5f;
+        }
+
+        private const float ScrollbarWidth = 16f;
+
+        private static Scrollbar MakeScrollbar(Transform parent)
+        {
+            var go = new GameObject("Scrollbar", typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = Vector2.one;
+            rt.pivot = new Vector2(1f, 0.5f);
+            rt.offsetMin = new Vector2(-ScrollbarWidth, 0f);
+            rt.offsetMax = Vector2.zero;
+            go.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.12f);
+
+            var area = new GameObject("Sliding Area", typeof(RectTransform));
+            area.transform.SetParent(go.transform, false);
+            Stretch((RectTransform)area.transform, Vector2.zero, Vector2.one);
+            var handle = new GameObject("Handle", typeof(RectTransform));
+            handle.transform.SetParent(area.transform, false);
+            Stretch((RectTransform)handle.transform, Vector2.zero, Vector2.one);
+            var handleImage = handle.AddComponent<Image>();
+            handleImage.color = new Color(1f, 1f, 1f, 0.6f);
+
+            var bar = go.AddComponent<Scrollbar>();
+            bar.handleRect = (RectTransform)handle.transform;
+            bar.targetGraphic = handleImage;
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.navigation = new Navigation { mode = Navigation.Mode.None }; // keyboard and gamepad stay on the rows
+            return bar;
+        }
+
+        /// <summary>A copy of the panel's Back (the game's Back, with its localized label) under the list.</summary>
+        private static CustomButton MakeBack(MainMenu menu)
+        {
+            var src = MainMenuEntry.PanelBack;
+            if (!src) { Plugin.Log.LogWarning("[Menu] Edit Map: no Back button to copy"); return null; }
+            var go = src.gameObject;
+            bool wasActive = go.activeSelf;
+            go.SetActive(false);
+            GameObject copy;
+            try { copy = Object.Instantiate(go, _root.transform); }
+            finally { go.SetActive(wasActive); }
+            copy.name = "Back";
+            var size = ((RectTransform)src.transform).rect.size; // the shown original's size, whatever its anchors
+            if (size.x < 1f || size.y < 1f) size = new Vector2(320f, 80f);
+            var rt = (RectTransform)copy.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.77f, 0.1f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = size;
+            rt.anchoredPosition = Vector2.zero;
+            var b = copy.GetComponent<CustomButton>();
+            MainMenuEntry.StripLocalization(b);
+            b.onEnter = new UnityEvent();
+            b.onSubmit = new UnityEvent();
+            b.onSubmit.AddListener(() =>
+            {
+                try { MainMenuEntry.GoBack(); }
+                catch (Exception e) { Plugin.Log.LogError($"[Menu] Edit Map Back failed: {e}"); }
+            });
+            copy.SetActive(true);
+            return b;
         }
 
         private static string NameOf(MapEntry e) =>

@@ -208,8 +208,11 @@ namespace MapEditor.Menu
             Plugin.Log.LogInfo($"[Menu] Map Editor button added after '{anchor.name}' (navigation {mode})");
         }
 
-        /// <summary>Shows our panel, rebuilding its rows.</summary>
-        internal static void ShowPanel()
+        /// <summary>The panel's Back button: stripped, with the game's Back label once the panel has been shown.</summary>
+        internal static CustomButton PanelBack => _back;
+
+        /// <summary>Shows our panel, rebuilding its rows, and selects row <paramref name="select"/> (0 New Map, 1 Edit Map).</summary>
+        internal static void ShowPanel(int select = 0)
         {
             try
             {
@@ -243,7 +246,7 @@ namespace MapEditor.Menu
                     chain[i].navigation = n;
                 }
 
-                Select(rows[0]);
+                Select(rows[Mathf.Clamp(select, 0, rows.Count - 1)]);
             }
             catch (Exception e) { Plugin.Log.LogError($"[Menu] showing the Map Editor panel failed: {e}"); }
         }
