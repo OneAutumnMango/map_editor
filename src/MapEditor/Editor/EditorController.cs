@@ -621,6 +621,7 @@ namespace MapEditor.Editor
             if (builtDoc != null && built)
             {
                 doc = CloneDoc(builtDoc);
+                EnsureStart(doc, player); // an editor build may lack one; set before the session, so not a dirty edit
                 root = built.transform;
                 // The map's own file, so Save may overwrite it.
                 var repo = MapEditor.Discovery.MapRepository.Instance;
@@ -640,21 +641,20 @@ namespace MapEditor.Editor
 
         private static MapDocument NewDoc(PlayerData player)
         {
+            var doc = MapFileRules.NewEmpty(InitLevelPatch.HostNameFor(LiveScene.LevelDef()), Application.buildGUID);
+            EnsureStart(doc, player);
+            return doc;
+        }
+
+        /// <summary>Gives a document without a Start marker one at the car's pose (upright, keeping its heading).</summary>
+        private static void EnsureStart(MapDocument doc, PlayerData player)
+        {
+            if (doc.Markers.Start != null) return;
             var rb = player.controller.sphereRigidbody;
             var fwd = Vector3.ProjectOnPlane(rb.rotation * Vector3.forward, Vector3.up);
             var rot = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
             var p = rb.position;
-            return new MapDocument
-            {
-                Id = "untitled",
-                Name = "Untitled",
-                Author = "",
-                Version = "1.0.0",
-                Difficulty = 1,
-                Host = InitLevelPatch.HostNameFor(LiveScene.LevelDef()),
-                GameBuild = Application.buildGUID,
-                Markers = new Markers { Start = new Pose { Pos = new[] { p.x, p.y, p.z }, Rot = new[] { rot.x, rot.y, rot.z, rot.w } } },
-            };
+            doc.Markers.Start = new Pose { Pos = new[] { p.x, p.y, p.z }, Rot = new[] { rot.x, rot.y, rot.z, rot.w } };
         }
 
         // The built document stays untouched (InitLevelPatch compares it by reference); the editor edits a copy.

@@ -57,8 +57,8 @@ namespace MapEditor.Editor
                 return;
             }
             var doc = _ctrl.CreateNewDoc();
-            _ctrl.ReplaceSession(doc, null, build: false);
-            Toast.Show("New map: the level is stock again, the start marker is at the car", 4);
+            _ctrl.ReplaceSession(doc, null, build: true); // built even when empty: that hides the host track
+            Toast.Show("New map: empty scenery, the start marker is at the car", 4);
         }
 
         public void Load(MapEntry entry)
