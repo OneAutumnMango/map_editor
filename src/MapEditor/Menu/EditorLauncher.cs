@@ -54,17 +54,23 @@ namespace MapEditor.Menu
             var hostLocal = AccessTools.Method(typeof(MainMenu), "HostLocalGame");
             if (hostLocal == null) return "MainMenu.HostLocalGame was not found (game update?)";
 
-            _doc = entry != null ? MapFileRules.Snapshot(entry.Doc) : null;
-            _host = host;
-            InitLevelPatch.PendingMap = null; // the editor's override decides the build, not a level select pick
-            GameManager.SetGameMode(GameModeType.TimeTrial);
-            SetStage(Stage.WaitLobby);
-            Plugin.Log.LogInfo($"[Launcher] opening the editor on '{host.name}' with {(_doc != null ? $"map '{_doc.Id}' ({entry.FilePath})" : "a new map")}");
-            try { hostLocal.Invoke(null, null); }
+            try
+            {
+                _doc = entry != null ? MapFileRules.Snapshot(entry.Doc) : null;
+                _host = host;
+                InitLevelPatch.PendingMap = null; // the editor's override decides the build, not a level select pick
+                GameManager.SetGameMode(GameModeType.TimeTrial);
+                SetStage(Stage.WaitLobby);
+                Plugin.Log.LogInfo($"[Launcher] opening the editor on '{host.name}' with {(_doc != null ? $"map '{_doc.Id}' ({entry.FilePath})" : "a new map")}");
+                hostLocal.Invoke(null, null);
+            }
             catch (Exception e)
             {
-                Fail($"starting the solo session failed ({e.InnerException?.Message ?? e.Message})");
-                return "starting the solo session failed";
+                // No toast here: the caller shows the returned reason.
+                var cause = e.InnerException ?? e;
+                Plugin.Log.LogWarning($"[Launcher] could not start the solo session: {cause}");
+                Reset();
+                return $"starting the solo session failed ({cause.Message})";
             }
             return null;
         }
