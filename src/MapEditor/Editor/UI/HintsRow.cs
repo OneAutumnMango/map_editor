@@ -32,6 +32,7 @@ namespace MapEditor.Editor.UI
         public GameObject Panel => _panel.gameObject;
         private EditorInput _input;
         private float _builtWidth;
+        private Button _jumps, _dashes;
 
         public HintsRow(RectTransform root)
         {
@@ -78,6 +79,21 @@ namespace MapEditor.Editor.UI
             Build();
         }
 
+        /// <summary>Every test-drive frame: the toggle buttons follow their settings (key or click).</summary>
+        public void DriveTick()
+        {
+            ShowToggle(_jumps, "I Infinite jumps", Plugin.TestDriveInfiniteJumps.Value);
+            ShowToggle(_dashes, "O Infinite dashes", Plugin.TestDriveInfiniteDashes.Value);
+        }
+
+        private static void ShowToggle(Button b, string name, bool on)
+        {
+            if (!b) return;
+            var t = b.GetComponentInChildren<TextMeshProUGUI>();
+            t.text = $"{name}: {(on ? "on" : "off")}";
+            UiKit.SetOn(b, on);
+        }
+
         /// <summary>Lays the hints out again when the screen width changed (or was not known yet at show).</summary>
         public void Tick()
         {
@@ -107,7 +123,8 @@ namespace MapEditor.Editor.UI
                 UnityEngine.Object.Destroy(old);
             }
 
-            float available = (_builtWidth > 100 ? _builtWidth : 1900) - ButtonWidth - 3 * Pad;
+            // The driving strip is one line, as wide as its content.
+            float available = _driving ? float.MaxValue : (_builtWidth > 100 ? _builtWidth : 1900) - ButtonWidth - 3 * Pad;
             Transform line = null;
             float used = 0;
             int count = 0;
@@ -156,6 +173,20 @@ namespace MapEditor.Editor.UI
             {
                 Fixed("Restart", K(kb?.rKey, "R"));
                 Fixed("Back to editor", K(null, drive));
+                Button ToggleButton(string label, Action toggle)
+                {
+                    var b = UiKit.Button(line, label, () =>
+                    {
+                        toggle();
+                        // Deselected, or Space (jump) would click it again.
+                        UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(null);
+                    }, 10, LineHeight); // widened to fit the label
+                    used += HintGap + b.GetComponent<LayoutElement>().preferredWidth;
+                    return b;
+                }
+                _jumps = ToggleButton("I Infinite jumps: off", TestDrive.ToggleInfiniteJumps);
+                _dashes = ToggleButton("O Infinite dashes: off", TestDrive.ToggleInfiniteDashes);
+                DriveTick();
                 _panel.sizeDelta = new Vector2(used + 2 * Pad, LineHeight + 2 * Pad);
                 CurrentHeight = _hidden ? 0 : _panel.sizeDelta.y;
                 return;
