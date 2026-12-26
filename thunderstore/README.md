@@ -1,8 +1,8 @@
-# MapEditor 0.2.0
+# MapEditor 0.3.0
 
-An in-game map editor and custom map loader for Slip & Skid. A map is a `.ssmap.json` file that places stock road pieces (tiles and props) onto one of the game's existing levels, which acts as the "host" level. When you start the host level with that map active, the host's own road tiles are replaced by the map's pieces, and the start line, finish line and podium are moved to the map's start, finish and podium markers. Checkpoints are not supported yet (see Limitations).
+An in-game map editor and custom map loader for Slip & Skid. A map is a `.ssmap.json` file that places stock road pieces (tiles and props) onto one of the game's existing levels, which acts as the "host" level. When you race that map, the host's own road tiles are replaced by the map's pieces, and the start line, finish line and podium are moved to the map's start, finish and podium markers. Checkpoints are not supported yet (see Limitations).
 
-Press **F7** in a solo race to build maps with the in-game editor (see [Map editor](#map-editor)). Maps are plain JSON, so they can also be written by hand or by tools.
+Press **MAP EDITOR** on the main menu to build maps with the in-game editor (see [Map editor](#map-editor)). Maps are plain JSON, so they can also be written by hand or by tools.
 
 ## Installing
 
@@ -10,19 +10,18 @@ Install through a mod manager (r2modman / Thunderstore), which also installs the
 
 ## Map editor
 
-The editor runs inside a race on your own machine. It is **solo / local only**: it does not open in an online session (as host or as client) or during the party placement phase.
+The editor opens from the **MAP EDITOR** button on the main menu, next to Play. That is the only way into it. It runs in a solo Time Trial on your own machine and is **not available online**.
 
 ### Getting started
 
-1. Start a solo race (time trial recommended) on the level you want to build on. That level is the map's host.
-2. Press **F7**. The car is parked, the race HUD is hidden and the editor appears. If it cannot open, a message says why (on the first start, wait for the piece catalog: it is built shortly after the main menu loads).
-3. Pick a piece in the palette on the left, move the ghost into place and press **Enter** to place it.
-4. Choose **Mode: Start** and press Enter to set the start marker, then do the same with **Mode: Finish**. Both are needed to save and to test drive.
-5. Type a name in the top bar and press **Save** (Ctrl+S).
-6. Press **Test drive**, and F7 to come back.
-7. Press **Set active** to make this the map that normal races on that level load.
-
-Press F7 to close the editor. With unsaved changes you have to press it twice; the changes are kept while the level stays loaded, and are lost when you leave the level.
+1. On the main menu, press **MAP EDITOR**.
+2. Press **NEW MAP** and pick a level (the map's host), or pick one of your maps to keep editing it. Lists show 5 maps or levels per page; **MORE...** turns the page. Back or Escape goes back a step.
+3. The editor opens in a solo time trial: the car is parked and the race HUD is hidden. If the lobby needs a button press to join, a message says so; press one. If the editor cannot open, a message says why (on the first start, wait for the piece catalog: it is built shortly after the main menu loads).
+4. Pick a piece in the palette on the left, move the ghost into place and press **Enter** to place it.
+5. Choose **Mode: Start** and press Enter to set the start marker, then do the same with **Mode: Finish**. Both are needed to save and to test drive.
+6. Type a name in the top bar and press **Save** (Ctrl+S).
+7. Press **Test drive**, and F5 to come back.
+8. Press **Exit** to return to the main menu. With unsaved changes you have to press it twice within 4 seconds, and the changes are discarded.
 
 ### Controls
 
@@ -60,9 +59,8 @@ Editor keys (mouse and keyboard):
 | Smaller / bigger grid | [ / ] |
 | Collapse the palette | Tab |
 | Save | Ctrl+S |
-| Test drive from the cursor | F5 |
+| Test drive from the cursor (while test driving: back to the editor) | F5 |
 | Clear the test drive replay | Backspace |
-| Open or close the editor | F7 |
 
 The camera also orbits with the gamepad right stick or numpad 4, 6, 8, 2, and zooms with the d-pad.
 
@@ -78,11 +76,11 @@ Clicking a placed piece selects it and switches to **Move**, so W A S D, E / Q, 
 
 **Anchor snap (hold Ctrl):** bring a piece near another and hold Ctrl. The two closest flat faces snap together: the editor finds every flat face of both pieces from their real shapes, picks the best pair (lowest corners close together, within about 4 m or more for big faces, faces of a similar size and shape, and as little turning as possible: a piece already lined up joins without turning, and it never flips a piece over by more than 100°), turns the moving piece so the faces press flat against each other, twists it the least that lines their edges up, and moves it so the two lowest corners meet. So two 45° slopes joined end to end make one straight 45° slope, flat road joins flat road end to end, and a smaller piece against a bigger one lines up along the bottom. A yellow slab shows the face it joins. You can keep moving while Ctrl is held: it jumps to the closest pair. Releasing Ctrl keeps the join. Faces come from the piece's mesh, or from its collision surfaces when the mesh can't be read; a piece with neither uses the six faces of its box.
 
-F7 and F5 can be changed in the `[Editor]` section of the config file (`ToggleKey`, `TestDriveKey`). `DebugSnapLog` (same section, off by default) makes the anchor snap log every piece's faces once and, for each Ctrl outcome, why each nearby piece's faces could or couldn't join; with it off, the log only notes which piece and face a snap joins.
+F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`). `DebugSnapLog` (same section, off by default) makes the anchor snap log every piece's faces once and, for each Ctrl outcome, why each nearby piece's faces could or couldn't join; with it off, the log only notes which piece and face a snap joins.
 
 ### Panels
 
-- **Top bar:** name, id (follows the name until you type your own), author, version and death depth; New, Load, Save, Save As, Set active; the mode (**Place**, **Move** the selected piece, **Scale** it, **Start**, **Finish**); grid and angle snap with their step sizes; Clear replay; Test drive.
+- **Top bar:** name, id (follows the name until you type your own), author, version and death depth; New, Load, Save, Save As, Exit; the mode (**Place**, **Move** the selected piece, **Scale** it, **Start**, **Finish**); grid and angle snap with their step sizes; Clear replay; Test drive.
 - **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece.
 - **Selection (right):** position, rotation, scale and surface of the selected piece, and Delete. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
 - **Tree arrows:** branches in the piece tree (and other sections that fold, such as PIECES) show an arrow pointing right when folded and down when open.
@@ -94,11 +92,11 @@ F7 and F5 can be changed in the `[Editor]` section of the config file (`ToggleKe
 - **Load** lists the maps made for the level you are on and rebuilds the level with the one you pick.
 - **New** starts an empty map and puts the level back to stock.
 - With unsaved changes, New and Load ask you to press or pick a second time within 4 seconds.
-- **Set active** (after saving) writes the map's id to `ActiveMap`. It applies from the next race or level load.
+- A saved map appears in the level select (see Playing your maps) and in the **MAP EDITOR** list. Saving a map loaded from the list overwrites its file.
 
 ### Test drive
 
-**Test drive** builds the map and starts you at the Start marker; **F5** starts you at the cursor instead. F7 or F5 returns to the editor. Back in the editor, the game's own race recap shows your run: the line in your car's colours and a ghost car that keeps driving it. Press X (the game's restart ghosts key) to restart the ghost from the point of the run nearest the cursor. The replay is always on while you edit: it stays until you clear it (Backspace or Clear replay), start another test drive, load or start a map, or close the editor, and the game's round resets no longer hide it. A run that did not reach the finish is replayed as far as it went. If the car died or you restarted, the replay is the last stretch in which the car really moved (not the car waiting at the start after the reset). X with no run yet says "Test drive first". A test drive run is marked as not counting (the timer shows it). After a finished run outside a test drive, close the editor and press Close on the results before test driving again.
+**Test drive** builds the map and starts you at the Start marker; **F5** starts you at the cursor instead. F5 returns to the editor. Back in the editor, the game's own race recap shows your run: the line in your car's colours and a ghost car that keeps driving it. Press X (the game's restart ghosts key) to restart the ghost from the point of the run nearest the cursor. The replay is always on while you edit: it stays until you clear it (Backspace or Clear replay), start another test drive, load or start a map, or exit the editor, and the game's round resets no longer hide it. A run that did not reach the finish is replayed as far as it went. If the car died or you restarted, the replay is the last stretch in which the car really moved (not the car waiting at the start after the reset). X with no run yet says "Test drive first". A test drive run is marked as not counting (the timer shows it). A test drive is refused while the results of a finished run are still up.
 
 ### Records
 
@@ -113,21 +111,17 @@ Map files must end in `.ssmap.json`. They are discovered in two places:
 
 Example maps (a short straight on the Snake host, and a map that references a piece that does not exist) are in the `sample-maps/` folder of the source repository. They are not bundled in this package.
 
-## Choosing a map
+## Playing your maps
 
-1. Start the game once so the config file `BepInEx/config/slipskid.mapeditor.cfg` is created.
-2. Press **Set active** in the editor, or by hand: in the `[General]` section, set `ActiveMap` to the map's `id` (the `id` field inside the `.ssmap.json`, not the file name). Leave it empty to play stock levels.
-3. Start the map's host level. If the active map's `host` matches the level, the map is built.
+Maps appear in the **Time Trial** and **Classic** level select, after the stock levels, each as its own entry under the map's name (with a ` (2)` suffix if the name is already taken) and with its host level's pictures. Pick one to race it; pick a stock level to play it unchanged. A map whose host level does not exist is left out, with a warning in the log.
 
-The config file is not watched while the game runs. To change the map mid-session, edit `ActiveMap` in the cfg, then press F8 in game; the change applies from the next race or round (or restart the game). It does not affect a round already in progress. `ActiveMap` is trimmed and compared in lower case (map ids are lowercase).
-
-The `ListMapsKey` setting (also in `[General]`, default **F8**) reloads the cfg file, rescans the map folders, re-applies `ActiveMap` and logs every map found to the BepInEx log as `id | name | host | file`.
+The `ListMapsKey` setting (in `[General]` in `BepInEx/config/slipskid.mapeditor.cfg`, default **F8**) reloads the cfg file, rescans the map folders and logs every map found to the BepInEx log as `id | name | host | file`. Use it after adding or changing map files while the game runs, then reopen the level select.
 
 ## Playing online
 
 Online play works when everyone in the session has MapEditor installed.
 
-- The host's `ActiveMap` decides the map for everyone. A client's own `ActiveMap` is ignored while it is in someone else's session.
+- The host picks the map in the level select, and everyone plays it. A client's level select lists the stock levels only.
 - If a friend already has the identical map file (same `id` and same file contents, checked with SHA-256), their own copy is used and nothing is sent.
 - Otherwise the host sends the file automatically when they join the lobby (and again whenever the host changes the map). It is checked, validated like any other map and saved in `BepInEx/config/MapEditor/maps/received/` as `<id>-<first 8 hash characters>.ssmap.json`, so it is not sent again next time. Received files are only used when a host announces exactly that map; they are not listed as your own maps.
 - Only the JSON map is ever sent or loaded. Maps over 5 MB are refused. A received file that fails validation is discarded, and that player plays the stock level.
@@ -147,10 +141,11 @@ MapEditor ships no game assets. The piece catalog is built automatically from th
 
 - Online play needs the mod on every player's machine (see Playing online). Spectators are not handled.
 - Checkpoints are not supported yet. No stock level has `CheckPoint` objects to clone, so a map's checkpoint markers are ignored with a warning in the log.
-- The editor is solo / local only, and places stock pieces and the Start and Finish markers. It has no podium or checkpoint markers and no publishing UI.
+- In an online client's level select, the host's map entry is not highlighted (clients do not list maps). The map is still sent and built.
+- The editor is solo only, and places stock pieces and the Start and Finish markers. It has no podium or checkpoint markers and no publishing UI.
 - Only stock pieces from the game's own levels: no custom meshes or spline roads.
 - Map format version 1 only. Files with a higher `formatVersion` are rejected; unknown fields are ignored. JSON parsing is lenient: trailing commas and content after the root object are accepted. If a map's `gameBuild` differs from the running game build, a warning is logged and the map is still built.
 
 ## Troubleshooting
 
-Check `BepInEx/LogOutput.log` for lines from `MapEditor`. A successful start logs `MapEditor 0.2.0 loaded`. Editor messages are prefixed `[Editor]`.
+Check `BepInEx/LogOutput.log` for lines from `MapEditor`. A successful start logs `MapEditor 0.3.0 loaded`. Editor messages are prefixed `[Editor]`, main menu messages `[Menu]`, and messages about opening the editor `[Launcher]`.

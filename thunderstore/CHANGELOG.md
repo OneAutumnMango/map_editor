@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- MAP EDITOR button on the main menu (the only way into the editor; F7 removed). Maps appear in the Time Trial and Classic level select (ActiveMap and Set active removed). Exit button in the editor.
+
 ## 0.2.0
 
 - In-game map editor: press F7 in a solo or local race (never online).

@@ -85,7 +85,7 @@
 
 **Does NOT cover:** sorting (callers sort first); a pageSize ≤ 0 throws `ArgumentOutOfRangeException`.
 
-- [ ] **Step 1: Write failing tests** in `MenuListsTests` (xUnit):
+- [x] **Step 1: Write failing tests** in `MenuListsTests` (xUnit):
   - `UniqueName_FreeName_ReturnsTrimmedAndAdds`: taken = {} (OrdinalIgnoreCase) → `UniqueName("  Loop  ", "id", taken)` is `"Loop"`, and taken contains "loop".
   - `UniqueName_ClashesWithStock_AppendsSuffix`: taken = {"Snake"} → `UniqueName("snake", "x", taken)` is `"snake (2)"`.
   - `UniqueName_RepeatedClash_CountsUp`: taken = {"A", "A (2)"} → `"A (3)"`.
@@ -95,10 +95,10 @@
   - `Paging_WrapsForwardAndBack`: `Page(6, 5, 2).Page` is 0 and `Page(6, 5, -1).Page` is 1.
   - `Paging_Empty`: `Page(0, 5, 3)` → Page 0, Length 0, PageCount 1.
   - `Paging_BadSize_Throws`: `Page(3, 0, 0)` throws `ArgumentOutOfRangeException`.
-- [ ] **Step 2:** Run `dotnet test tests/MapEditor.Format.Tests --filter MenuListsTests`. Expected: build FAIL (`MenuLists` does not exist).
-- [ ] **Step 3:** Implement `MenuLists` and `PageSlice` in `src/MapEditor.Format/Editing/MenuLists.cs` as specified in Interfaces.
-- [ ] **Step 4:** Run the same command. Expected: PASS (9 tests). Then run `dotnet test tests/MapEditor.Format.Tests`. Expected: all pass.
-- [ ] **Step 5:** Commit: `git add src/MapEditor.Format/Editing/MenuLists.cs tests/MapEditor.Format.Tests/Editing/MenuListsTests.cs && git commit -m "Menu: unique level names and paging helpers"`
+- [x] **Step 2:** Run `dotnet test tests/MapEditor.Format.Tests --filter MenuListsTests`. Expected: build FAIL (`MenuLists` does not exist).
+- [x] **Step 3:** Implement `MenuLists` and `PageSlice` in `src/MapEditor.Format/Editing/MenuLists.cs` as specified in Interfaces.
+- [x] **Step 4:** Run the same command. Expected: PASS (9 tests). Then run `dotnet test tests/MapEditor.Format.Tests`. Expected: all pass.
+- [x] **Step 5:** Commit: `git add src/MapEditor.Format/Editing/MenuLists.cs tests/MapEditor.Format.Tests/Editing/MenuListsTests.cs && git commit -m "Menu: unique level names and paging helpers"`
 
 ### Task 2: Maps as level select entries
 
@@ -130,10 +130,10 @@
 - Clients in someone else's session: they get the stock list only.
 - `SelectLevelPatch` sets or clears PendingMap only on the server. It does not clear it while `EditorLauncher.Busy` (Task 4 produces `Busy`; until then, compile against a `public static bool Busy` property in the draft `EditorLauncher.cs`, which already exists).
 
-- [ ] **Step 1:** In `CustomLevels`, replace the private `UniqueName` with `MenuLists.UniqueName(entry.Doc.Name, entry.Doc.Id, names)`. The `names` set is seeded with the stock names (OrdinalIgnoreCase). Keep the rest of the draft: copy the host's fields, set the Level's own `name` field to the shown name and `Object.name` to `MapEditor_<id>`, destroy the previous entries on every Sync, and skip a missing host with a warning.
-- [ ] **Step 2:** Replace every read of `LevelManager.instance.levels` in the files listed above with `CustomLevels.Stock()`, keeping their null and empty behaviour. Run `grep -rn "\.levels\b" src/MapEditor --include=*.cs`. Expected: only `CustomLevels.cs` touches `lm.levels`, plus LevelHarvester's null check on `lm.levels`.
-- [ ] **Step 3:** Run `dotnet build -c Release`. Expected: 0 errors; it deploys to the profile.
-- [ ] **Step 4:** Commit: `git add -A src/MapEditor && git commit -m "Menu: maps as level select entries"`
+- [x] **Step 1:** In `CustomLevels`, replace the private `UniqueName` with `MenuLists.UniqueName(entry.Doc.Name, entry.Doc.Id, names)`. The `names` set is seeded with the stock names (OrdinalIgnoreCase). Keep the rest of the draft: copy the host's fields, set the Level's own `name` field to the shown name and `Object.name` to `MapEditor_<id>`, destroy the previous entries on every Sync, and skip a missing host with a warning.
+- [x] **Step 2:** Replace every read of `LevelManager.instance.levels` in the files listed above with `CustomLevels.Stock()`, keeping their null and empty behaviour. Run `grep -rn "\.levels\b" src/MapEditor --include=*.cs`. Expected: only `CustomLevels.cs` touches `lm.levels`, plus LevelHarvester's null check on `lm.levels`.
+- [x] **Step 3:** Run `dotnet build -c Release`. Expected: 0 errors; it deploys to the profile.
+- [x] **Step 4:** Commit: `git add -A src/MapEditor && git commit -m "Menu: maps as level select entries"`
 
 ### Task 3: Remove ActiveMap, F7 and Set active; add Exit
 
@@ -150,7 +150,7 @@
 
 **Does NOT cover:** migrating old cfg files. A leftover `ActiveMap` or `ToggleKey` entry is ignored, because BepInEx keeps orphaned entries harmlessly.
 
-- [ ] **Step 1: Plugin.**
+- [x] **Step 1: Plugin.**
   - Delete the `ActiveMap` and `EditorToggleKey` config entries, `OnActiveMapChanged` and `NormalizedActiveMap`. Keep `ListMapsKey`, `EditorTestDriveKey` and `DebugSnapLog`.
   - Change the `ListMapsKey` description to: `"Reloads this config file, rescans the map folders and logs every map found as: id | name | host | file."`
   - Replace `ApplyActiveMap` with `RefreshAfterRescan()`:
@@ -159,23 +159,23 @@
     - Then, if `LevelSelect.instance == null || !LevelSelect.instance.isActiveAndEnabled`, call `CustomLevels.Sync("rescan: " + why)`.
   - `LogMapList` drops the ActiveMap line.
   - `Update` calls `Menu.EditorLauncher.Tick()` after `MapSync.Update()`.
-- [ ] **Step 2: EditorController.**
+- [x] **Step 2: EditorController.**
   - Remove the toggle-key branch from `Update`. Keep the F5 branch: in Editing it starts a test drive from the cursor; in TestDrive it calls `Drive.Stop()`.
   - Remove `OnActiveMapSetting` and its subscriptions.
   - In comments and log text, "the ActiveMap decides" becomes "the level select decides".
   - Add `public void ExitToMainMenu()`: if `Files.ConfirmLeave()` returns false, return. Otherwise call `Exit()`, then `GameManager.ReturnToMainMenuFromPauseMenu()` inside try/catch (toast and log on failure).
-- [ ] **Step 3: MapFiles.**
+- [x] **Step 3: MapFiles.**
   - Delete `SetActive` and `IsActiveMap`.
   - The constructor assigns `EditorUiActions.Exit = () => _ctrl.Defer("Exit", _ctrl.ExitToMainMenu)`.
   - `ConfirmLeave`'s toast becomes `"Unsaved changes: press Exit again within 4 s to discard them"`.
   - Save's success toast becomes `$"Saved '{doc.Name}' to {file}. Play it from the Time Trial or Classic level select"`.
-- [ ] **Step 4: MapPanel.** The `Set active` button becomes `UiKit.Button(r2, "Exit", () => EditorUiActions.Run(EditorUiActions.Exit, "Exit"), 70)`. Remove `_setActive` and its `SetOn` refresh. `EditorUiActions` declares `New, Save, SaveAs, TestDrive, ClearTrail, Exit`.
-- [ ] **Step 5: Messages.**
+- [x] **Step 4: MapPanel.** The `Set active` button becomes `UiKit.Button(r2, "Exit", () => EditorUiActions.Run(EditorUiActions.Exit, "Exit"), 70)`. Remove `_setActive` and its `SetOn` refresh. `EditorUiActions` declares `New, Save, SaveAs, TestDrive, ClearTrail, Exit`.
+- [x] **Step 5: Messages.**
   - TestDrive's start toast says `press {EditorTestDriveKey} to return to the editor`.
   - The finished-run reason says `close the results (Close), then test drive again`.
   - HintsRow's exit hint becomes the fixed text `Exit button` instead of the toggle key.
-- [ ] **Step 6:** Run `dotnet build -c Release`. Expected: 0 errors. Run `grep -rn "ActiveMap\|EditorToggleKey" src/MapEditor --include=*.cs`. Expected: no hits.
-- [ ] **Step 7:** Commit: `git add -A src/MapEditor && git commit -m "Editor: Exit button; remove ActiveMap, F7 and Set active"`
+- [x] **Step 6:** Run `dotnet build -c Release`. Expected: 0 errors. Run `grep -rn "ActiveMap\|EditorToggleKey" src/MapEditor --include=*.cs`. Expected: no hits.
+- [x] **Step 7:** Commit: `git add -A src/MapEditor && git commit -m "Editor: Exit button; remove ActiveMap, F7 and Set active"`
 
 ### Task 4: Editor launcher
 
@@ -199,13 +199,13 @@
 - A lobby that needs more than one joined player.
 - Cancelling from the lobby. Backing out to the main menu resets the launcher through the `MainMenu.instance` check in every stage after WaitLobby.
 
-- [ ] **Step 1:** Check the draft against spec §2.
+- [x] **Step 1:** Check the draft against spec §2.
   - Stages WaitLobby, WaitRace and WaitEditor use the timeouts 30, 60 and 15 s, and the join hint shows after 4 s.
   - `Fail` logs `[Launcher]`, shows `"Couldn't open the map editor: {why}"` and resets.
   - `Launch` refuses when the catalog is not ready, a session is running, `HostLocalGame` is missing or a launch is busy.
   - `Launch` sets TimeTrial and clears PendingMap before invoking `HostLocalGame`.
-- [ ] **Step 2:** Run `dotnet build -c Release`. Expected: 0 errors.
-- [ ] **Step 3:** Commit: `git add src/MapEditor/Menu/EditorLauncher.cs && git commit -m "Menu: editor launcher (main menu to solo time trial to editor)"`
+- [x] **Step 2:** Run `dotnet build -c Release`. Expected: 0 errors.
+- [x] **Step 3:** Commit: `git add src/MapEditor/Menu/EditorLauncher.cs && git commit -m "Menu: editor launcher (main menu to solo time trial to editor)"`
 
 ### Task 5: Main menu button and Map Editor panel
 
@@ -229,7 +229,7 @@
 - Localization.
 - A layout fix beyond the two strategies below; that is decided after the user's test, using the hierarchy log.
 
-- [ ] **Step 1: Button.**
+- [x] **Step 1: Button.**
   - In the postfix (skip if `MainMenu.instance != __instance`), instantiate `playButton.gameObject` under the same parent and set its sibling index to Play's + 1. Name it `MapEditorButton`.
   - Before activating the copy:
     - Destroy every `LocalizeStringEvent` in its children.
@@ -238,14 +238,14 @@
     - Set the label `TMP_Text` (the `label` field, else the first child `TMP_Text`) to `MAP EDITOR`.
   - If Play's `navigation.mode` is Explicit, relink the chain: Play.down → ours, ours.up → Play, ours.down → Play's old down target, and that target's up → ours.
   - onSubmit calls `ShowPanel(Maps)`, and plays `PlayValidatePhase1Sfx` (private) through AccessTools.
-- [ ] **Step 2: Panel.**
+- [x] **Step 2: Panel.**
   - Instantiate `gameModesPanel` under its parent, inactive, named `MapEditorPanel`.
   - Find the copies of `classicModeButton`, `timeTrialModeButton`, `tutorialModeButton`, `tutorialModeHighlight`, `gameModeBackButton` and `gameModeDescriptionLabel` by their transform path relative to `gameModesPanel`. If the template or Back is missing, log an error, destroy the panel and do not add the button.
   - Destroy the time trial and tutorial copies and the highlight copy.
   - Strip localization from Back and the template, as in Step 1, keeping Back's text.
   - Keep the template inactive as the row prototype.
   - Record `rowOffset = timeTrial.anchoredPosition - classic.anchoredPosition`, read from the originals.
-- [ ] **Step 3: Rows.**
+- [x] **Step 3: Rows.**
   - `ShowPanel(View view, int page = 0)` hides `mainOptionPanel` and shows ours, then destroys the old rows.
   - It builds the rows:
     - Maps view: `NEW MAP`, then the maps ordered by name whose `StockHost` exists.
@@ -260,7 +260,7 @@
     - Host row: `"Build a new map on {level.name}"`.
     - NEW MAP: `"Start an empty map on a level of your choice"`.
   - Rows and Back are chained with explicit up/down navigation, and the first row is selected.
-- [ ] **Step 4: Actions.**
+- [x] **Step 4: Actions.**
   - A map row calls `EditorLauncher.Launch(entry, CustomLevels.StockHost(entry.Doc.Host))`.
   - NEW MAP calls `ShowPanel(Hosts)`.
   - A host row calls `EditorLauncher.Launch(null, level)`.
@@ -269,9 +269,9 @@
     - Hosts → `ShowPanel(Maps)`.
     - Maps → hide ours, show `mainOptionPanel` and select our button.
     - Play `PlayCancelSfx` in both cases.
-- [ ] **Step 5: Diagnostics.** On the first build per game run, log `[Menu]` lines for `playButton`'s parent and for `gameModesPanel`, recursively to depth 4. Each line has the path, active flag, component type names, `anchoredPosition`, `sizeDelta`, the `LayoutGroup` type if any, and for a `Selectable` its `navigation.mode`.
-- [ ] **Step 6:** Wrap the postfix, `ShowPanel` and every handler in try/catch with `[Menu]` error logs. Run `dotnet build -c Release`. Expected: 0 errors.
-- [ ] **Step 7:** Commit: `git add src/MapEditor/Menu/MainMenuEntry.cs && git commit -m "Menu: MAP EDITOR button and panel copied from the game's menus"`
+- [x] **Step 5: Diagnostics.** On the first build per game run, log `[Menu]` lines for `playButton`'s parent and for `gameModesPanel`, recursively to depth 4. Each line has the path, active flag, component type names, `anchoredPosition`, `sizeDelta`, the `LayoutGroup` type if any, and for a `Selectable` its `navigation.mode`.
+- [x] **Step 6:** Wrap the postfix, `ShowPanel` and every handler in try/catch with `[Menu]` error logs. Run `dotnet build -c Release`. Expected: 0 errors.
+- [x] **Step 7:** Commit: `git add src/MapEditor/Menu/MainMenuEntry.cs && git commit -m "Menu: MAP EDITOR button and panel copied from the game's menus"`
 
 ### Task 6: Docs, version, checklist
 
