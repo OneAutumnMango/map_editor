@@ -45,7 +45,7 @@ namespace MapEditor.Editor.UI
         private readonly TMP_Dropdown _load, _scenery;
         private Level[] _sceneryLevels;
         private string _sceneryHost; // the host the dropdown shows; null: set it again
-        private readonly Button _place, _move, _scale, _start, _finish, _grid, _angle;
+        private readonly Button _place, _select, _scale, _start, _finish, _grid, _angle;
         private readonly List<MapEntry> _loadEntries = new List<MapEntry>();
         private IReadOnlyList<MapEntry> _loadSource;
         private EditorController _ctrl;
@@ -86,7 +86,7 @@ namespace MapEditor.Editor.UI
             Gap(r2);
             Label(r2, "Mode");
             _place = UiKit.Button(r2, "Place", () => SetMode(CursorMode.Place), 70);
-            _move = UiKit.Button(r2, "Move", () => SetMode(CursorMode.MoveSelected), 70);
+            _select = UiKit.Button(r2, "Select", () => SetMode(CursorMode.Select), 70);
             _scale = UiKit.Button(r2, "Scale", () => SetMode(CursorMode.Scale), 70);
             _start = UiKit.Button(r2, "Start", () => SetMode(CursorMode.MarkerStart), 70);
             _finish = UiKit.Button(r2, "Finish", () => SetMode(CursorMode.MarkerFinish), 70);
@@ -148,7 +148,7 @@ namespace MapEditor.Editor.UI
             var c = _ctrl?.Placement;
             if (c == null) return;
             UiKit.SetOn(_place, c.Mode == CursorMode.Place);
-            UiKit.SetOn(_move, c.Mode == CursorMode.MoveSelected);
+            UiKit.SetOn(_select, c.Mode == CursorMode.Select);
             UiKit.SetOn(_scale, c.Mode == CursorMode.Scale);
             UiKit.SetOn(_start, c.Mode == CursorMode.MarkerStart);
             UiKit.SetOn(_finish, c.Mode == CursorMode.MarkerFinish);

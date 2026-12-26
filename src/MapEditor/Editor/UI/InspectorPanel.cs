@@ -113,9 +113,15 @@ namespace MapEditor.Editor.UI
             bool has = s != null && sel >= 0 && sel < s.Doc.Pieces.Count;
             if (_body.activeSelf != has) _body.SetActive(has);
             if (_none.gameObject.activeSelf == has) _none.gameObject.SetActive(!has);
-            if (!has) { _shownIndex = -1; return; }
+            if (!has) { _shownIndex = -1; if (_title.text != "SELECTION") _title.text = "SELECTION"; return; }
 
             var p = s.Doc.Pieces[sel];
+            int count = s.Selection.Count;
+            string title = count > 1 ? $"{count} pieces selected" : "SELECTION";
+            if (_title.text != title) _title.text = title;
+            // Scale is per piece: with several selected the fields show the primary's and are read-only.
+            bool scaleEditable = count <= 1;
+            foreach (var f in _scale) if (f && f.interactable != scaleEditable) f.interactable = scaleEditable;
             _id.text = $"[{sel}] {p.Piece}";
             var pos = HostLevelAdapter.ToVec(p.Pos);
             var e = HostLevelAdapter.ToQuat(p.Rot).eulerAngles;
@@ -221,6 +227,7 @@ namespace MapEditor.Editor.UI
         private void CommitScale()
         {
             if (!Selected(out var s, out int sel)) return;
+            if (s.Selection.Count > 1) { ForceRefresh(); return; } // scale works on one piece
             var p = s.Doc.Pieces[sel];
             if (!TryRead(_scale, out var v) || v.x == 0f || v.y == 0f || v.z == 0f)
             {
@@ -258,6 +265,13 @@ namespace MapEditor.Editor.UI
             if (!Selected(out var s, out int sel) || i < 0 || i >= _surfaceNames.Count) return;
             var before = s.Doc.Pieces[sel].Surface;
             var after = i == 0 ? null : _surfaceNames[i];
+            if (s.Selection.Count > 1)
+            {
+                // Every selected piece, one undo step.
+                var all = GroupEdits.SetSurfaces(s.Doc, s.Selection.Indexes, after);
+                if (all != null) s.Execute(all);
+                return;
+            }
             if (string.Equals(before ?? "", after ?? "", StringComparison.Ordinal)) return;
             s.Execute(new SetSurface(sel, before, after));
         }
@@ -265,6 +279,13 @@ namespace MapEditor.Editor.UI
         private void DeleteSelected()
         {
             if (!Selected(out var s, out int sel)) return;
+            if (s.Selection.Count > 1)
+            {
+                int n = s.Selection.Count;
+                s.Execute(GroupEdits.RemoveAll(s.Selection.Indexes)); // one undo step
+                Plugin.Log.LogInfo($"[Editor] deleted {n} pieces (inspector)");
+                return;
+            }
             string id = s.Doc.Pieces[sel].Piece;
             s.Execute(new RemovePiece(sel));
             Plugin.Log.LogInfo($"[Editor] deleted [{sel}] {id} (inspector)");

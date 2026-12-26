@@ -16,7 +16,7 @@ using Pose = MapEditor.Format.Pose;
 
 namespace MapEditor.Editor
 {
-    public enum CursorMode { Place, MoveSelected, Scale, MarkerStart, MarkerFinish }
+    public enum CursorMode { Place, Select, Scale, MarkerStart, MarkerFinish }
 
     /// <summary>The game's <c>ObstacleSpeedMode</c>: move 1 / 8 / 30 m/s, world-Y turn 5 / 20 / 50 (× 5) °/s.</summary>
     public enum CursorSpeed { Slow, Standard, Fast }
@@ -31,14 +31,15 @@ namespace MapEditor.Editor
     /// is eased; rotation is hard-locked as in <c>Obstacle.OnValidate</c>). Grid/angle snap (ours) and anchor snap
     /// (<see cref="FaceSnap"/>) apply on top.
     /// <list type="bullet">
-    /// <item><b>Place</b>: a ghost of <see cref="CurrentPieceId"/>; a press of place (Enter) runs <see cref="AddPiece"/>.</item>
-    /// <item><b>MoveSelected</b>: the cursor drives the selected piece, committed as merged <see cref="SetPose"/>s.
-    /// Clicking a piece selects it and switches here (E8); clicking empty space or Escape deselects and goes back to Place.</item>
-    /// <item><b>Scale</b> (B, E8): as MoveSelected, plus the <see cref="ScaleGizmo"/> handles; dragging one scales the
+    /// <item><b>Place</b>: a ghost of <see cref="CurrentPieceId"/>; LMB or a press of place (Enter) runs <see cref="AddPiece"/>. Never picks.</item>
+    /// <item><b>Select</b>: LMB selects a piece (Ctrl+LMB toggles one, a re-click deselects it, empty space clears);
+    /// Ctrl+A selects all. The cursor drives the selection: one piece as merged <see cref="SetPose"/>s, several as
+    /// merged <see cref="Batch"/>es of them, about the pivot at the centre of their world bounds.</item>
+    /// <item><b>Scale</b> (B, E8): as Select with one piece, plus the <see cref="ScaleGizmo"/> handles; dragging one scales the
     /// piece along that local axis about its centre (one <see cref="SetTransform"/> per drag).</item>
     /// <item><b>MarkerStart / MarkerFinish</b>: the cursor drives that marker's gizmo; a press of place commits <see cref="SetMarkers"/>.</item>
     /// </list>
-    /// R / Shift+R / Alt+R: 90° yaw / pitch / roll. LMB picks (not over UI), Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+Z / Ctrl+Y go through the session.
+    /// R / Shift+R / Alt+R: 90° yaw / pitch / roll. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+Z / Ctrl+Y go through the session.
     /// The editor <see cref="EditorController.Target"/> (what the camera orbits) follows the shown position.
     /// </summary>
     public sealed class PlacementCursor
@@ -74,7 +75,7 @@ namespace MapEditor.Editor
         private Vector3 _shownPos;
         private Quaternion _shownRot = Quaternion.identity;
         private bool _anchored, _shortcutLatch;
-        private bool _userMoved; // input changed the target since the last teleport (MoveSelected commits only then)
+        private bool _userMoved; // input changed the target since the last teleport (Select commits only then)
         private float _anchorHeld;
         // Modifier hold (Ctrl/Shift/LT/LB): snaps alone do not commit while it is down; a shortcut chord during it
         // reverts them on release (fix round 1).
@@ -118,9 +119,24 @@ namespace MapEditor.Editor
         private Vector2 _scaleMouse0;
         public const float ScaleSnapStep = 0.25f;
 
-        private int _drivenIndex = -1;          // MoveSelected: piece being driven
+        private int _drivenIndex = -1;          // Select / Scale: the primary piece; the cursor drives its pose
         private Vector3 _lastPos;               // ... and its last committed / seen pose
         private Quaternion _lastRot;
+        // The driven selection (ascending indexes, the primary included). With several pieces the cursor still drives
+        // the primary's pose, but its "centre" is the group pivot (_groupCentre, in the primary's frame), so turns go
+        // about the pivot; every other member follows by GroupEdits.Follow from its pose at the seed.
+        private int[] _drivenSet = Array.Empty<int>();
+        private Vector3[] _memberStartPos = Array.Empty<Vector3>(), _memberLastPos = Array.Empty<Vector3>();
+        private Quaternion[] _memberStartRot = Array.Empty<Quaternion>(), _memberLastRot = Array.Empty<Quaternion>();
+        private int _primaryK;                  // the primary's position in _drivenSet
+        private Vector3 _pos0;                  // the primary's pose at the seed
+        private Quaternion _rot0;
+        private Vector3 _groupCentre;           // group pivot relative to the primary's pivot, primary frame
+        private bool _liveValid;                // the live objects show _liveShownPos/_liveShownRot (group only)
+        private Vector3 _liveShownPos;
+        private Quaternion _liveShownRot;
+        private readonly List<GameObject> _highlightObjects = new List<GameObject>();
+        private bool Group => _drivenSet.Length > 1;
 
         private GameObject _ghost;
         private Renderer[] _ghostRenderers = Array.Empty<Renderer>();
@@ -174,9 +190,10 @@ namespace MapEditor.Editor
             }
         }
 
-        /// <summary>The cursor drives the selected piece (Move and Scale).</summary>
-        private bool Drives => _mode == CursorMode.MoveSelected || _mode == CursorMode.Scale;
+        /// <summary>The cursor drives the selection (Select with something selected, and Scale).</summary>
+        private bool Drives => (_mode == CursorMode.Select && _s.Selection.Count > 0) || _mode == CursorMode.Scale;
         private bool DrivingPiece => Drives && _drivenIndex >= 0 && _drivenIndex < _s.Doc.Pieces.Count;
+        private bool SelectTool => _mode == CursorMode.Select || _mode == CursorMode.Scale;
 
         public CursorMode Mode
         {
@@ -193,9 +210,10 @@ namespace MapEditor.Editor
                 CancelScaleDrag();
                 EndSphere();
                 ReleaseDriven();
-                bool keepDriven = Drives && (value == CursorMode.MoveSelected || value == CursorMode.Scale);
+                if (value == CursorMode.Scale && _s.Selection.Count > 1) KeepPrimaryOnly();
+                bool keepDriven = Drives && (value == CursorMode.Select || value == CursorMode.Scale);
                 _mode = value;
-                if (!keepDriven) _drivenIndex = -1; // Move <-> Scale keeps driving the same piece (no camera jump)
+                if (!keepDriven) ForgetDriven(); // Select <-> Scale keeps driving the same piece (no camera jump)
                 _anchored = false;
                 _anchorLive = false;
                 if (value != CursorMode.Scale) _gizmo.Hide();
@@ -206,8 +224,19 @@ namespace MapEditor.Editor
                     if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), keepCamera: _restoring);
                 }
                 RefreshMarkerGizmos();
-                Plugin.Log.LogInfo($"[Editor] mode: {value}" + (value == CursorMode.MoveSelected && _s.Selection.Primary == null ? " (click a piece to select it)" : ""));
+                Plugin.Log.LogInfo($"[Editor] mode: {value}" + (value == CursorMode.Select && _s.Selection.Primary == null ? " (click a piece to select it)" : ""));
             }
+        }
+
+        public const string ScaleOnePieceToast = "Scale works on one piece: kept the last one clicked";
+
+        // Scale acts on one piece: the selection keeps only its primary.
+        private void KeepPrimaryOnly()
+        {
+            if (!(_s.Selection.Primary is int p) || _s.Selection.Count <= 1) return;
+            _s.Selection.Set(p);
+            UI.Toast.Show(ScaleOnePieceToast, 3);
+            Plugin.Log.LogInfo($"[Editor] scale: kept only [{p}] selected");
         }
 
         public CursorSpeed Speed { get; set; } = CursorSpeed.Standard;
@@ -256,20 +285,22 @@ namespace MapEditor.Editor
                 Speed = Speed == CursorSpeed.Slow ? CursorSpeed.Standard : Speed == CursorSpeed.Standard ? CursorSpeed.Fast : CursorSpeed.Slow;
                 Plugin.Log.LogInfo($"[Editor] speed: {Speed} ({MoveSpeed} m/s)");
             }
-            if (_in.ScaleTogglePressed) Mode = _mode == CursorMode.Scale ? CursorMode.MoveSelected : CursorMode.Scale;
+            if (_in.ScaleTogglePressed) Mode = _mode == CursorMode.Scale ? CursorMode.Select : CursorMode.Scale;
             if (_in.EscapePressed)
             {
                 if (_scaleHandle != ScaleGizmo.None) CancelScaleDrag();
                 else Deselect();
             }
+            bool clickPlace = false;
             if (_in.ClickPressed && !_in.RotateHeld) // while rotating, LMB is the sphere's Grab
             {
                 if (Picker.PointerOverUi()) Plugin.Log.LogInfo("[Editor] click ignored: the pointer is over UI");
+                else if (_mode == CursorMode.Place) clickPlace = true; // placed below, where Enter places
                 else if (_mode == CursorMode.Scale && _gizmo.HitTest(_in.MousePos, ViewCamera) is int h && h != ScaleGizmo.None) BeginScaleDrag(h);
                 else Pick();
             }
 
-            if (Drives) FollowSelection();
+            if (SelectTool) FollowSelection();
 
             _dt = dt;
             if (_scaleHandle != ScaleGizmo.None)
@@ -291,14 +322,17 @@ namespace MapEditor.Editor
             UpdateGizmo();
             UpdateAnchorPreview();
 
-            if (_in.PlaceCompleted) Place();
+            if (_in.PlaceCompleted || clickPlace) Place();
             UpdateHighlight();
         }
 
         private void UpdateHighlight()
         {
-            int sel = _s.Selection.Primary ?? -1;
-            _highlight.Set(sel >= 0 && sel < _scene.Count ? _scene.Get(sel) : null);
+            _highlightObjects.Clear();
+            if (_s.Selection.Count > 0)
+                foreach (int i in _s.Selection.Indexes)
+                    if (i < _scene.Count) _highlightObjects.Add(_scene.Get(i));
+            _highlight.Set(_highlightObjects);
         }
 
         /// <summary>Settings are being restored (until <see cref="PlaceAt"/>): a mode switch keeps the camera.</summary>
@@ -320,16 +354,27 @@ namespace MapEditor.Editor
             // document, the live scene and undo stay in step).
             if (_in.Undo) { EndDrags(); if (_s.Undo()) Plugin.Log.LogInfo("[Editor] undo"); return; }
             if (_in.Redo) { EndDrags(); if (_s.Redo()) Plugin.Log.LogInfo("[Editor] redo"); return; }
-            if (_in.Copy) { EndDrags(); if (_s.Copy()) Plugin.Log.LogInfo($"[Editor] copied [{_s.Selection.Primary}]"); return; }
+            if (_in.Copy) { EndDrags(); if (_s.Copy()) Plugin.Log.LogInfo($"[Editor] copied {_s.Clipboard.Count} piece(s): [{string.Join(", ", _s.Selection.Indexes)}]"); return; }
             if (_in.Paste) { EndDrags(); PasteAt(_outPos); return; }
             if (_in.Duplicate) { EndDrags(); Duplicate(); return; }
-            if (_in.Delete && _s.Selection.Primary is int sel)
+            if (_in.SelectAll)
             {
-                string id = _s.Doc.Pieces[sel].Piece;
                 EndDrags();
-                _s.Execute(new RemovePiece(sel));
-                Plugin.Log.LogInfo($"[Editor] deleted [{sel}] {id}");
-                if (Drives) { _drivenIndex = -1; Mode = CursorMode.Place; }
+                _s.Selection.SelectAll();
+                Plugin.Log.LogInfo($"[Editor] selected all ({_s.Selection.Count} pieces)");
+                Mode = CursorMode.Select;
+                return;
+            }
+            if (_in.Delete && _s.Selection.Count > 0)
+            {
+                var idx = _s.Selection.Indexes;
+                string what = idx.Count == 1 ? $"[{idx[0]}] {_s.Doc.Pieces[idx[0]].Piece}" : $"{idx.Count} pieces";
+                EndDrags();
+                ReleaseDriven();
+                ForgetDriven();
+                _s.Execute(GroupEdits.RemoveAll(idx)); // one undo step
+                Plugin.Log.LogInfo($"[Editor] deleted {what}");
+                if (_mode == CursorMode.Scale) Mode = CursorMode.Select;
             }
         }
 
@@ -350,64 +395,167 @@ namespace MapEditor.Editor
             AfterAdd(before, "pasted");
         }
 
+        // Every selected piece, keeping their layout, one step to the camera's right (at least the selection's width).
         private void Duplicate()
         {
-            if (!(_s.Selection.Primary is int sel)) { Plugin.Log.LogInfo("[Editor] duplicate: nothing selected"); return; }
-            var piece = _s.Doc.Pieces[sel];
-            var b = PieceBounds(piece.Piece, HostLevelAdapter.ToVec(piece.Pos), HostLevelAdapter.ToQuat(piece.Rot), HostLevelAdapter.ToVec(piece.Scale));
-            float step = Mathf.Max(2f, b.HasValue ? Mathf.Max(b.Value.size.x, b.Value.size.z) : 2f);
+            if (_s.Selection.Count == 0) { Plugin.Log.LogInfo("[Editor] duplicate: nothing selected"); return; }
+            var pieces = new List<PieceRef>();
+            Bounds? all = null;
+            foreach (int i in _s.Selection.Indexes)
+            {
+                var piece = _s.Doc.Pieces[i];
+                pieces.Add(piece);
+                var b = PieceBounds(piece.Piece, HostLevelAdapter.ToVec(piece.Pos), HostLevelAdapter.ToQuat(piece.Rot), HostLevelAdapter.ToVec(piece.Scale));
+                if (!b.HasValue) continue;
+                if (all.HasValue) { var x = all.Value; x.Encapsulate(b.Value); all = x; }
+                else all = b;
+            }
+            float step = Mathf.Max(2f, all.HasValue ? Mathf.Max(all.Value.size.x, all.Value.size.z) : 2f);
             var right = _cam != null ? _cam.Right : Vector3.right;
             right = right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
             var off = right * step;
             int before = _s.Doc.Pieces.Count;
-            _s.Execute(new Paste(new[] { piece }, new Vec3(off.x, off.y, off.z)));
+            _s.Execute(new Paste(pieces, new Vec3(off.x, off.y, off.z)));
             AfterAdd(before, "duplicated");
         }
 
+        // The added pieces become the selection (the last one is the primary).
         private void AfterAdd(int before, string what)
         {
             int after = _s.Doc.Pieces.Count;
             if (after == before) { Plugin.Log.LogWarning($"[Editor] {what}: nothing added (piece limit {MapSerializer.MaxPieces})"); return; }
-            _s.Selection.Set(after - 1);
-            Plugin.Log.LogInfo($"[Editor] {what} {after - before} piece(s), selected [{after - 1}]");
+            _s.Selection.Set(before);
+            for (int i = before + 1; i < after; i++) _s.Selection.Toggle(i);
+            Plugin.Log.LogInfo($"[Editor] {what} {after - before} piece(s), selected [{before}{(after - before > 1 ? $"..{after - 1}" : "")}]");
         }
 
-        // E8: clicking a piece makes it the one being moved (Move mode; Scale stays Scale); clicking empty space
-        // deselects and goes back to Place. The camera never moves on a selection (FollowSelection keeps it).
+        // Select: a click selects that piece alone, a click on a selected piece deselects it, Ctrl+click toggles one
+        // and keeps the rest, a click on empty space clears (Ctrl+click on empty space does nothing). Scale: a click
+        // selects that piece (Scale acts on one). Start / Finish: as Select, then switches to Select.
+        // The camera never moves on a selection (FollowSelection keeps it).
         private void Pick()
         {
             int i = _picker.PickPieceIndex();
-            if (i < 0) { Deselect(); return; }
-            _s.Selection.Set(i);
-            Plugin.Log.LogInfo($"[Editor] selected [{i}] {_s.Doc.Pieces[i].Piece}");
-            if (_mode != CursorMode.Scale) Mode = CursorMode.MoveSelected;
+            bool ctrl = _in.CtrlHeld;
+            if (ctrl)
+            {
+                // Ctrl is also the anchor snap: a Ctrl+click is a shortcut chord, so this Ctrl hold snaps nothing.
+                _shortcutLatch = true;
+                _chordUsed = true;
+                _anchorLive = false;
+            }
+            if (i < 0)
+            {
+                if (_mode == CursorMode.Scale) { Deselect(); return; }
+                if (!ctrl) Deselect();
+                return;
+            }
+            if (_mode == CursorMode.Scale) _s.Selection.Set(i);
+            else if (ctrl || _s.Selection.Contains(i)) _s.Selection.Toggle(i);
+            else _s.Selection.Set(i);
+            bool now = _s.Selection.Contains(i);
+            Plugin.Log.LogInfo($"[Editor] {(now ? "selected" : "deselected")} [{i}] {_s.Doc.Pieces[i].Piece}" +
+                               (_s.Selection.Count > 1 ? $" ({_s.Selection.Count} pieces selected)" : ""));
+            if (!SelectTool) Mode = CursorMode.Select;
         }
 
+        // Escape and clicks on empty space: the tool stays (Scale, which needs a piece, goes to Select).
         private void Deselect()
         {
-            bool had = _s.Selection.Primary != null;
+            bool had = _s.Selection.Count > 0;
             _s.Selection.Clear();
             if (had) Plugin.Log.LogInfo("[Editor] selection cleared");
-            if (Drives) Mode = CursorMode.Place;
+            if (_mode == CursorMode.Scale) Mode = CursorMode.Select;
         }
 
-        // MoveSelected: drive the selected piece; re-seed when the selection changes or the document moved it
+        // Select / Scale: drive the selection; re-seed when it changes or the document moved one of its pieces
         // (undo, redo, another tool).
         private void FollowSelection()
         {
+            if (_mode == CursorMode.Scale && _s.Selection.Count > 1) KeepPrimaryOnly(); // e.g. a paste of several in Scale
             int sel = _s.Selection.Primary ?? -1;
-            if (sel != _drivenIndex) ReleaseDriven();
-            if (sel < 0) { _drivenIndex = -1; return; }
-            var piece = _s.Doc.Pieces[sel];
-            var pos = HostLevelAdapter.ToVec(piece.Pos);
-            var rot = HostLevelAdapter.ToQuat(piece.Rot);
-            if (sel != _drivenIndex || !Same(pos, rot, _lastPos, _lastRot))
+            var idx = sel >= 0 ? _s.Selection.Indexes : Array.Empty<int>();
+            bool changed = sel != _drivenIndex || !SameSet(idx, _drivenSet);
+            if (changed) ReleaseDriven();
+            if (sel < 0) { ForgetDriven(); return; }
+            if (changed || DocMovedDriven()) Seed(sel, idx); // selection change, switch to Select, undo/redo: the camera stays
+        }
+
+        private static bool SameSet(IReadOnlyList<int> a, int[] b)
+        {
+            if (a.Count != b.Length) return false;
+            for (int k = 0; k < b.Length; k++) if (a[k] != b[k]) return false;
+            return true;
+        }
+
+        private bool DocMovedDriven()
+        {
+            for (int k = 0; k < _drivenSet.Length; k++)
             {
-                _drivenIndex = sel;
-                _lastPos = pos;
-                _lastRot = rot;
-                Teleport(pos, rot, keepCamera: true); // selection change, switch to Move, undo/redo: the camera stays
+                int i = _drivenSet[k];
+                if (i < 0 || i >= _s.Doc.Pieces.Count) return true;
+                var p = _s.Doc.Pieces[i];
+                if (!Same(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), _memberLastPos[k], _memberLastRot[k])) return true;
             }
+            return false;
+        }
+
+        // Starts driving the selection from the document poses. One piece: its own centre (as before). Several: the
+        // pivot is the centre of the combined world renderer bounds of their live objects.
+        private void Seed(int primary, IReadOnlyList<int> idx)
+        {
+            ReleaseDriven(); // the live objects at their document poses, for the bounds
+            int n = idx.Count;
+            _drivenIndex = primary;
+            _drivenSet = new int[n];
+            _memberStartPos = new Vector3[n];
+            _memberLastPos = new Vector3[n];
+            _memberStartRot = new Quaternion[n];
+            _memberLastRot = new Quaternion[n];
+            Bounds? all = null;
+            for (int k = 0; k < n; k++)
+            {
+                int i = idx[k];
+                _drivenSet[k] = i;
+                var p = _s.Doc.Pieces[i];
+                _memberStartPos[k] = _memberLastPos[k] = HostLevelAdapter.ToVec(p.Pos);
+                _memberStartRot[k] = _memberLastRot[k] = HostLevelAdapter.ToQuat(p.Rot);
+                if (i == primary) _primaryK = k;
+                if (n > 1)
+                {
+                    var b = LiveScene.WorldBounds(_scene.Get(i)) ??
+                            PieceBounds(p.Piece, _memberStartPos[k], _memberStartRot[k], HostLevelAdapter.ToVec(p.Scale));
+                    if (b.HasValue) { if (all.HasValue) { var x = all.Value; x.Encapsulate(b.Value); all = x; } else all = b; }
+                }
+            }
+            _pos0 = _lastPos = _memberStartPos[_primaryK];
+            _rot0 = _lastRot = _memberStartRot[_primaryK];
+            var pivot = all.HasValue ? all.Value.center : _pos0;
+            _groupCentre = Quaternion.Inverse(_rot0) * (pivot - _pos0);
+            _liveValid = false;
+            if (n > 1) Plugin.Log.LogInfo($"[Editor] driving {n} pieces about {HostLevelAdapter.V(pivot)} (primary [{primary}])");
+            Teleport(_pos0, _rot0, keepCamera: true);
+        }
+
+        private void ForgetDriven()
+        {
+            _drivenIndex = -1;
+            _drivenSet = Array.Empty<int>();
+            _liveValid = false;
+        }
+
+        private bool IsDriven(int i) => Drives && i >= 0 && Array.BinarySearch(_drivenSet, i) >= 0; // _drivenSet is ascending
+
+        /// <summary>Group member <paramref name="k"/>'s pose when the primary is at (<paramref name="pos"/>, <paramref name="rot"/>).</summary>
+        private void MemberPose(int k, Vector3 pos, Quaternion rot, out Vector3 mPos, out Quaternion mRot)
+        {
+            if (k == _primaryK) { mPos = pos; mRot = rot; return; }
+            var turn = rot * Quaternion.Inverse(_rot0);
+            var pivot0 = _pos0 + _rot0 * _groupCentre;
+            var pivot = pos + rot * _groupCentre;
+            var (p, r) = GroupEdits.Follow(ToVec3(_memberStartPos[k]), ToQ(_memberStartRot[k]), ToVec3(pivot0), ToVec3(pivot), ToQ(turn));
+            mPos = ToV(p);
+            mRot = ToQuat(r).normalized;
         }
 
         private void Move(float dt)
@@ -416,10 +564,11 @@ namespace MapEditor.Editor
             bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
             bool shift = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
             bool letterHeld = kb != null && (kb.zKey.isPressed || kb.yKey.isPressed || kb.cKey.isPressed || kb.vKey.isPressed ||
-                                             kb.dKey.isPressed || kb.sKey.isPressed);
+                                             kb.dKey.isPressed || kb.sKey.isPressed || kb.aKey.isPressed);
             bool letterPressed = kb != null && (kb.zKey.wasPressedThisFrame || kb.yKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame ||
-                                                kb.vKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame);
-            // Ctrl+Z/Y/C/V/D/S: S and D are also movement and Ctrl is anchor snap. Latch only when the letter goes
+                                                kb.vKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame ||
+                                                kb.aKey.wasPressedThisFrame);
+            // Ctrl+Z/Y/C/V/D/S/A: S, D and A are also movement and Ctrl is anchor snap. Latch only when the letter goes
             // down while Ctrl is already held (D then Ctrl is movement + anchor snap), release when both are up.
             if (ctrl && letterPressed) _shortcutLatch = true;
             else if (!ctrl && !letterHeld) _shortcutLatch = false;
@@ -518,7 +667,7 @@ namespace MapEditor.Editor
         }
 
         // A shortcut chord was used during this modifier hold: undo whatever the snaps did to the target. In
-        // MoveSelected go back to the document pose (only input moves were committed), else to the pre-hold pose.
+        // Select go back to the document pose (only input moves were committed), else to the pre-hold pose.
         private void RevertChordSnaps()
         {
             bool driving = Drives && _drivenIndex >= 0;
@@ -549,14 +698,13 @@ namespace MapEditor.Editor
         private void SurfaceSnap()
         {
             int n = Physics.RaycastNonAlloc(_rawPos + Vector3.up * SurfaceRayUp, Vector3.down, _hits, SurfaceRayLength, SurfaceMask, QueryTriggerInteraction.Ignore);
-            int skip = Drives ? _drivenIndex : -1;
             float best = float.MaxValue;
             Vector3? point = null;
             for (int i = 0; i < n; i++)
             {
                 var h = _hits[i];
                 if (h.distance >= best || !h.collider) continue;
-                if (skip >= 0 && _scene.IndexOf(h.collider.gameObject) == skip) continue;
+                if (Drives && IsDriven(_scene.IndexOf(h.collider.gameObject))) continue; // the moving pieces are not a surface
                 if (Picker.IsGhostCar(h.collider)) continue; // the replay's ghost car is not a surface
                 best = h.distance;
                 point = h.point;
@@ -634,10 +782,9 @@ namespace MapEditor.Editor
             var targetDoc = _snapTargetDoc;
             targets.Clear();
             targetDoc.Clear();
-            int skip = Drives ? _drivenIndex : -1;
             for (int i = 0; i < _s.Doc.Pieces.Count; i++)
             {
-                if (i == skip) continue; // never snap a piece to itself
+                if (IsDriven(i)) continue; // never snap a piece to itself, or to the rest of its group
                 var p = _s.Doc.Pieces[i];
                 var tb = TargetBox(i, p);
                 if (!tb.HasValue) continue;
@@ -776,8 +923,24 @@ namespace MapEditor.Editor
                     return PieceBounds(_pieceId, pos, rot, Vector3.one);
                 default:
                     if (!DrivingPiece) return null;
-                    var p = _s.Doc.Pieces[_drivenIndex];
-                    return PieceBounds(p.Piece, pos, rot, HostLevelAdapter.ToVec(p.Scale));
+                    if (!Group)
+                    {
+                        var p = _s.Doc.Pieces[_drivenIndex];
+                        return PieceBounds(p.Piece, pos, rot, HostLevelAdapter.ToVec(p.Scale));
+                    }
+                    Bounds? all = null;
+                    for (int k = 0; k < _drivenSet.Length; k++)
+                    {
+                        int i = _drivenSet[k];
+                        if (i < 0 || i >= _s.Doc.Pieces.Count) continue;
+                        var m = _s.Doc.Pieces[i];
+                        MemberPose(k, pos, rot, out var mp, out var mr);
+                        var b = PieceBounds(m.Piece, mp, mr, HostLevelAdapter.ToVec(m.Scale));
+                        if (!b.HasValue) continue;
+                        if (all.HasValue) { var x = all.Value; x.Encapsulate(b.Value); all = x; }
+                        else all = b;
+                    }
+                    return all;
             }
         }
 
@@ -809,6 +972,7 @@ namespace MapEditor.Editor
 
         private void OnSynced(EditChange c)
         {
+            _liveValid = false; // the scene may have put a driven object back at its document pose
             if (c.Kind == EditChangeKind.Updated) foreach (int i in c.Indexes) _boxCache.Remove(i);
             else if (c.Kind != EditChangeKind.MarkersChanged && c.Kind != EditChangeKind.MetaChanged) _boxCache.Clear();
             if (c.Kind == EditChangeKind.MarkersChanged)
@@ -938,7 +1102,7 @@ namespace MapEditor.Editor
             // A sphere drag commits once, on release (one undo step).
             if (driving && _userMoved && !_sphereOn && (!_modDown || _movedByInput) && !Same(_outPos, _outRot, _lastPos, _lastRot))
                 CommitDriven(_outPos, _outRot);
-            if (driving) PoseLive(_drivenIndex, _shownPos, _shownRot); // only the visual eases
+            if (driving) PoseDrivenLive(); // only the visual eases
 
             if (_mode == CursorMode.MarkerStart || _mode == CursorMode.MarkerFinish)
             {
@@ -951,17 +1115,56 @@ namespace MapEditor.Editor
             }
         }
 
+        // One piece: a SetPose. Several: one Batch of SetPoses (every member follows the primary about the pivot).
+        // Consecutive commits of the same shape merge (EditSession.MergeWindow).
         private void CommitDriven(Vector3 pos, Quaternion rot)
         {
-            var piece = _s.Doc.Pieces[_drivenIndex];
-            var before = new Pose { Pos = piece.Pos, Rot = piece.Rot }; // SetPose copies
-            var after = new Pose { Pos = ToArr(pos), Rot = ToArr(rot) };
+            if (!Group)
+            {
+                var piece = _s.Doc.Pieces[_drivenIndex];
+                var before = new Pose { Pos = piece.Pos, Rot = piece.Rot }; // SetPose copies
+                var after = new Pose { Pos = ToArr(pos), Rot = ToArr(rot) };
+                _lastPos = pos;
+                _lastRot = rot;
+                if (_memberLastPos.Length == 1) { _memberLastPos[0] = pos; _memberLastRot[0] = rot; }
+                _s.Execute(new SetPose(_drivenIndex, before, after));
+                return;
+            }
+            int n = _drivenSet.Length;
+            var befores = new Pose[n];
+            var afters = new Pose[n];
+            for (int k = 0; k < n; k++)
+            {
+                var piece = _s.Doc.Pieces[_drivenSet[k]];
+                MemberPose(k, pos, rot, out var mp, out var mr);
+                befores[k] = new Pose { Pos = piece.Pos, Rot = piece.Rot };
+                afters[k] = new Pose { Pos = ToArr(mp), Rot = ToArr(mr) };
+                _memberLastPos[k] = mp;
+                _memberLastRot[k] = mr;
+            }
             _lastPos = pos;
             _lastRot = rot;
-            _s.Execute(new SetPose(_drivenIndex, before, after)); // consecutive moves merge (EditSession.MergeWindow)
+            _s.Execute(GroupEdits.SetPoses(_drivenSet, befores, afters));
         }
 
-        // MoveSelected: the sphere drag so far goes to the document now, as one SetPose.
+        // The driven live objects show the eased pose (the group: each member placed from the primary's shown pose).
+        private void PoseDrivenLive()
+        {
+            if (!Group) { PoseLive(_drivenIndex, _shownPos, _shownRot); return; }
+            if (_liveValid && Same(_shownPos, _shownRot, _liveShownPos, _liveShownRot)) return;
+            for (int k = 0; k < _drivenSet.Length; k++)
+            {
+                int i = _drivenSet[k];
+                if (i < 0 || i >= _s.Doc.Pieces.Count) continue;
+                MemberPose(k, _shownPos, _shownRot, out var mp, out var mr);
+                PoseLive(i, mp, mr);
+            }
+            _liveShownPos = _shownPos;
+            _liveShownRot = _shownRot;
+            _liveValid = true;
+        }
+
+        // Select: the sphere drag so far goes to the document now, as one commit.
         private void CommitDragNow()
         {
             bool driving = DrivingPiece;
@@ -979,7 +1182,7 @@ namespace MapEditor.Editor
 
         private void Place()
         {
-            if (Drives) return;
+            if (SelectTool) return;
             if (_mode == CursorMode.Place)
             {
                 if (string.IsNullOrEmpty(_pieceId) || !_cat.TryGet(_pieceId, out _)) { Plugin.Log.LogWarning("[Editor] place: no current piece"); return; }
@@ -1020,6 +1223,7 @@ namespace MapEditor.Editor
                     return CentrePivot.LocalCentre(_cat, _pieceId, Vector3.one);
                 default:
                     if (!DrivingPiece) return Vector3.zero;
+                    if (Group) return _groupCentre; // the group pivot: turns go about it
                     var p = _s.Doc.Pieces[_drivenIndex];
                     return CentrePivot.LocalCentre(_cat, p.Piece, HostLevelAdapter.ToVec(p.Scale));
             }
@@ -1053,7 +1257,7 @@ namespace MapEditor.Editor
             Plugin.Log.LogInfo($"[Editor] rotation sphere on (radius {radius:0.0} m): hold Grab and move to rotate");
         }
 
-        /// <summary>Obstacle.DisableRotation (Obstacle.cs:1178-1191). In MoveSelected the drag commits right away (one undo step).</summary>
+        /// <summary>Obstacle.DisableRotation (Obstacle.cs:1178-1191). In Select the drag commits right away (one undo step).</summary>
         private void EndSphere()
         {
             if (!_sphereOn) return;
@@ -1405,14 +1609,19 @@ namespace MapEditor.Editor
 
         // ------------------------------------------------------------ helpers
 
-        // The driven piece's live object shows the eased pose; when it stops being driven it goes back to the
-        // document pose (any snap still waiting on a modifier is dropped).
+        // The driven pieces' live objects show the eased pose; when they stop being driven they go back to their
+        // document poses (any snap still waiting on a modifier is dropped).
         private void ReleaseDriven()
         {
-            int i = _drivenIndex;
-            if (i < 0 || i >= _s.Doc.Pieces.Count) return;
-            var p = _s.Doc.Pieces[i];
-            PoseLive(i, HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot));
+            _liveValid = false;
+            foreach (int i in _drivenSet) Restore(i); // Seed sets _drivenSet with _drivenIndex
+
+            void Restore(int i)
+            {
+                if (i < 0 || i >= _s.Doc.Pieces.Count) return;
+                var p = _s.Doc.Pieces[i];
+                PoseLive(i, HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot));
+            }
         }
 
         private void PoseLive(int index, Vector3 pos, Quaternion rot)

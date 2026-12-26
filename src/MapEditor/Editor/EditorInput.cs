@@ -76,6 +76,10 @@ namespace MapEditor.Editor
         public bool Paste => Key(k => Ctrl(k) && k.vKey.wasPressedThisFrame);
         public bool Duplicate => Key(k => Ctrl(k) && k.dKey.wasPressedThisFrame);
         public bool Delete => Key(k => k.deleteKey.wasPressedThisFrame);
+        /// <summary>Ctrl+A this frame: select every piece. Never while a text field has focus.</summary>
+        public bool SelectAll => Key(k => Ctrl(k) && k.aKey.wasPressedThisFrame);
+        /// <summary>Ctrl held (keyboard): a click toggles a piece in or out of the selection.</summary>
+        public bool CtrlHeld => Key(Ctrl);
         public bool Save => Key(k => Ctrl(k) && k.sKey.wasPressedThisFrame);
         /// <summary>G: toggle grid snap (the spec's key; same as the map panel's Grid button). Not with Ctrl.</summary>
         public bool ToggleGrid => Key(k => k.gKey.wasPressedThisFrame && !Ctrl(k));
@@ -83,7 +87,7 @@ namespace MapEditor.Editor
         public bool ClearTrail => Key(k => k.backspaceKey.wasPressedThisFrame && !Ctrl(k)); // clears the replay (E8: no trail)
         /// <summary>B: toggle the scale tool (E8). Not with Ctrl.</summary>
         public bool ScaleTogglePressed => Key(k => k.bKey.wasPressedThisFrame && !Ctrl(k));
-        /// <summary>Escape: deselect and go back to Place (E8); also cancels a scale drag. The game does nothing with it here (spike §1).</summary>
+        /// <summary>Escape: clear the selection; also cancels a scale drag. The game does nothing with it here (spike §1).</summary>
         public bool EscapePressed => Key(k => k.escapeKey.wasPressedThisFrame);
         /// <summary>LMB held (scale handle drag).</summary>
         public bool ClickHeld => !_uiHasTextFocus && Mouse.current != null && Mouse.current.leftButton.isPressed;
