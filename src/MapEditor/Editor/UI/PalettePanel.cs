@@ -7,6 +7,7 @@ using MapEditor.Format.Catalog;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UObject = UnityEngine.Object;
 
@@ -25,7 +26,8 @@ namespace MapEditor.Editor.UI
         public const int MaxCards = 120, MaxRows = 400;
         private const float CardAspect = 150f / 116f;
         private const float Pad = 8, HeaderH = 30, SearchH = 30, OptionsH = 30, TreeH = 250, InfoH = 22, Gap = 6;
-        private static readonly float[] ScrollSensitivity = { 10, 20, 35, 55, 80 };
+        // Pixels moved per mouse-wheel notch, by Scroll speed 1-5 (the ScrollRect's own wheel scrolling is off).
+        private static readonly float[] ScrollStep = { 20, 40, 70, 110, 160 };
         private const float SearchDebounce = 0.2f;
 
         private readonly RectTransform _panel, _body, _treeContent, _gridContent, _gridViewport;
@@ -34,6 +36,7 @@ namespace MapEditor.Editor.UI
         private readonly GridLayoutGroup _grid;
         private readonly TextMeshProUGUI _columnsValue, _speedValue;
         private readonly Button _expandButton;
+        private readonly RectTransform _expandArrow;
         private float _width = Width;
         private readonly TextMeshProUGUI _info;
         private readonly RectTransform _collapseArrow;
@@ -92,18 +95,21 @@ namespace MapEditor.Editor.UI
             UiKit.Size(UiKit.Rect(options.transform, "Gap").gameObject, 8, -1);
             _speedValue = Stepper(options.transform, "Scroll", Plugin.PaletteScrollSpeed, 1, 5);
             UiKit.Size(UiKit.Rect(options.transform, "Space").gameObject, 0, -1, 1);
-            _expandButton = UiKit.Button(options.transform, "Expand", () =>
+            _expandButton = UiKit.Button(options.transform, "", () =>
             {
                 Plugin.PaletteExpanded.Value = !Plugin.PaletteExpanded.Value;
                 ApplyOptions();
-            }, 70, OptionsH, 15);
+            }, 36, OptionsH, 15);
+            _expandArrow = UiKit.Arrow(_expandButton.transform, 12, UiKit.ArrowRight, UiKit.TextColor); // > expand, < contract
 
             _treeContent = UiKit.Scroll(_body, "Tree", out _treeScroll);
+            _treeScroll.gameObject.AddComponent<WheelStep>();
             UiKit.Column(_treeContent.gameObject, 1, 2);
 
             _info = UiKit.Text(_body, "", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
 
             _gridContent = UiKit.Scroll(_body, "Cards", out _gridScroll);
+            _gridScroll.gameObject.AddComponent<WheelStep>();
             _gridViewport = _gridScroll.viewport;
             _grid = _gridContent.gameObject.AddComponent<GridLayoutGroup>();
             _grid.spacing = new Vector2(8, 8);
@@ -140,8 +146,10 @@ namespace MapEditor.Editor.UI
 
             _columnsValue.text = columns.ToString();
             _speedValue.text = speed.ToString();
-            UiKit.SetOn(_expandButton, expanded);
-            _treeScroll.scrollSensitivity = _gridScroll.scrollSensitivity = ScrollSensitivity[speed - 1];
+            if (_expandArrow) _expandArrow.localEulerAngles = new Vector3(0, 0, expanded ? 180f : UiKit.ArrowRight);
+            _treeScroll.scrollSensitivity = _gridScroll.scrollSensitivity = 0f;
+            foreach (var w in new[] { _treeScroll.GetComponent<WheelStep>(), _gridScroll.GetComponent<WheelStep>() })
+                if (w) w.Pixels = ScrollStep[speed - 1];
 
             _width = expanded ? 2 * Width : Width;
             if (!_collapsed) _panel.offsetMax = new Vector2(8 + _width, _panel.offsetMax.y);
@@ -672,6 +680,35 @@ namespace MapEditor.Editor.UI
             while (_lru.Last != null) Drop(_lru.Last);
             if (_target) { _target.Release(); UObject.Destroy(_target); }
             if (_cam) UObject.Destroy(_cam.gameObject);
+        }
+    }
+
+    /// <summary>
+    /// Mouse wheel on a palette list: a fixed number of pixels per notch, whatever the input module reports as the
+    /// wheel delta (the ScrollRect's own sensitivity scales that raw delta, which jumped from top to bottom).
+    /// </summary>
+    internal sealed class WheelStep : MonoBehaviour, IScrollHandler
+    {
+        public float Pixels = 70f;
+        private ScrollRect _sr;
+
+        private void Awake() => _sr = GetComponent<ScrollRect>();
+
+        public void OnScroll(PointerEventData e)
+        {
+            try
+            {
+                if (!_sr || !_sr.content || !_sr.viewport) return;
+                float d = e.scrollDelta.y;
+                if (Mathf.Approximately(d, 0f)) return;
+                var c = _sr.content;
+                float max = Mathf.Max(0f, c.rect.height - _sr.viewport.rect.height);
+                var p = c.anchoredPosition;
+                p.y = Mathf.Clamp(p.y - Mathf.Sign(d) * Pixels, 0f, max);
+                c.anchoredPosition = p;
+                _sr.StopMovement();
+            }
+            catch (System.Exception ex) { Plugin.Log.LogError("[Editor] palette wheel scroll failed: " + ex); }
         }
     }
 }

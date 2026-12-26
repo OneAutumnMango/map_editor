@@ -55,7 +55,7 @@ An options row sits under the palette header: `Columns − N +` · `Scroll − N
 - **Columns:** 2 to 6, default 3.
   - The card width is fitted to the grid's width: `(gridWidth − padding − spacing·(n−1)) / n`.
   - The card height keeps today's ratio (150 / 116). The thumbnail size follows the card width.
-- **Scroll speed:** 5 steps, default 3. Steps map to `ScrollRect.scrollSensitivity` values 10, 20, 35, 55 and 80. It applies to both the card grid's ScrollRect and the tree's.
+- **Scroll speed:** 5 steps, default 3. Each mouse-wheel notch moves the list 20, 40, 70, 110 or 160 pixels (the ScrollRect's own wheel scrolling is off, because it scaled the raw wheel delta and jumped from top to bottom). It applies to both the card grid and the tree. The Expand button shows an arrow: > to expand, < to contract.
 - **Expand:** a toggle, off by default.
   - Off: today's layout, with the tree (250 px) above the grid in a 410 px-wide panel.
   - On: the panel is `2 × Width` wide. The tree takes the left column at full panel height (below header, search and options). The card grid takes the right column at the same height.
