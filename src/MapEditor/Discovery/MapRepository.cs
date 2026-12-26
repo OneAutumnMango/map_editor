@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using BepInEx;
-using Game.Levels;
 using MapEditor.Format;
+using MapEditor.Menu;
 
 namespace MapEditor.Discovery
 {
@@ -43,7 +43,7 @@ namespace MapEditor.Discovery
             try { Directory.CreateDirectory(userDir); }
             catch (Exception e) { Plugin.Log.LogWarning($"Could not create the user maps folder '{userDir}': {e.Message}"); }
 
-            var levels = LevelManager.instance != null ? LevelManager.instance.levels : null;
+            var levels = CustomLevels.Stock();
             HostsVerified = levels != null && levels.Length > 0;
             Func<string, bool> hostExists = name =>
             {

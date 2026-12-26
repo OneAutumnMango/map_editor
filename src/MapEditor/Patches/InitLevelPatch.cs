@@ -243,12 +243,8 @@ namespace MapEditor.Patches
 
         private static string LevelNameForScene(string scene)
         {
-            var levels = LevelManager.instance != null ? LevelManager.instance.levels : null;
-            if (levels != null)
-                foreach (var l in levels)
-                    if (l != null && !string.IsNullOrEmpty(l.sceneName) && Path.GetFileNameWithoutExtension(l.sceneName) == scene)
-                        return l.name;
-            return scene;
+            var l = Menu.CustomLevels.StockForScene(scene);
+            return l != null ? l.name : scene;
         }
     }
 }

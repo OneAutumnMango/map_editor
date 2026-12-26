@@ -207,7 +207,7 @@ namespace MapEditor.Editor
 
         private static Func<string, bool> HostExists()
         {
-            var levels = LevelManager.instance != null ? LevelManager.instance.levels : null;
+            var levels = Menu.CustomLevels.Stock();
             if (levels == null || levels.Length == 0) return null; // not known: accept, as the repository does
             return name => levels.Any(l => l != null && l.name == name);
         }

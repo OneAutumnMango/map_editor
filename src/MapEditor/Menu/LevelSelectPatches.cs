@@ -1,0 +1,84 @@
+using System;
+using Game;
+using Game.Levels;
+using HarmonyLib;
+using MapEditor.Patches;
+using Menus;
+using Unity.Netcode;
+
+namespace MapEditor.Menu
+{
+    /// <summary>A new LevelManager starts with the stock list: add the map entries.</summary>
+    [HarmonyPatch(typeof(LevelManager), "Awake")]
+    internal static class LevelManagerAwakePatch
+    {
+        private static void Postfix(LevelManager __instance)
+        {
+            if (LevelManager.instance != __instance) return; // a duplicate that destroys itself
+            try { CustomLevels.Sync("level manager created"); }
+            catch (Exception e) { Plugin.Log.LogError($"Adding the maps to the level select failed: {e}"); }
+        }
+    }
+
+    /// <summary>
+    /// Refreshes the map entries right before the level select builds its list (maps saved since, or a client
+    /// session that must see the stock list only). The list is not changed while the level select is shown.
+    /// </summary>
+    [HarmonyPatch(typeof(LevelSelect), nameof(LevelSelect.FocusUi))]
+    internal static class LevelSelectFocusPatch
+    {
+        private static void Prefix()
+        {
+            try { CustomLevels.Sync("level select opened"); }
+            catch (Exception e) { Plugin.Log.LogError($"Refreshing the maps in the level select failed: {e}"); }
+        }
+    }
+
+    /// <summary>
+    /// The level select picked a level (host and clients both get here). On the host a map entry becomes the
+    /// <see cref="InitLevelPatch.PendingMap"/> (announced to clients by MapSync) and its stock host level is selected
+    /// in its place, so the game starts and names the host level everywhere; a stock level clears the map.
+    /// </summary>
+    [HarmonyPatch(typeof(GameManager), nameof(GameManager.SelectLevel), typeof(Level))]
+    internal static class SelectLevelPatch
+    {
+        private static void Prefix(ref Level level)
+        {
+            try
+            {
+                var nm = NetworkManager.Singleton;
+                bool server = nm != null && nm.IsServer;
+                if (CustomLevels.TryGetMap(level, out var entry))
+                {
+                    var host = CustomLevels.StockHost(entry.Doc.Host);
+                    if (host == null) { Plugin.Log.LogError($"Map '{entry.Doc.Id}': host level '{entry.Doc.Host}' not found"); return; }
+                    level = host;
+                    if (server) SetMap(entry.Doc, $"map '{entry.Doc.Id}' selected (host level '{host.name}')");
+                }
+                else if (level != null && server && !EditorLauncher.Busy)
+                    SetMap(null, $"stock level '{level.name}' selected");
+            }
+            catch (Exception e) { Plugin.Log.LogError($"Level selection hook failed: {e}"); }
+        }
+
+        private static void SetMap(Format.MapDocument doc, string why)
+        {
+            if (ReferenceEquals(InitLevelPatch.PendingMap, doc)) return;
+            if (doc == null && InitLevelPatch.PendingMap == null) return;
+            InitLevelPatch.PendingMap = doc;
+            Plugin.Log.LogInfo(why);
+            Network.MapSync.OnLocalMapChanged();
+        }
+    }
+
+    /// <summary>Back at the main menu nothing is selected: the next race plays stock unless a map is picked.</summary>
+    [HarmonyPatch(typeof(MainMenu), "Awake")]
+    internal static class MainMenuClearMapPatch
+    {
+        private static void Postfix(MainMenu __instance)
+        {
+            if (MainMenu.instance != __instance) return;
+            InitLevelPatch.PendingMap = null;
+        }
+    }
+}

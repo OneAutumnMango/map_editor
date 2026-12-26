@@ -147,7 +147,7 @@ namespace MapEditor.Catalog
                 else
                 {
                     var seenScenes = new HashSet<string>();
-                    foreach (var level in lm.levels)
+                    foreach (var level in Menu.CustomLevels.Stock())
                     {
                         if (level == null || string.IsNullOrEmpty(level.sceneName) || !seenScenes.Add(level.sceneName)) continue;
                         if (!MainMenuLoaded) { abortReason = "main menu was left"; break; }

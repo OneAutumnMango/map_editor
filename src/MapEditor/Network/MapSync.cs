@@ -670,7 +670,7 @@ namespace MapEditor.Network
 
         private static bool HostExists(string name)
         {
-            var levels = LevelManager.instance != null ? LevelManager.instance.levels : null;
+            var levels = Menu.CustomLevels.Stock();
             if (levels == null || levels.Length == 0) return true;
             foreach (var l in levels)
                 if (l != null && l.name == name) return true;

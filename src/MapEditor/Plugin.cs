@@ -83,8 +83,7 @@ namespace MapEditor
             }
         }
 
-        private static bool LevelsKnown() =>
-            LevelManager.instance != null && LevelManager.instance.levels != null && LevelManager.instance.levels.Length > 0;
+        private static bool LevelsKnown() => Menu.CustomLevels.Stock()?.Length > 0;
 
         /// <summary>
         /// BepInEx 6 has no config file watcher, so edits to the cfg are only seen after an explicit Reload. Reload
