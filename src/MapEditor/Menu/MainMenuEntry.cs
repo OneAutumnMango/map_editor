@@ -1,0 +1,445 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Game.Levels;
+using HarmonyLib;
+using MapEditor.Discovery;
+using MapEditor.Editor.UI;
+using MapEditor.Format;
+using MapEditor.Format.Editing;
+using Menus;
+using TMPro;
+using UI;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.Localization.Components;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace MapEditor.Menu
+{
+    /// <summary>
+    /// The main menu's entry to the editor: a <c>MAP EDITOR</c> button copied from the game's Play button (placed right
+    /// after it), and a Map Editor panel copied from the game-mode panel. The panel lists New map and the maps (Maps
+    /// view), or the stock levels to start a new map on (Hosts view), 5 rows per page plus More…, and calls
+    /// <see cref="EditorLauncher.Launch"/>. Every step is guarded: a failure here leaves the stock menu working.
+    /// </summary>
+    internal static class MainMenuEntry
+    {
+        internal enum View { Maps, Hosts }
+
+        private const int PageSize = 5;
+
+        private static MainMenu _menu;
+        private static CustomButton _button;
+        private static GameObject _panel;
+        private static CustomButton _template;
+        private static CustomButton _back;
+        private static CustomButton _origBack;
+        private static TMP_Text _description;
+        private static Vector2 _rowOffset;
+        private static View _view;
+        private static readonly List<GameObject> Rows = new List<GameObject>();
+        private static bool _loggedHierarchy;
+
+        /// <summary>True while our panel is shown.</summary>
+        internal static bool PanelActive => _panel && _panel.activeInHierarchy;
+
+        internal static void Build(MainMenu menu)
+        {
+            _menu = menu;
+            _button = null; _panel = null; _template = null; _back = null; _origBack = null; _description = null;
+            Rows.Clear();
+
+            if (!_loggedHierarchy)
+            {
+                _loggedHierarchy = true;
+                try
+                {
+                    if (menu.playButton) LogHierarchy(menu.playButton.transform.parent, "playButton parent");
+                    if (menu.gameModesPanel) LogHierarchy(menu.gameModesPanel.transform, "gameModesPanel");
+                }
+                catch (Exception e) { Plugin.Log.LogError($"[Menu] hierarchy log failed: {e}"); }
+            }
+
+            if (!menu.playButton || !menu.gameModesPanel || !menu.mainOptionPanel)
+            {
+                Plugin.Log.LogError("[Menu] MainMenu.playButton, gameModesPanel or mainOptionPanel is missing: no Map Editor button");
+                return;
+            }
+
+            // The panel first: without a usable panel, no button.
+            if (!BuildPanel(menu)) return;
+            BuildButton(menu);
+        }
+
+        private static bool BuildPanel(MainMenu menu)
+        {
+            var src = menu.gameModesPanel;
+            bool wasActive = src.activeSelf;
+            src.SetActive(false); // the copy starts inactive, so nothing in it wakes up before it is stripped
+            try { _panel = Object.Instantiate(src, src.transform.parent); }
+            finally { src.SetActive(wasActive); }
+            _panel.name = "MapEditorPanel";
+            _panel.SetActive(false);
+
+            var root = src.transform;
+            _template = CopyOf<CustomButton>(root, menu.classicModeButton, "classicModeButton");
+            _back = CopyOf<CustomButton>(root, menu.gameModeBackButton, "gameModeBackButton");
+            if (!_template || !_back)
+            {
+                Plugin.Log.LogError("[Menu] the game-mode panel copy has no Classic or Back button: no Map Editor button");
+                Object.Destroy(_panel);
+                _panel = null;
+                return false;
+            }
+            _origBack = menu.gameModeBackButton;
+            _description = CopyOf<TMP_Text>(root, menu.gameModeDescriptionLabel, "gameModeDescriptionLabel");
+
+            DestroyCopy(CopyOf<CustomButton>(root, menu.timeTrialModeButton, "timeTrialModeButton"));
+            DestroyCopy(CopyOf<CustomButton>(root, menu.tutorialModeButton, "tutorialModeButton"));
+            DestroyCopy(CopyOf<Transform>(root, menu.tutorialModeHighlight ? menu.tutorialModeHighlight.transform : null, "tutorialModeHighlight"));
+
+            StripLocalization(_back);
+            StripLocalization(_template);
+            if (_description) DestroyLocalizeEvents(_description.gameObject);
+            _back.onSubmit = new UnityEvent();
+            _back.onSubmit.AddListener(OnBack);
+            _template.gameObject.SetActive(false); // the row prototype
+
+            var classic = menu.classicModeButton ? menu.classicModeButton.transform as RectTransform : null;
+            var timeTrial = menu.timeTrialModeButton ? menu.timeTrialModeButton.transform as RectTransform : null;
+            _rowOffset = classic && timeTrial ? timeTrial.anchoredPosition - classic.anchoredPosition : new Vector2(0, -100);
+            Plugin.Log.LogInfo($"[Menu] Map Editor panel built (row offset {_rowOffset}, layout group: {(_template.transform.parent ? _template.transform.parent.GetComponent<LayoutGroup>()?.GetType().Name ?? "none" : "none")})");
+            return true;
+        }
+
+        private static void BuildButton(MainMenu menu)
+        {
+            var play = menu.playButton;
+            var go = play.gameObject;
+            bool wasActive = go.activeSelf;
+            go.SetActive(false);
+            GameObject copy;
+            try { copy = Object.Instantiate(go, go.transform.parent); }
+            finally { go.SetActive(wasActive); }
+            copy.name = "MapEditorButton";
+            copy.transform.SetSiblingIndex(play.transform.GetSiblingIndex() + 1);
+
+            _button = copy.GetComponent<CustomButton>();
+            StripLocalization(_button);
+            SetLabel(_button, "MAP EDITOR");
+            _button.onSubmit = new UnityEvent();
+            _button.onSubmit.AddListener(() =>
+            {
+                try
+                {
+                    ShowPanel(View.Maps);
+                    PlaySfx("PlayValidatePhase1Sfx");
+                }
+                catch (Exception e) { Plugin.Log.LogError($"[Menu] MAP EDITOR button failed: {e}"); }
+            });
+
+            var nav = play.navigation;
+            if (nav.mode == Navigation.Mode.Explicit)
+            {
+                var oldDown = nav.selectOnDown;
+                nav.selectOnDown = _button;
+                play.navigation = nav;
+
+                var ours = _button.navigation;
+                ours.mode = Navigation.Mode.Explicit;
+                ours.selectOnUp = play;
+                ours.selectOnDown = oldDown;
+                _button.navigation = ours;
+
+                if (oldDown)
+                {
+                    var n = oldDown.navigation;
+                    n.selectOnUp = _button;
+                    oldDown.navigation = n;
+                }
+            }
+            copy.SetActive(true);
+            Plugin.Log.LogInfo($"[Menu] MAP EDITOR button added after Play (navigation {nav.mode})");
+        }
+
+        /// <summary>Shows our panel in <paramref name="view"/> at <paramref name="page"/> (wraps), rebuilding its rows.</summary>
+        internal static void ShowPanel(View view, int page = 0)
+        {
+            try
+            {
+                if (!_panel || !_template || !_back || !_menu) return;
+                _view = view;
+                if (_menu.eventSystem) _menu.eventSystem.SetSelectedGameObject(null);
+                _menu.mainOptionPanel.SetActive(false);
+                _panel.SetActive(true);
+                RefreshBackLabel();
+
+                foreach (var r in Rows)
+                    if (r) { r.SetActive(false); Object.Destroy(r); }
+                Rows.Clear();
+                if (_description) _description.text = "";
+
+                var rows = new List<CustomButton>();
+                if (view == View.Maps)
+                {
+                    rows.Add(MakeRow(rows.Count, "NEW MAP", "Start an empty map on a level of your choice", () => ShowPanel(View.Hosts)));
+                    var maps = (MapRepository.Instance?.Maps ?? (IReadOnlyList<MapEntry>)new List<MapEntry>())
+                        .Where(m => m?.Doc != null && CustomLevels.StockHost(m.Doc.Host) != null)
+                        .OrderBy(m => m.Doc.Name ?? m.Doc.Id, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    var slice = MenuLists.Page(maps.Count, PageSize, page);
+                    for (int i = 0; i < slice.Length; i++)
+                    {
+                        var entry = maps[slice.Start + i];
+                        var doc = entry.Doc;
+                        rows.Add(MakeRow(rows.Count, string.IsNullOrWhiteSpace(doc.Name) ? doc.Id : doc.Name,
+                            $"{doc.Name} — level {doc.Host}, {doc.Pieces?.Count ?? 0} pieces",
+                            () => Open(entry, CustomLevels.StockHost(entry.Doc.Host))));
+                    }
+                    if (slice.HasMore) rows.Add(MoreRow(rows.Count, view, slice));
+                }
+                else
+                {
+                    var stock = CustomLevels.Stock();
+                    if (stock == null)
+                        Toast.Show("The level list is not ready yet", 5);
+                    else
+                    {
+                        var hosts = stock.Where(l => l != null).OrderBy(l => l.name, StringComparer.OrdinalIgnoreCase).ToList();
+                        var slice = MenuLists.Page(hosts.Count, PageSize, page);
+                        for (int i = 0; i < slice.Length; i++)
+                        {
+                            var level = hosts[slice.Start + i];
+                            rows.Add(MakeRow(rows.Count, level.name, $"Build a new map on {level.name}", () => Open(null, level)));
+                        }
+                        if (slice.HasMore) rows.Add(MoreRow(rows.Count, view, slice));
+                    }
+                }
+
+                // Explicit up/down chain through the rows and Back, wrapping.
+                var chain = new List<Selectable>(rows) { _back };
+                for (int i = 0; i < chain.Count; i++)
+                {
+                    var n = chain[i].navigation;
+                    n.mode = Navigation.Mode.Explicit;
+                    n.selectOnUp = chain[(i - 1 + chain.Count) % chain.Count];
+                    n.selectOnDown = chain[(i + 1) % chain.Count];
+                    chain[i].navigation = n;
+                }
+
+                Select(rows.Count > 0 ? rows[0] : _back);
+            }
+            catch (Exception e) { Plugin.Log.LogError($"[Menu] showing the Map Editor panel failed: {e}"); }
+        }
+
+        private static CustomButton MoreRow(int index, View view, PageSlice slice)
+        {
+            int next = slice.Page + 1;
+            return MakeRow(index, "MORE…", $"Page {next % slice.PageCount + 1} of {slice.PageCount}", () => ShowPanel(view, next));
+        }
+
+        private static CustomButton MakeRow(int index, string label, string description, Action onSubmit)
+        {
+            var parent = _template.transform.parent;
+            var go = Object.Instantiate(_template.gameObject, parent); // the template is inactive: so is the copy
+            go.name = "MapEditorRow" + index;
+            if (parent && parent.GetComponent<LayoutGroup>())
+                go.transform.SetSiblingIndex(_template.transform.GetSiblingIndex() + 1 + index);
+            else if (go.transform is RectTransform rt && _template.transform is RectTransform trt)
+                rt.anchoredPosition = trt.anchoredPosition + index * _rowOffset;
+
+            var b = go.GetComponent<CustomButton>();
+            b.useLocalizationString = false;
+            b.labelContent = null;
+            SetLabel(b, label);
+            b.onSubmit = new UnityEvent();
+            b.onSubmit.AddListener(() =>
+            {
+                try { onSubmit(); }
+                catch (Exception e) { Plugin.Log.LogError($"[Menu] row '{label}' failed: {e}"); }
+            });
+            b.onEnter = new UnityEvent();
+            b.onEnter.AddListener(() =>
+            {
+                try { if (_description) _description.text = description; }
+                catch (Exception e) { Plugin.Log.LogError($"[Menu] row description failed: {e}"); }
+            });
+            go.SetActive(true);
+            Rows.Add(go);
+            return b;
+        }
+
+        private static void Open(MapEntry entry, Level host)
+        {
+            string reason;
+            try { reason = EditorLauncher.Launch(entry, host); }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Menu] launching the editor failed: {e}");
+                reason = e.Message;
+            }
+            if (reason != null) Toast.Show($"Can't open the map editor: {reason}", 5);
+        }
+
+        private static void OnBack()
+        {
+            try { GoBack(); }
+            catch (Exception e) { Plugin.Log.LogError($"[Menu] Back failed: {e}"); }
+        }
+
+        /// <summary>Hosts → Maps; Maps → main menu (our button selected). Returns false when our panel is not shown.</summary>
+        internal static bool GoBack()
+        {
+            if (!PanelActive) return false;
+            if (_view == View.Hosts)
+                ShowPanel(View.Maps);
+            else
+            {
+                foreach (var r in Rows)
+                    if (r) { r.SetActive(false); Object.Destroy(r); }
+                Rows.Clear();
+                if (_menu.eventSystem) _menu.eventSystem.SetSelectedGameObject(null);
+                _panel.SetActive(false);
+                _menu.mainOptionPanel.SetActive(true);
+                if (_button) Select(_button);
+            }
+            PlaySfx("PlayCancelSfx");
+            return true;
+        }
+
+        private static void Select(CustomButton b)
+        {
+            b.useSounds = false;
+            b.Select();
+            b.useSounds = true;
+        }
+
+        private static void PlaySfx(string method)
+        {
+            try { AccessTools.Method(typeof(MainMenu), method)?.Invoke(_menu, null); }
+            catch (Exception e) { Plugin.Log.LogWarning($"[Menu] {method} failed: {e.Message}"); }
+        }
+
+        // Back keeps the game's own label: the original's current text, else its localized string.
+        private static void RefreshBackLabel()
+        {
+            try
+            {
+                var text = _origBack ? LabelOf(_origBack)?.text : null;
+                if (string.IsNullOrWhiteSpace(text) && _origBack && _origBack.labelContent != null && !_origBack.labelContent.IsEmpty)
+                    text = _origBack.labelContent.GetLocalizedString();
+                if (!string.IsNullOrWhiteSpace(text)) SetLabel(_back, text);
+                else if (string.IsNullOrWhiteSpace(LabelOf(_back)?.text)) SetLabel(_back, "BACK");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning($"[Menu] Back label: {e.Message}"); }
+        }
+
+        private static TMP_Text LabelOf(CustomButton b) =>
+            b.label ? b.label : b.GetComponentInChildren<TMP_Text>(true);
+
+        private static void SetLabel(CustomButton b, string text)
+        {
+            var label = LabelOf(b);
+            if (label) label.text = text;
+        }
+
+        private static void StripLocalization(CustomButton b)
+        {
+            DestroyLocalizeEvents(b.gameObject);
+            b.useLocalizationString = false;
+            b.labelContent = null;
+        }
+
+        // Immediate: the copy is activated in this frame, and a LocalizeStringEvent left until the end of the frame
+        // would write the game's string over ours.
+        private static void DestroyLocalizeEvents(GameObject go)
+        {
+            foreach (var e in go.GetComponentsInChildren<LocalizeStringEvent>(true))
+                Object.DestroyImmediate(e);
+        }
+
+        private static void DestroyCopy(Component c)
+        {
+            if (c) Object.Destroy(c.gameObject);
+        }
+
+        /// <summary>The copy, under our panel, of <paramref name="original"/> (found by its path under <paramref name="root"/>).</summary>
+        private static T CopyOf<T>(Transform root, Component original, string what) where T : Component
+        {
+            if (!original) { Plugin.Log.LogWarning($"[Menu] MainMenu.{what} is not set"); return null; }
+            var path = PathUnder(root, original.transform);
+            if (path == null) { Plugin.Log.LogWarning($"[Menu] MainMenu.{what} is not inside gameModesPanel"); return null; }
+            var t = path.Length == 0 ? _panel.transform : _panel.transform.Find(path);
+            var c = t ? t.GetComponent<T>() : null;
+            if (!c) Plugin.Log.LogWarning($"[Menu] the copy of MainMenu.{what} ('{path}') was not found");
+            return c;
+        }
+
+        private static string PathUnder(Transform root, Transform t)
+        {
+            var parts = new List<string>();
+            for (var cur = t; cur; cur = cur.parent)
+            {
+                if (cur == root) { parts.Reverse(); return string.Join("/", parts); }
+                parts.Add(cur.name);
+            }
+            return null;
+        }
+
+        private static void LogHierarchy(Transform root, string what)
+        {
+            if (!root) { Plugin.Log.LogInfo($"[Menu] hierarchy of {what}: missing"); return; }
+            var sb = new StringBuilder();
+            sb.Append($"[Menu] hierarchy of {what}:");
+            Walk(root, root.name, 0, sb);
+            foreach (var line in sb.ToString().Split('\n'))
+                Plugin.Log.LogInfo(line);
+        }
+
+        private static void Walk(Transform t, string path, int depth, StringBuilder sb)
+        {
+            var comps = t.GetComponents<Component>().Where(c => c).Select(c => c.GetType().Name);
+            sb.Append($"\n[Menu]   {path} active={t.gameObject.activeSelf} [{string.Join(", ", comps)}]");
+            if (t is RectTransform rt) sb.Append($" pos={rt.anchoredPosition} size={rt.sizeDelta}");
+            var lg = t.GetComponent<LayoutGroup>();
+            if (lg) sb.Append($" layout={lg.GetType().Name}");
+            var sel = t.GetComponent<Selectable>();
+            if (sel) sb.Append($" nav={sel.navigation.mode}");
+            if (depth >= 4) return;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                var c = t.GetChild(i);
+                Walk(c, path + "/" + c.name, depth + 1, sb);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(MainMenu), "Awake")]
+    internal static class MainMenuAwakePatch
+    {
+        private static void Postfix(MainMenu __instance)
+        {
+            if (MainMenu.instance != __instance) return; // a duplicate that destroys itself
+            try { MainMenuEntry.Build(__instance); }
+            catch (Exception e) { Plugin.Log.LogError($"[Menu] adding the Map Editor button failed: {e}"); }
+        }
+    }
+
+    /// <summary>Escape / B while our panel is shown: Hosts → Maps, Maps → main menu. The game's handler is skipped then.</summary>
+    [HarmonyPatch(typeof(MainMenu), "CancelInput")]
+    internal static class MainMenuCancelPatch
+    {
+        private static bool Prefix()
+        {
+            try { return !MainMenuEntry.GoBack(); }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Menu] cancel failed: {e}");
+                return true;
+            }
+        }
+    }
+}
