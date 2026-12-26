@@ -46,6 +46,7 @@ In-game testing of 0.3.0 surfaced these complaints:
 - Thumbnails (`previewImage`) for custom maps. The 3D mesh covers the preview, and the image stays the host's.
 - Moving markers when the scenery changes. The host spawn differs per level, and the user moves the start if needed.
 - Online: clients see stock levels only, unchanged.
+- Hiding the host's start gate (arch, railing, lights). It stays and follows the start marker in the editor, test drive and races (decided 2026-12-26 after in-game testing).
 
 ## Interfaces
 
