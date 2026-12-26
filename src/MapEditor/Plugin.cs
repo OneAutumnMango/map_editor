@@ -43,7 +43,7 @@ namespace MapEditor
 
             PaletteColumns = Config.Bind("Palette", "Columns", 3,
                 new ConfigDescription("Card columns in the editor's piece palette.", new AcceptableValueRange<int>(2, 6)));
-            PaletteScrollSpeed = Config.Bind("Palette", "ScrollSpeed", 3,
+            PaletteScrollSpeed = Config.Bind("Palette", "ScrollSpeed", 2,
                 new ConfigDescription("Mouse wheel speed in the piece palette.", new AcceptableValueRange<int>(1, 5)));
             PaletteExpanded = Config.Bind("Palette", "Expanded", false,
                 "Double-width piece palette: the tree on the left, the cards on the right.");
