@@ -41,6 +41,9 @@ namespace MapEditor.Menu
         /// <summary>True while our panel is shown.</summary>
         internal static bool PanelActive => _panel && _panel.activeInHierarchy;
 
+        /// <summary>The main menu the entry was built on (null before, or destroyed with its scene).</summary>
+        internal static MainMenu Menu => _menu;
+
         internal static void Build(MainMenu menu)
         {
             _menu = menu;
@@ -332,14 +335,14 @@ namespace MapEditor.Menu
             return true;
         }
 
-        private static void Select(CustomButton b)
+        internal static void Select(CustomButton b)
         {
             b.useSounds = false;
             b.Select();
             b.useSounds = true;
         }
 
-        private static void PlaySfx(string method)
+        internal static void PlaySfx(string method)
         {
             try { AccessTools.Method(typeof(MainMenu), method)?.Invoke(_menu, null); }
             catch (Exception e) { Plugin.Log.LogWarning($"[Menu] {method} failed: {e.Message}"); }
@@ -373,16 +376,16 @@ namespace MapEditor.Menu
             catch (Exception e) { Plugin.Log.LogWarning($"[Menu] Back label: {e.Message}"); }
         }
 
-        private static TMP_Text LabelOf(CustomButton b) =>
+        internal static TMP_Text LabelOf(CustomButton b) =>
             b.label ? b.label : b.GetComponentInChildren<TMP_Text>(true);
 
-        private static void SetLabel(CustomButton b, string text)
+        internal static void SetLabel(CustomButton b, string text)
         {
             var label = LabelOf(b);
             if (label) label.text = text;
         }
 
-        private static void StripLocalization(CustomButton b)
+        internal static void StripLocalization(CustomButton b)
         {
             DestroyLocalizeEvents(b.gameObject);
             b.useLocalizationString = false;
@@ -391,7 +394,7 @@ namespace MapEditor.Menu
 
         // Immediate: the copy is activated in this frame, and a LocalizeStringEvent left until the end of the frame
         // would write the game's string over ours.
-        private static void DestroyLocalizeEvents(GameObject go)
+        internal static void DestroyLocalizeEvents(GameObject go)
         {
             foreach (var e in go.GetComponentsInChildren<LocalizeStringEvent>(true))
                 Object.DestroyImmediate(e);
