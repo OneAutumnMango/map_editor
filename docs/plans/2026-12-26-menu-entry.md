@@ -285,13 +285,13 @@
 
 **Security flag:** none
 
-- [ ] **Step 1:** Bump `0.2.0` to `0.3.0` everywhere listed under Global Constraints. CHANGELOG entry: `0.3.0: MAP EDITOR button on the main menu (the only way into the editor; F7 removed). Maps appear in the Time Trial and Classic level select (ActiveMap and Set active removed). Exit button in the editor.`
-- [ ] **Step 2:** README:
+- [x] **Step 1:** Bump `0.2.0` to `0.3.0` everywhere listed under Global Constraints. CHANGELOG entry: `0.3.0: MAP EDITOR button on the main menu (the only way into the editor; F7 removed). Maps appear in the Time Trial and Classic level select (ActiveMap and Set active removed). Exit button in the editor.`
+- [x] **Step 2:** README:
   - Rewrite "Getting started" as: main menu → MAP EDITOR → NEW MAP → pick a level, or pick a map → the editor opens in a solo time trial.
   - Remove F7 from the controls tables and text, and Set active from Saving and loading.
   - Replace "Choosing a map" with: maps appear in the level select after the stock levels; pick one to race it.
   - "Playing online": the host picks the map in the level select.
   - Add the client highlight note to Limitations.
-- [ ] **Step 3:** Write `docs/notes/menu-entry-checklist.md`. It contains the spec's in-game checklist as checkboxes, plus Review Focus items 3–5, and asks the user to send the `[Menu]` lines from `LogOutput.log` if the panel looks wrong.
-- [ ] **Step 4:** Run `dotnet build -c Release && dotnet test tests/MapEditor.Format.Tests`. Expected: 0 errors, all tests pass. Then run `grep -rn "F7\|ActiveMap\|Set active" thunderstore/README.md`. Expected: no hits.
-- [ ] **Step 5:** Commit: `git add -A && git commit -m "0.3.0: docs, version and in-game checklist for the menu entry"`
+- [x] **Step 3:** Write `docs/notes/menu-entry-checklist.md`. It contains the spec's in-game checklist as checkboxes, plus Review Focus items 3–5, and asks the user to send the `[Menu]` lines from `LogOutput.log` if the panel looks wrong.
+- [x] **Step 4:** Run `dotnet build -c Release && dotnet test tests/MapEditor.Format.Tests`. Expected: 0 errors, all tests pass. Then run `grep -rn "F7\|ActiveMap\|Set active" thunderstore/README.md`. Expected: no hits.
+- [x] **Step 5:** Commit: `git add -A && git commit -m "0.3.0: docs, version and in-game checklist for the menu entry"`
