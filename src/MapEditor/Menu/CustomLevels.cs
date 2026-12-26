@@ -108,13 +108,21 @@ namespace MapEditor.Menu
                         continue;
                     }
                     // Unique: the name is shown and keys the game's ghost files and best-time list.
-                    var level = Make(entry, host, MenuLists.UniqueName(entry.Doc.Name, entry.Doc.Id, names));
+                    var level = Make(entry, host, MenuLists.UniqueName(SafeName(entry.Doc.Name), entry.Doc.Id, names));
                     MapByLevel[level] = entry;
                     list.Add(level);
                 }
             }
             lm.levels = list.ToArray();
             Plugin.Log.LogInfo($"Level select: {_stock.Length} stock levels + {MapByLevel.Count} maps ({why}{(client ? "; client session, maps hidden" : "")})");
+        }
+
+        // The game builds ghost file paths from the level name (Path.Combine throws on some characters).
+        private static string SafeName(string name)
+        {
+            if (name == null) return null;
+            var invalid = Path.GetInvalidFileNameChars();
+            return new string(name.Where(c => !char.IsControl(c) && Array.IndexOf(invalid, c) < 0).ToArray()).Trim();
         }
 
         private static Level Make(MapEntry entry, Level host, string name)

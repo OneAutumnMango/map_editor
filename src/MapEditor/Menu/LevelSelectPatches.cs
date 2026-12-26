@@ -63,8 +63,8 @@ namespace MapEditor.Menu
 
         private static void SetMap(Format.MapDocument doc, string why)
         {
-            if (ReferenceEquals(InitLevelPatch.PendingMap, doc)) return;
-            if (doc == null && InitLevelPatch.PendingMap == null) return;
+            // The level select calls this on every hover, and MapSync replaces PendingMap with a re-read copy: compare ids.
+            if (string.Equals(doc?.Id, InitLevelPatch.PendingMap?.Id, StringComparison.Ordinal)) return;
             InitLevelPatch.PendingMap = doc;
             Plugin.Log.LogInfo(why);
             Network.MapSync.OnLocalMapChanged();
