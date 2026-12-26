@@ -78,6 +78,13 @@ namespace MapEditor.Editor
         private Quaternion _shownRot = Quaternion.identity;
         private bool _anchored, _shortcutLatch;
         private bool _userMoved; // input changed the target since the last teleport (Select commits only then)
+        // A selection was just seeded: until input moves it, no grid or angle snap, so the piece shows its document
+        // pose exactly (user report: selecting moved and raised it until deselected).
+        private bool _seedHold;
+        private bool SeedHeld => _seedHold && !_userMoved;
+        // Grid-step taps (W, A, S, D, E, Q): with the grid on a press moves one grid step; held past
+        // GridStep.TapSeconds the key moves continuously.
+        private readonly KeyTap[] _taps = { new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap() };
         private float _anchorHeld;
         // Modifier hold (Ctrl/Shift/G/LT/LB): snaps alone do not commit while it is down; a shortcut chord during it
         // reverts them on release (fix round 1).
@@ -610,6 +617,7 @@ namespace MapEditor.Editor
             _liveValid = false;
             if (n > 1) Plugin.Log.LogInfo($"[Editor] driving {n} pieces about {HostLevelAdapter.V(pivot)} (primary [{primary}])");
             Teleport(_pos0, _rot0, keepCamera: true);
+            _seedHold = true; // shown exactly at the document pose until the first input
         }
 
         private void ForgetDriven()
@@ -677,6 +685,16 @@ namespace MapEditor.Editor
             if (sphere && !_sphereOn) BeginSphere();
             else if (!sphere && _sphereOn) EndSphere();
 
+            var gridStep = GridTaps(dt, !_shortcutLatch && !_in.RotateHeld, right, fwd, ref move, ref vertical);
+            if (gridStep != Vector3.zero)
+            {
+                // From the snapped pose (what the piece shows once moved) exactly one grid step on.
+                AngleSnapped(out _, out var adj);
+                var from = ToV(Snap.Grid(ToVec3(_rawPos + adj), GridSize));
+                _rawPos = from + gridStep - adj;
+                _anchored = false; _rotHold = false; _userMoved = true; _movedByInput = true;
+            }
+
             if (_in.RotateHeld)
             {
                 // Rotate-while-held: movement input becomes rotation (Obstacle.MoveHorizontalWithInput ignores it).
@@ -717,12 +735,46 @@ namespace MapEditor.Editor
             if (_in.SurfaceSnapHeld && !_shortcutLatch && !ctrl && !_surfaceSuppressed) SurfaceSnap();
         }
 
+        // Grid-step taps. Tracks W, A, S, D, E, Q; with the grid on, a key press (when steps is true) returns one grid
+        // step (W/S/A/D camera-relative along the nearest grid axis, E/Q vertical), and while any of these keys is
+        // held the keyboard's continuous movement comes only from keys held past GridStep.TapSeconds. Grid off, or
+        // no such key held (a gamepad stick), the action values are used as before.
+        private Vector3 GridTaps(float dt, bool steps, Vector3 right, Vector3 fwd, ref Vector2 move, ref float vertical)
+        {
+            var kb = Keyboard.current;
+            bool live = kb != null && _in.MoveKeysLive;
+            bool w = Track(0, live && kb.wKey.isPressed, out bool wp), a = Track(1, live && kb.aKey.isPressed, out bool ap);
+            bool s = Track(2, live && kb.sKey.isPressed, out bool sp), d = Track(3, live && kb.dKey.isPressed, out bool dp);
+            bool e = Track(4, live && kb.eKey.isPressed, out bool ep), q = Track(5, live && kb.qKey.isPressed, out bool qp);
+            if (!GridOn || GridSize <= 0f || !steps) return Vector3.zero; // a Ctrl chord or the rotate hold: no steps
+
+            if (w || a || s || d)
+            {
+                var m = new Vector2(Rep(3) - Rep(1), Rep(0) - Rep(2));
+                move = m.sqrMagnitude > 1f ? m.normalized : m;
+            }
+            if (e || q) vertical = Rep(4) - Rep(5);
+
+            var step = Vector3.zero;
+            void Horizontal(Vector3 dir) => step += ToV(GridStep.Horizontal(ToVec3(Vector3.ProjectOnPlane(dir, Vector3.up)), GridSize));
+            if (wp) Horizontal(fwd);
+            if (sp) Horizontal(-fwd);
+            if (dp) Horizontal(right);
+            if (ap) Horizontal(-right);
+            if (ep) step.y += GridSize;
+            if (qp) step.y -= GridSize;
+            return step;
+
+            bool Track(int k, bool down, out bool pressed) { pressed = _taps[k].Update(down, dt); return down; }
+            float Rep(int k) => _taps[k].Repeating ? 1f : 0f;
+        }
+
         // A 90° world rotation about the centre, tweened 0.4 s cubic in-out (no overshoot). Pressed again mid-turn it
         // restarts from the rotation shown now, so it stays smooth.
         private void QuarterTurn(Quaternion q)
         {
             if (_tweenT >= 0f) _rawRot = _tweenTo;
-            _tweenFrom = _tweenT >= 0f ? _shownRot : (AngleOn && AngleStep > 0f ? SnapAngles(_rawRot) : _rawRot);
+            _tweenFrom = _tweenT >= 0f || SeedHeld ? _shownRot : (AngleOn && AngleStep > 0f ? SnapAngles(_rawRot) : _rawRot);
             _tweenTo = q * _rawRot;
             HoldGrid();
             _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), _tweenTo); // about the centre
@@ -813,12 +865,21 @@ namespace MapEditor.Editor
         /// <summary>The target pose after angle and grid snap (anchor snap excluded).</summary>
         private void OutputPose(out Vector3 pos, out Quaternion rot, out Vector3 angleAdj)
         {
-            bool angle = AngleOn && AngleStep > 0f && !_anchored; // an anchor fit keeps the target's rotation
+            // A freshly seeded selection shows its document pose exactly: no snap until input moves it.
+            bool seed = SeedHeld;
+            if (seed) { rot = _rawRot; angleAdj = Vector3.zero; }
+            else AngleSnapped(out rot, out angleAdj);
+            var p = _rawPos + angleAdj;
+            pos = ToV(GridStep.Output(ToVec3(p), GridOn, GridSize, hold: seed || _anchored || _rotHold));
+        }
+
+        // The angle snap (an anchor fit keeps the target's rotation); it turns about the centre too, so a snapped
+        // piece does not jump sideways: angleAdj is that position change.
+        private void AngleSnapped(out Quaternion rot, out Vector3 angleAdj)
+        {
+            bool angle = AngleOn && AngleStep > 0f && !_anchored;
             rot = angle ? SnapAngles(_rawRot) : _rawRot;
-            // The angle snap turns about the centre too, so a snapped piece does not jump sideways.
-            var p = angle ? CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), rot) : _rawPos;
-            angleAdj = p - _rawPos;
-            pos = GridOn && !_anchored && !_rotHold && GridSize > 0f ? ToV(Snap.Grid(ToVec3(p), GridSize)) : p;
+            angleAdj = angle ? CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), rot) - _rawPos : Vector3.zero;
         }
 
         // First rotation since the last move with Grid on: start from the snapped pose the piece shows, then hold the grid.
@@ -1126,7 +1187,9 @@ namespace MapEditor.Editor
             _preModRot = rot;
             _tweenT = -1f;
             _userMoved = false;
+            _seedHold = false;
             _rotHold = false;
+            _angleAdj = Vector3.zero;
             _easedC = LocalCentre();
             _ease.Reset(pos + rot * _easedC);
         }

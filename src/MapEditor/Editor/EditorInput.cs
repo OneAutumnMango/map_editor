@@ -42,6 +42,8 @@ namespace MapEditor.Editor
 
         // ------------------------------------------------------------ placement (ObstaclePlacement map)
         public Vector2 Move => Blocked ? Vector2.zero : _move;
+        /// <summary>Movement keys read from the keyboard (grid-step taps) are live: attached and no text field has focus.</summary>
+        public bool MoveKeysLive => !Blocked;
         public float Vertical => Blocked ? 0f : _vertical;
         public bool SpeedCyclePressed => !Blocked && _speedFrame == Time.frameCount;
         public bool SurfaceSnapHeld => !Blocked && _surfaceSnap;
