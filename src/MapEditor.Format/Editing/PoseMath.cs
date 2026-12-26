@@ -226,4 +226,45 @@ namespace MapEditor.Format.Editing
         public static (Vec3 pos, Quat rot) RotateAbout(Vec3 pos, Quat rot, Vec3 boundsCentre, Quat nativeRotation, Vec3 scale, Quat delta) =>
             RotateAbout(pos, rot, LocalCentre(boundsCentre, nativeRotation, scale), delta);
     }
+
+    /// <summary>Mirroring and group turning of poses. Centres and pivots are the caller's.</summary>
+    public static class PoseOps
+    {
+        /// <summary>A copy of <paramref name="scale"/> with component <paramref name="axis"/> (0, 1, 2) negated.</summary>
+        public static float[] MirrorScale(float[] scale, int axis)
+        {
+            var result = (float[])scale.Clone();
+            result[axis] = -result[axis];
+            return result;
+        }
+
+        /// <summary>
+        /// Reflects a pose across the plane through <paramref name="centre"/> normal to world axis
+        /// <paramref name="worldAxis"/>. The local axis nearest that world axis has its scale negated, so the returned
+        /// rotation stays proper and <c>R'·S' = M·R·S</c>. <paramref name="scale"/> acts in the frame of
+        /// <paramref name="rot"/>: for a piece with a native rotation pass <c>rot * nativeRotation</c> and multiply the
+        /// result by its inverse.
+        /// </summary>
+        public static (Vec3 pos, Quat rot, float[] scale) MirrorAbout(Vec3 pos, Quat rot, float[] scale, int worldAxis, Vec3 centre)
+        {
+            var axes = new[] { rot * new Vec3(1, 0, 0), rot * new Vec3(0, 1, 0), rot * new Vec3(0, 0, 1) };
+            int local = 0;
+            for (int i = 1; i < 3; i++)
+                if (Math.Abs(Component(axes[i], worldAxis)) > Math.Abs(Component(axes[local], worldAxis))) local = i;
+            axes[local] = new Vec3(0, 0, 0) - axes[local];
+
+            var newRot = Quat.LookRotation(Reflect(axes[2], worldAxis), Reflect(axes[1], worldAxis));
+            var newPos = centre + Reflect(pos - centre, worldAxis);
+            return (newPos, newRot, MirrorScale(scale, local));
+        }
+
+        /// <summary>Turns a pose by the world rotation <paramref name="turn"/> about <paramref name="pivot"/>.</summary>
+        public static (Vec3 pos, Quat rot) RotateAbout(Vec3 pos, Quat rot, Vec3 pivot, Quat turn) =>
+            (pivot + turn * (pos - pivot), turn * rot);
+
+        private static float Component(Vec3 v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
+
+        private static Vec3 Reflect(Vec3 v, int axis) =>
+            new Vec3(axis == 0 ? -v.X : v.X, axis == 1 ? -v.Y : v.Y, axis == 2 ? -v.Z : v.Z);
+    }
 }
