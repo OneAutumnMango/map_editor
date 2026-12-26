@@ -59,7 +59,7 @@ namespace MapEditor.Format.Tests.Editing
         {
             var s = Session();
             Assert.False(s.Dirty);
-            Assert.Null(s.Selected);
+            Assert.Null(s.Selection.Primary);
             Assert.Empty(s.Clipboard);
             Assert.False(s.Undo());
             Assert.False(s.Redo());
@@ -328,7 +328,7 @@ namespace MapEditor.Format.Tests.Editing
         {
             var s = Session();
             Assert.False(s.Copy());
-            s.Selected = 1;
+            s.Selection.Set(1);
             Assert.True(s.Copy());
             s.Doc.Pieces[1].Pos[0] = 100; // clipboard is a snapshot
 
@@ -387,17 +387,140 @@ namespace MapEditor.Format.Tests.Editing
         public void Selection_FollowsInsertAndRemove()
         {
             var s = Session();
-            s.Selected = 1;
+            s.Selection.Set(1);
             s.Execute(new AddPiece(Piece("d"), 0));
-            Assert.Equal(2, s.Selected);
+            Assert.Equal(2, s.Selection.Primary);
             s.Execute(new RemovePiece(0));
-            Assert.Equal(1, s.Selected);
+            Assert.Equal(1, s.Selection.Primary);
             s.Execute(new RemovePiece(2));
-            Assert.Equal(1, s.Selected);
+            Assert.Equal(1, s.Selection.Primary);
             s.Execute(new RemovePiece(1));
-            Assert.Null(s.Selected);
-            s.Selected = 5;
-            Assert.Null(s.Selected);
+            Assert.Null(s.Selection.Primary);
+            s.Selection.Set(5);
+            Assert.Null(s.Selection.Primary);
+        }
+
+        [Fact]
+        public void Copy_CopiesAllSelected_InIndexOrder()
+        {
+            var s = Session();
+            s.Selection.Set(2);
+            s.Selection.Toggle(0);
+            Assert.True(s.Copy());
+            Assert.Equal(new[] { "L/tile/a", "L/tile/c" }, s.Clipboard.Select(p => p.Piece));
+        }
+
+        [Fact]
+        public void Batch_DoUndoRedo()
+        {
+            var s = Session();
+            s.Execute(new Batch(new IEditCommand[] { new SetPose(0, At(1), At(5)), new SetPose(1, At(2), At(6)) }));
+            Assert.Equal(new[] { 5f, 6f, 3f }, s.Doc.Pieces.Select(p => p.Pos[0]));
+            Assert.True(s.Undo());
+            Assert.Equal(new[] { 1f, 2f, 3f }, s.Doc.Pieces.Select(p => p.Pos[0]));
+            Assert.False(s.Undo());
+            Assert.True(s.Redo());
+            Assert.Equal(new[] { 5f, 6f, 3f }, s.Doc.Pieces.Select(p => p.Pos[0]));
+        }
+
+        [Fact]
+        public void Batch_ChangesCombined()
+        {
+            var s = Session();
+            s.Execute(new Batch(new IEditCommand[] { new SetPose(2, At(3), At(5)), new SetPose(0, At(1), At(6)) }));
+            Assert.Single(_changes);
+            AssertLast(EditChangeKind.Updated, 0, 2);
+        }
+
+        [Fact]
+        public void Batch_Removes_CombinedAsPreRemovalPositions()
+        {
+            var s = Session();
+            s.Selection.Set(2);
+            s.Execute(new Batch(new IEditCommand[] { new RemovePiece(0), new RemovePiece(0) }));
+            Assert.Equal("c", Keys(s));
+            Assert.Single(_changes);
+            AssertLast(EditChangeKind.Removed, 0, 1);
+            Assert.Equal(0, s.Selection.Primary);
+
+            s.Undo();
+            Assert.Equal("abc", Keys(s));
+            Assert.Equal(2, _changes.Count);
+            AssertLast(EditChangeKind.Added, 0, 1);
+            Assert.Equal(2, s.Selection.Primary);
+        }
+
+        [Fact]
+        public void Batch_UndoSkipsCommandsThatDidNothing()
+        {
+            var doc = Document();
+            while (doc.Pieces.Count < MapSerializer.MaxPieces - 1) doc.Pieces.Add(Piece("z"));
+            var s = Session(doc);
+            s.Execute(new Batch(new IEditCommand[] { new AddPiece(Piece("x"), null), new AddPiece(Piece("y"), null) }));
+            s.Undo();
+            Assert.Equal(MapSerializer.MaxPieces - 1, s.Doc.Pieces.Count);
+            Assert.Equal("L/tile/a", s.Doc.Pieces[0].Piece);
+        }
+
+        // Changes nothing in the document; reports a change, and throws on Undo.
+        private sealed class ThrowsOnUndo : IEditCommand
+        {
+            public void Do(MapDocument d, List<EditChange> ch) => ch.Add(new EditChange(EditChangeKind.MetaChanged));
+            public void Undo(MapDocument d, List<EditChange> ch) => throw new InvalidOperationException("undo");
+        }
+
+        [Fact]
+        public void Batch_ChildThrowsInDo_DocumentUnchanged_NoUndoEntry()
+        {
+            var s = Session();
+            var batch = new Batch(new IEditCommand[] { new RemovePiece(0), new SetPose(0, At(2), At(9)), new RemovePiece(9) });
+            Assert.Throws<ArgumentOutOfRangeException>(() => s.Execute(batch));
+            Assert.Equal("abc", Keys(s));
+            Assert.Equal(new[] { 1f, 2f, 3f }, s.Doc.Pieces.Select(p => p.Pos[0]));
+            Assert.False(s.Dirty);
+            Assert.False(s.Undo());
+            Assert.Empty(_changes);
+        }
+
+        [Fact]
+        public void Batch_ChildThrowsInUndo_DocumentUnchanged()
+        {
+            var doc = Document();
+            var batch = new Batch(new IEditCommand[] { new ThrowsOnUndo(), new RemovePiece(0), new SetPose(0, At(2), At(9)) });
+            var changes = new List<EditChange>();
+            batch.Do(doc, changes);
+            changes.Clear();
+
+            Assert.Throws<InvalidOperationException>(() => batch.Undo(doc, changes));
+            Assert.Equal(new[] { 9f, 3f }, doc.Pieces.Select(p => p.Pos[0]));
+            Assert.Empty(changes);
+        }
+
+        [Fact]
+        public void Batch_PoseOnlySameIndexes_MergesWithinWindow()
+        {
+            var s = Session();
+            s.Execute(new Batch(new IEditCommand[] { new SetPose(0, At(1), At(2)), new SetPose(1, At(2), At(3)) }));
+            _now = 0.4;
+            s.Execute(new Batch(new IEditCommand[] { new SetPose(1, At(3), At(4)), new SetPose(0, At(2), At(5)) }));
+            Assert.True(s.Undo());
+            Assert.Equal(new[] { 1f, 2f }, new[] { X(s, 0), X(s, 1) });
+            Assert.False(s.Undo());
+            s.Redo();
+            Assert.Equal(new[] { 5f, 4f }, new[] { X(s, 0), X(s, 1) });
+        }
+
+        [Fact]
+        public void Batch_OtherIndexesOrLate_IsSeparate()
+        {
+            var s = Session();
+            s.Execute(new Batch(new IEditCommand[] { new SetPose(0, At(1), At(2)), new SetPose(1, At(2), At(3)) }));
+            s.Execute(new Batch(new IEditCommand[] { new SetPose(0, At(2), At(4)), new SetPose(2, At(3), At(4)) }));
+            _now = 0.6;
+            s.Execute(new Batch(new IEditCommand[] { new SetPose(0, At(4), At(5)), new SetPose(2, At(4), At(5)) }));
+            int steps = 0;
+            while (s.Undo()) steps++;
+            Assert.Equal(3, steps);
         }
 
         [Fact]
@@ -449,7 +572,7 @@ namespace MapEditor.Format.Tests.Editing
             s.Execute(new SetPose(1, At(1), new Pose { Pos = new[] { 1.5f, 2f, -3f }, Rot = new[] { 0f, 0.7071068f, 0f, 0.7071068f } }));
             s.Execute(new SetSurface(2, null, "Ice"));
             s.Execute(new RemovePiece(3));
-            s.Selected = 0;
+            s.Selection.Set(0);
             s.Copy();
             s.Execute(new Paste(s.Clipboard.ToList(), new Vec3(0, 5, 0)));
 

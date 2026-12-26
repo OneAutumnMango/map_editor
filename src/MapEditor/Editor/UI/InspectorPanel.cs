@@ -107,7 +107,7 @@ namespace MapEditor.Editor.UI
             var s = ctrl.Session;
             bool focused = AnyFieldFocused();
             if (!focused) _editPiece = null;
-            else if (_editPiece == null && s != null && s.Selected is int fs && fs >= 0 && fs < s.Doc.Pieces.Count)
+            else if (_editPiece == null && s != null && s.Selection.Primary is int fs && fs >= 0 && fs < s.Doc.Pieces.Count)
                 _editPiece = s.Doc.Pieces[fs];
             int sel = Target(s);
             bool has = s != null && sel >= 0 && sel < s.Doc.Pieces.Count;
@@ -158,7 +158,7 @@ namespace MapEditor.Editor.UI
         {
             if (s == null) return -1;
             if (_editPiece != null) return s.Doc.Pieces.IndexOf(_editPiece);
-            return s.Selected ?? -1;
+            return s.Selection.Primary ?? -1;
         }
 
         private bool AnyFieldFocused()
