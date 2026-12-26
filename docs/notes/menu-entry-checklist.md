@@ -15,14 +15,15 @@ None of this can be run without the game. The log should show `MapEditor 0.3.0 l
       when picked.
 - [ ] A stock level plays stock, also right after playing a map.
 - [ ] Escape and Back navigate the panel: level list to map list, map list to main menu.
-- [ ] A controller can navigate the panel, including MORE... (shown only with more than 5 rows) and Back.
+- [ ] A controller can navigate the panel, including MORE... (shown only with more than 5 maps; NEW MAP is not counted) and Back.
 
 ## Edge cases
 
 - [ ] A map whose host level does not exist (edit `host` in a copy of a map file, then press F8) is skipped in the
-      level select and the MAP EDITOR list, with a warning in the log and no crash.
-- [ ] Press Back or Escape while the editor is starting, or make the launch fail (for example wait 30 s without
-      joining when a button press is needed): no half-started state is left, a message says why, and MAP EDITOR works
-      again afterwards.
-- [ ] Pick a map in the level select, open it in the editor, rename it and save: the level select shows the new name
-      and picking it builds the saved version.
+      level select and the MAP EDITOR list, with a `Map scan error` line in the log and no crash.
+- [ ] Press Back, Escape or a row while the editor is starting: nothing happens and the editor still opens.
+- [ ] Make the launch fail (for example wait 30 s without joining when a button press is needed, or leave the lobby):
+      no half-started state is left, a message says why, and MAP EDITOR works again afterwards.
+- [ ] F8 rescan: in the Time Trial level select, hover a map. Outside the game, edit that map's `.ssmap.json` (for
+      example change its name). Press F8. After reopening the level select it shows the new name, and racing the map
+      builds the edited version.

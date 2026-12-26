@@ -142,18 +142,19 @@ namespace MapEditor.Menu
                         var s = c.GetComponent<Selectable>();
                         if (s && c is RectTransform) siblings.Add(s);
                     }
-                if (!playRt || siblings.Count == 0)
+                void Skip(string why)
                 {
-                    Plugin.Log.LogWarning("[Menu] Play has no LayoutGroup and no sibling buttons to line up with: no MAP EDITOR button");
+                    Plugin.Log.LogWarning($"[Menu] Play has no LayoutGroup and {why}: no MAP EDITOR button");
                     Object.Destroy(copy);
                     if (_panel) Object.Destroy(_panel);
                     _panel = null;
-                    return;
                 }
+                if (!playRt || siblings.Count == 0) { Skip("no sibling buttons to line up with"); return; }
                 Vector2 Pos(Selectable s) => ((RectTransform)s.transform).anchoredPosition;
                 var origin = playRt.anchoredPosition;
                 var nearest = siblings.OrderBy(s => (Pos(s) - origin).sqrMagnitude).First();
                 var step = Pos(nearest) - origin;
+                if (step.sqrMagnitude < 1f) { Skip($"'{nearest.name}' shares its position"); return; } // would cover a stock button
                 var last = siblings.Concat(new[] { (Selectable)play }).OrderByDescending(s => Vector2.Dot(Pos(s) - origin, step)).First();
                 anchor = last;
                 var pos = Pos(last) + step;
@@ -296,7 +297,7 @@ namespace MapEditor.Menu
             b.onSubmit = new UnityEvent();
             b.onSubmit.AddListener(() =>
             {
-                try { onSubmit(); }
+                try { if (!EditorLauncher.Busy) onSubmit(); }
                 catch (Exception e) { Plugin.Log.LogError($"[Menu] row '{label}' failed: {e}"); }
             });
             b.onEnter = new UnityEvent();
@@ -328,10 +329,14 @@ namespace MapEditor.Menu
             catch (Exception e) { Plugin.Log.LogError($"[Menu] Back failed: {e}"); }
         }
 
-        /// <summary>Hosts → Maps; Maps → main menu (our button selected). Returns false when our panel is not shown.</summary>
+        /// <summary>
+        /// Hosts → Maps; Maps → main menu (our button selected). Returns false when our panel is not shown. While the
+        /// editor is starting the input is swallowed (true, nothing changes).
+        /// </summary>
         internal static bool GoBack()
         {
             if (!PanelActive) return false;
+            if (EditorLauncher.Busy) return true;
             if (_view == View.Hosts)
                 ShowPanel(View.Maps);
             else

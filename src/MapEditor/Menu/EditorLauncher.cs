@@ -63,6 +63,13 @@ namespace MapEditor.Menu
                 SetStage(Stage.WaitLobby);
                 Plugin.Log.LogInfo($"[Launcher] opening the editor on '{host.name}' with {(_doc != null ? $"map '{_doc.Id}' ({entry.FilePath})" : "a new map")}");
                 hostLocal.Invoke(null, null);
+                // StartHost is synchronous: not listening now means it failed.
+                if (!NetworkManager.Singleton.IsListening)
+                {
+                    Plugin.Log.LogWarning("[Launcher] the solo session could not start");
+                    Reset();
+                    return "the solo session could not start";
+                }
             }
             catch (Exception e)
             {
@@ -84,7 +91,7 @@ namespace MapEditor.Menu
                 float waited = Time.unscaledTime - _stageSince;
                 var gm = GameManager.instance;
                 var nm = NetworkManager.Singleton;
-                if (_stage != Stage.WaitLobby && (nm == null || !nm.IsListening)) { Fail("the session stopped"); return; }
+                if (nm == null || !nm.IsListening) { Fail("the session stopped"); return; }
                 if (MainMenu.instance && _stage != Stage.WaitLobby) { Fail("back at the main menu"); return; }
 
                 switch (_stage)
@@ -149,6 +156,8 @@ namespace MapEditor.Menu
         {
             Plugin.Log.LogWarning($"[Launcher] could not open the editor: {why}{(_lastReason != null && _lastReason != why ? $" (last: {_lastReason})" : "")}");
             Toast.Show($"Couldn't open the map editor: {why}", 6);
+            // The race is under way: disarm the build override, or round restarts keep building the launched map.
+            if (_stage == Stage.WaitRace || _stage == Stage.WaitEditor) InitLevelPatch.ClearEditorMap();
             Reset();
         }
 

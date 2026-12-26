@@ -78,7 +78,8 @@ namespace MapEditor.Menu
         private static void Postfix(MainMenu __instance)
         {
             if (MainMenu.instance != __instance) return;
-            InitLevelPatch.PendingMap = null;
+            try { InitLevelPatch.PendingMap = null; }
+            catch (Exception e) { Plugin.Log.LogError($"Clearing the selected map at the main menu failed: {e}"); }
         }
     }
 }
