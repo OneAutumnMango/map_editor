@@ -193,8 +193,37 @@ namespace MapEditor.Editor
         /// <summary>Every TestDrive frame: copies the game's run recording.</summary>
         public void Tick()
         {
+            // Editor input is detached while driving, so the keys are read raw, as R is.
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null && !_ctrl.Input.UiHasTextFocus && !Menus.SettingsMenu.IsOpen)
+            {
+                if (kb.iKey.wasPressedThisFrame) ToggleInfiniteJumps();
+                if (kb.oKey.wasPressedThisFrame) ToggleInfiniteDashes();
+            }
+            TopUpDashes();
             _recap.Tick(_ctrl.Player);
             KeepRunForbidden();
+        }
+
+        /// <summary>I, or the strip's button.</summary>
+        public static void ToggleInfiniteJumps() => Toggle(Plugin.TestDriveInfiniteJumps, "Infinite jumps");
+
+        /// <summary>O, or the strip's button.</summary>
+        public static void ToggleInfiniteDashes() => Toggle(Plugin.TestDriveInfiniteDashes, "Infinite dashes");
+
+        private static void Toggle(BepInEx.Configuration.ConfigEntry<bool> entry, string name)
+        {
+            entry.Value = !entry.Value;
+            UI.Toast.Show($"{name} {(entry.Value ? "on" : "off")}", 2);
+        }
+
+        // Only the two fields a dash reads. Not ResetDashCount: it also drops a dash press not yet simulated.
+        private void TopUpDashes()
+        {
+            if (!Plugin.TestDriveInfiniteDashes.Value || !_ctrl.Player || !_ctrl.Player.controller) return;
+            var car = _ctrl.Player.controller;
+            car.boostPhase = 0;
+            car.CanBoost = true;
         }
 
         /// <summary>
@@ -307,6 +336,9 @@ namespace MapEditor.Editor
         {
             var car = player.controller;
             Try("Revive", car.Revive);
+            // Dashes and jumps as a race start leaves them (GameManager's AllowBoost; jumps refill on the ground).
+            Try("AllowBoost", car.AllowBoost);
+            car.jumpPhase = 0;
             Try("Teleport", () => car.Teleport(pos, rot, rot * Vector3.forward, Vector3.zero, Vector3.zero));
             Try("ResetInputsToPlayer", player.ResetInputsToPlayer);
             Try("ResetOrbitalInputs", CameraUtils.CameraManager.ResetOrbitalInputs);

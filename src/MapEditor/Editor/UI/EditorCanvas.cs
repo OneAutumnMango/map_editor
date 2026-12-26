@@ -217,8 +217,21 @@ namespace MapEditor.Editor.UI
 
         // ------------------------------------------------------------ frame
 
+        // The strip's buttons need an EventSystem only while the game shows the cursor.
+        private void DriveTick()
+        {
+            try
+            {
+                if (Cursor.visible && !Menus.SettingsMenu.IsOpen) EnsureEventSystem();
+                else if (_ownEventSystem && _ownEventSystem.activeSelf) _ownEventSystem.SetActive(false);
+                _hints.DriveTick();
+            }
+            catch (Exception e) { UiKit.LogOnce("driveTick", $"[Editor] test-drive strip frame failed (logged once): {e}"); }
+        }
+
         private void Update()
         {
+            if (_built && _ctrl != null && _ctrl.Mode == EditorMode.TestDrive) DriveTick();
             if (!Visible || _ctrl == null || _ctrl.Mode != EditorMode.Editing) return;
             try
             {

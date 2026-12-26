@@ -25,6 +25,8 @@ namespace MapEditor
         public static ConfigEntry<int> PaletteColumns;
         public static ConfigEntry<int> PaletteScrollSpeed;
         public static ConfigEntry<bool> PaletteExpanded;
+        public static ConfigEntry<bool> TestDriveInfiniteJumps;
+        public static ConfigEntry<bool> TestDriveInfiniteDashes;
 
         private bool _rescanWhenLevelsKnown;
 
@@ -47,6 +49,10 @@ namespace MapEditor
                 new ConfigDescription("Mouse wheel speed in the piece palette.", new AcceptableValueRange<int>(1, 5)));
             PaletteExpanded = Config.Bind("Palette", "Expanded", false,
                 "Double-width piece palette: the tree on the left, the cards on the right.");
+            TestDriveInfiniteJumps = Config.Bind("TestDrive", "InfiniteJumps", false,
+                "While test driving in the editor: jump any number of times, also in the air (I toggles it). Real races are unaffected.");
+            TestDriveInfiniteDashes = Config.Bind("TestDrive", "InfiniteDashes", false,
+                "While test driving in the editor: dashes never run out (O toggles it). Real races are unaffected.");
 
             Harmony = new Harmony("slipskid.mapeditor");
             Harmony.PatchAll(typeof(Plugin).Assembly);
