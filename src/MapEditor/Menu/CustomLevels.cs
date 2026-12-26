@@ -83,8 +83,8 @@ namespace MapEditor.Menu
         /// <summary>
         /// Rebuilds <c>LevelManager.levels</c> and <c>lockedLevels</c> as the stock levels followed by one entry per
         /// finished and unfinished map respectively. A client in someone else's session gets the stock lists only, so
-        /// its level select indices match the host's stock levels (the
-        /// host's map entries then show no highlight on the client; the host's map is still built for it).
+        /// its level select indices match the host's stock levels (the host's map entries then show no highlight on the
+        /// client; the host's map is still built for it).
         /// </summary>
         public static void Sync(string why)
         {
@@ -103,7 +103,7 @@ namespace MapEditor.Menu
             var repo = MapRepository.Instance;
             if (!client && repo != null)
             {
-                var names = new HashSet<string>(_stock.Where(l => l != null).Select(l => l.name?.Trim()), StringComparer.OrdinalIgnoreCase);
+                var names = new HashSet<string>(_stock.Concat(_stockLocked).Where(l => l != null).Select(l => l.name?.Trim()), StringComparer.OrdinalIgnoreCase);
                 foreach (var entry in repo.Maps.OrderBy(m => m.Doc.Name ?? m.Doc.Id, StringComparer.OrdinalIgnoreCase))
                 {
                     var host = StockHost(entry.Doc.Host);
