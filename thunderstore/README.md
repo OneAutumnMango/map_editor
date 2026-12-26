@@ -1,4 +1,4 @@
-# MapEditor 0.3.0
+# MapEditor 0.4.0
 
 An in-game map editor and custom map loader for Slip & Skid. A map is a `.ssmap.json` file that places stock road pieces (tiles and props) onto one of the game's existing levels, which acts as the "host" level. When you race that map, the host's own road tiles are replaced by the map's pieces, and the start line, finish line and podium are moved to the map's start, finish and podium markers. Checkpoints are not supported yet (see Limitations).
 
@@ -18,7 +18,7 @@ The editor opens from the **Map Editor** button on the main menu, next to Play. 
 2. Press **New Map** to start an empty map, or **Edit Map** to keep editing one of yours. Edit Map is a scrollable list of your maps with a rotating 3D preview of the selected map's track. Back or Escape goes back a step. A new map starts on the Snake scenery; change it with **Scenery** in the Map panel.
 3. The editor opens in a solo time trial: the car is parked and the race HUD is hidden. If the lobby needs a button press to join, a message says so; press one. If the editor cannot open, a message says why (on the first start, wait for the piece catalog: it is built shortly after the main menu loads).
 4. Pick a piece in the palette on the left, move the ghost into place and press **Enter** to place it.
-5. Choose **Mode: Start** and press Enter to set the start marker, then do the same with **Mode: Finish**. Both are needed to save and to test drive.
+5. Choose **Mode: Start** and press Enter to set the start marker, then do the same with **Mode: Finish**. Both are needed to test drive and to play the map; a map without a Finish can still be saved, as unfinished.
 6. Type a name in the Map panel and press **Save** (Ctrl+S).
 7. Press **Test drive**, and F5 to come back.
 8. Press **Exit** to return to the main menu. With unsaved changes you have to press it twice within 4 seconds, and the changes are discarded.
@@ -71,13 +71,13 @@ The camera also orbits with the gamepad right stick or numpad 4, 6, 8, 2, and zo
 
 Every rotation (sphere, yaw / pitch, quarter turn, angle snap and the Selection panel's rotation fields) turns a piece about its centre, so it stays in place instead of swinging round a corner. With angle snap on, the sphere still turns smoothly underneath and the piece shows and keeps the snapped angle. A sphere drag on a selected piece is one undo step. The Start and Finish markers only turn about the vertical axis: holding RMB or Alt turns them with the mouse or A / D. The quarter turns (R, Shift+R, Alt+R) ease in and out over 0.4 s without overshooting; Shift+R pitches about the world axis nearest the camera's right, Alt+R rolls about the one nearest its forward, so the piece stays square. Alt held alone is the rotation sphere; Alt+R rolls and keeps the sphere off for that hold, and Shift+R does not snap to the surface.
 
-The camera orbits the middle of the piece you are working on (the ghost in Place, the selected piece in Move and Scale). Selecting a piece, undo and redo leave the camera where it is. As soon as you act on the piece (move it, turn it, snap it, scale it), the camera glides to its centre in about 0.4 s and from then on follows and orbits that centre, so the piece stays in the middle of the screen. The selected piece glows yellow.
+The camera orbits the middle of the piece you are working on (the ghost in Place, the selected piece in Select and Scale). Selecting a piece, undo and redo leave the camera where it is. As soon as you act on the piece (move it, turn it, snap it, scale it), the camera glides to its centre in about 0.4 s and from then on follows and orbits that centre, so the piece stays in the middle of the screen. The selected piece glows yellow.
 
-Clicking a placed piece selects it and switches to **Move**, so W A S D, E / Q, R and the snaps act on it at once. Clicking empty space or pressing Escape deselects it and goes back to **Place**. Deleting the moved piece also goes back to Place.
+There are two tools for pieces. In **Place** a click (or Enter) places the held piece and selects nothing. In **Select** a click selects a piece, so W A S D, E / Q, R and the snaps act on it at once; clicking it again deselects it, Ctrl+click adds or removes a piece, and Ctrl+A selects every piece. Several selected pieces move and turn together. Clicking empty space or pressing Escape clears the selection and stays in Select, as does Delete.
 
 **Scale tool (B, or Mode: Scale):** three arrows with square tips are drawn on top of everything at the selected piece's centre, along its own axes (red, green, blue for its X, Y, Z, coloured by the direction they point in), with a square in the middle for uniform scale. They stay the same size on screen (about 110 px at 1080p) and light up under the mouse. Drag an arrow to stretch or shrink the piece along that axis, or drag the middle square to scale it evenly. The piece's centre stays where it is. Hold Shift to snap the scale to steps of 0.25. Each drag is one undo step; Escape during a drag cancels it. The scale is kept between 0.05 and 100 (negative scales keep their sign). W A S D and the other move keys still move the piece in this mode.
 
-**Grid snap** is on by default with a 1 m step (G toggles it, [ and ] change the step; the choice is kept while the editor stays open).
+**Grid snap** is on by default with a 1 m step (N toggles it, [ and ] change the step; the choice is kept while the editor stays open).
 
 **Anchor snap (hold G):** bring a piece near another and hold G. The two closest flat faces snap together: the editor finds every flat face of both pieces from their real shapes, picks the best pair (lowest corners close together, within about 4 m or more for big faces, faces of a similar size and shape, and as little turning as possible: a piece already lined up joins without turning, and it never flips a piece over by more than 100°), turns the moving piece so the faces press flat against each other, twists it the least that lines their edges up, and moves it so the two lowest corners meet. So two 45° slopes joined end to end make one straight 45° slope, flat road joins flat road end to end, and a smaller piece against a bigger one lines up along the bottom. A yellow slab shows the face it joins. You can keep moving while G is held: it jumps to the closest pair. Releasing G keeps the join. Faces come from the piece's mesh, or from its collision surfaces when the mesh can't be read; a piece with neither uses the six faces of its box.
 
@@ -85,14 +85,14 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 
 ### Panels
 
-- **Map panel (top):** name, id (follows the name until you type your own), author, version and death depth; New, Load, Scenery, Save, Save As, Exit; the mode (**Place**, **Move** the selected piece, **Scale** it, **Start**, **Finish**); grid and angle snap with their step sizes; Clear replay; Test drive.
-- **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece.
+- **Map panel (top):** name, id (follows the name until you type your own), author, version and death depth; New, Load, Scenery, Save, Save As, Exit; the mode (**Place** pieces, **Select** and move them, **Scale** one, **Start**, **Finish**); grid and angle snap with their step sizes; Clear replay; Test drive.
+- **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece. The options row sets **Columns** (2 to 6, default 3) and **Scroll** speed (1 to 5), and **Expand** widens the palette, with the tree full height on the left and the cards beside it. All three are remembered.
 - **Selection (right):** position, rotation, scale and surface of the selected piece, and Delete. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
 - **Tree arrows:** branches in the piece tree (and other sections that fold, such as PIECES) show an arrow pointing right when folded and down when open.
 
 ### Saving and loading
 
-- **Save** writes `BepInEx/config/MapEditor/maps/<id>.ssmap.json`. It is refused, with the reason, if the map has no name or Start / Finish marker, or if the id is invalid or belongs to another map.
+- **Save** writes `BepInEx/config/MapEditor/maps/<id>.ssmap.json`. It is refused, with the reason, if the map has no name or Start marker, if the id is invalid or belongs to another map, or if the map is otherwise invalid. A map without a Finish is saved as unfinished: it shows greyed out as "Unfinished" in level select and cannot be played until you add a Finish and save again.
 - **Save As** writes a new file and leaves the old one as it was.
 - **Load** lists the maps made for the scenery you are on and rebuilds the level with the one you pick.
 - **Scenery** picks the stock level whose environment surrounds the map (the map's host). Changing it reloads the editor on that level, keeping the pieces and markers; it counts as an unsaved change, and Save writes the same file. Move the start marker if the new scenery needs it. It is refused during a test drive.

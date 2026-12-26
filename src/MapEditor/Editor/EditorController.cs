@@ -163,7 +163,7 @@ namespace MapEditor.Editor
                 else if (Mode == EditorMode.TestDrive)
                 {
                     // Editor input is detached while driving, so R is read raw and never also turns the cursor.
-                    if (!typing && UnityEngine.InputSystem.Keyboard.current?.rKey.wasPressedThisFrame == true) Drive.Restart();
+                    if (!typing && !Menus.SettingsMenu.IsOpen && UnityEngine.InputSystem.Keyboard.current?.rKey.wasPressedThisFrame == true) Drive.Restart();
                     Drive.Tick();
                 }
             }
