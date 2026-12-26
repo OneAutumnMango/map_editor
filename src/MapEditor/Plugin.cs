@@ -25,6 +25,7 @@ namespace MapEditor
         public static ConfigEntry<int> PaletteColumns;
         public static ConfigEntry<int> PaletteScrollSpeed;
         public static ConfigEntry<bool> PaletteExpanded;
+        public static ConfigEntry<float> SnapRange;
         public static ConfigEntry<bool> TestDriveInfiniteJumps;
         public static ConfigEntry<bool> TestDriveInfiniteDashes;
 
@@ -40,6 +41,9 @@ namespace MapEditor
             EditorTestDriveKey = Config.Bind("Editor", "TestDriveKey", new KeyboardShortcut(KeyCode.F5),
                 "In the editor: test drive the map from the cursor (the Test drive button starts from the Start marker). While test driving, this key returns to the editor.");
 
+            SnapRange = Config.Bind("Editor", "SnapRange", 10f,
+                new ConfigDescription("Snaps (G anchor snap, Shift surface snap) only join something within this many metres of the piece; farther away the piece doesn't snap.",
+                    new AcceptableValueRange<float>(1f, 100f)));
             DebugSnapLog = Config.Bind("Editor", "DebugSnapLog", false,
                 "Logs the anchor snap in detail: every piece's faces once, and for each anchor snap (G) outcome why each nearby piece's face pairs were or weren't usable. Off: one line when the joined piece or face changes.");
 

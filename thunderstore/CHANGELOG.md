@@ -9,6 +9,8 @@
 - H / J / K mirror the selection across X / Y / Z. One piece flips about its centre; several pieces flip as one arrangement. One undo step.
 - Place and Select tools. In Place a click places the piece. In Select a click selects a piece and moves it, clicking it again deselects it, Ctrl+click adds or removes pieces, Ctrl+A selects all. Selecting never moves a piece. The Start and Finish markers can be selected and moved too, alone or with pieces, and Ctrl+A includes them. Several pieces move, turn, delete, copy, paste and change surface together, each as one undo step. Scale works on one piece.
 - Anchor snap is held on G (gamepad LT unchanged), so Ctrl shortcuts never snap. The grid toggle moves to N. With the grid on, each W A S D E Q tap moves one grid step (hold to move smoothly).
+- Snaps have a range (10 m, config `SnapRange`): the anchor snap doesn't pull a piece from farther away.
+- The start gate and finish structure follow the Start and Finish markers while you move them.
 - Loading a map takes the camera to it (after New Map it could be far out of view).
 
 ## 0.3.0

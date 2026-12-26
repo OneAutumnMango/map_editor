@@ -46,7 +46,10 @@ namespace MapEditor.Editor
     public sealed class PlacementCursor
     {
         // ---- game values (Obstacle.cs) ----
-        public const float SurfaceRayUp = 1f, SurfaceRayLength = 11f;
+        public const float SurfaceRayUp = 1f;
+        public const float DefaultSnapRange = 10f;
+        /// <summary>Metres a snap may move the piece (config [Editor] SnapRange); beyond it the piece doesn't snap.</summary>
+        public static float SnapRange => Plugin.SnapRange != null ? Mathf.Clamp(Plugin.SnapRange.Value, 1f, 100f) : DefaultSnapRange;
         public const int SurfaceMask = 1 << 0; // brief: layer 0
         public const float QuarterTurnSeconds = 0.4f; // ours: the game's 0.75 s BackOut overshoots (user feedback)
         public const float EaseFrequency = 2f, EaseDamping = 1f; // EasedPosition defaults
@@ -941,11 +944,11 @@ namespace MapEditor.Editor
             if (_tweenT >= 0f) { _tweenFrom = q * _tweenFrom; _tweenTo = q * _tweenTo; }
         }
 
-        // Obstacle.LateUpdate: ray down from 1 m above the target, 11 m long; the moving piece itself is skipped.
+        // Obstacle.LateUpdate: ray down from 1 m above the target, as far as the snap range (game: 10 m); the moving piece itself is skipped.
         private readonly RaycastHit[] _hits = new RaycastHit[32];
         private void SurfaceSnap()
         {
-            int n = Physics.RaycastNonAlloc(_rawPos + Vector3.up * SurfaceRayUp, Vector3.down, _hits, SurfaceRayLength, SurfaceMask, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(_rawPos + Vector3.up * SurfaceRayUp, Vector3.down, _hits, SurfaceRayUp + SnapRange, SurfaceMask, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             Vector3? point = null;
             for (int i = 0; i < n; i++)
@@ -1063,6 +1066,15 @@ namespace MapEditor.Editor
                 return;
             }
             var fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, out var info);
+            if (fit.HasValue)
+            {
+                float moved = (ToV(fit.Value.Pos) - _outPos).magnitude;
+                if (moved > SnapRange) // too far: no snap (logged once while it stays too far)
+                {
+                    if (_anchorLogKey != FarKey) { _anchorLogKey = FarKey; Plugin.Log.LogInfo($"[Editor] anchor snap: nearest join is {moved:0.0} m away, beyond the {SnapRange:0.#} m snap range"); }
+                    return;
+                }
+            }
             // The log key is built from ints only; text is formatted only when it changes.
             long key;
             if (fit.HasValue)
@@ -1097,7 +1109,7 @@ namespace MapEditor.Editor
 
         private readonly List<FacedPiece> _snapTargets = new List<FacedPiece>();
         private readonly List<int> _snapTargetDoc = new List<int>();
-        private const long NoLogKey = long.MinValue, NoneKey = -1;
+        private const long NoLogKey = long.MinValue, NoneKey = -1, FarKey = -2;
         private long _anchorLogKey = NoLogKey;
 
         private static long Mix(long h, int v) => unchecked(h * 1000003L ^ v);
