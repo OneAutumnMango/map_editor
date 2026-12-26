@@ -82,6 +82,38 @@ namespace MapEditor.Menu
             return null;
         }
 
+        /// <summary>
+        /// True when every local player is initialised and has bound inputs. A local player without inputs gets the
+        /// device it already has, or the keyboard or gamepad used last, bound the way the lobby binds it on a button press.
+        /// </summary>
+        private static bool LocalPlayersReady(System.Collections.Generic.List<Player.PlayerData> players)
+        {
+            bool anyLocal = false;
+            foreach (var p in players)
+            {
+                if (!p || p.type != Player.PlayerData.PlayerType.Local) continue;
+                anyLocal = true;
+                if (p.isInit == null || !p.isInit.Value) return false;
+                if (p.inputs != null && p.boundInputs) continue;
+                var device = p.device ?? LastUsedDevice();
+                if (device == null) return false;
+                p.InitInputs(device);
+                if (!LobbyMenu.instance || p.inputs == null) return false;
+                LobbyMenu.instance.BindInputs(p);
+                Plugin.Log.LogInfo($"[Launcher] bound player {p.LocalIndex} to '{device.name}'");
+                if (p.inputs == null || !p.boundInputs) return false;
+            }
+            return anyLocal;
+        }
+
+        private static UnityEngine.InputSystem.InputDevice LastUsedDevice()
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            var pad = UnityEngine.InputSystem.Gamepad.current;
+            if (pad != null && (kb == null || pad.lastUpdateTime > kb.lastUpdateTime)) return pad;
+            return kb;
+        }
+
         /// <summary>Called every frame by the plugin.</summary>
         public static void Tick()
         {
@@ -110,6 +142,9 @@ namespace MapEditor.Menu
                             }
                             return;
                         }
+                        // A local player exists right after StartHost, but its inputs are only made when a button is
+                        // pressed in the lobby; starting before that crashes the car spawn (BindToNetworkPlayer).
+                        if (!LocalPlayersReady(players)) return;
                         GameManager.SelectLevel(_host);
                         GameManager.StartGame();
                         SetStage(Stage.WaitRace);

@@ -101,6 +101,13 @@ namespace MapEditor.Menu
             DestroyCopy(CopyOf<CustomButton>(root, menu.tutorialModeButton, "tutorialModeButton"));
             DestroyCopy(CopyOf<Transform>(root, menu.tutorialModeHighlight ? menu.tutorialModeHighlight.transform : null, "tutorialModeHighlight"));
 
+            // The stock panel's spacers push Back below the screen once the rows fill the column; the player-count
+            // badge belongs to game modes, not maps.
+            foreach (Transform child in _panel.transform.Cast<Transform>().ToList())
+                if (child.name.StartsWith("Spacer", StringComparison.Ordinal)) Object.DestroyImmediate(child.gameObject);
+            var badge = _template.transform.Find("PlayerCount");
+            if (badge) Object.DestroyImmediate(badge.gameObject);
+
             StripLocalization(_back);
             StripLocalization(_template);
             if (_description) DestroyLocalizeEvents(_description.gameObject);
@@ -277,7 +284,7 @@ namespace MapEditor.Menu
         private static CustomButton MoreRow(int index, View view, PageSlice slice)
         {
             int next = slice.Page + 1;
-            return MakeRow(index, "MORE...", $"Page {next % slice.PageCount + 1} of {slice.PageCount}", () => ShowPanel(view, next));
+            return MakeRow(index, "MORE...", $"Next: page {next % slice.PageCount + 1} of {slice.PageCount}", () => ShowPanel(view, next));
         }
 
         private static CustomButton MakeRow(int index, string label, string description, Action onSubmit)
@@ -374,14 +381,21 @@ namespace MapEditor.Menu
             catch (Exception e) { Plugin.Log.LogWarning($"[Menu] EnableSideButtons({on}) failed: {(e.InnerException ?? e).Message}"); }
         }
 
-        // Back keeps the game's own label: the original's current text, else its localized string.
+        // Back keeps the game's own label: its localized string (the original's text is the serialized default until
+        // the original has been shown once), else the original's current text.
         private static void RefreshBackLabel()
         {
             try
             {
-                var text = _origBack ? LabelOf(_origBack)?.text : null;
-                if (string.IsNullOrWhiteSpace(text) && _origBack && _origBack.labelContent != null && !_origBack.labelContent.IsEmpty)
+                string text = null;
+                if (_origBack && _origBack.labelContent != null && !_origBack.labelContent.IsEmpty)
                     text = _origBack.labelContent.GetLocalizedString();
+                if (string.IsNullOrWhiteSpace(text) && _origBack)
+                {
+                    var ev = _origBack.GetComponentInChildren<LocalizeStringEvent>(true);
+                    if (ev && ev.StringReference != null && !ev.StringReference.IsEmpty) text = ev.StringReference.GetLocalizedString();
+                }
+                if (string.IsNullOrWhiteSpace(text) && _origBack) text = LabelOf(_origBack)?.text;
                 if (!string.IsNullOrWhiteSpace(text)) SetLabel(_back, text);
                 else if (string.IsNullOrWhiteSpace(LabelOf(_back)?.text)) SetLabel(_back, "BACK");
             }
