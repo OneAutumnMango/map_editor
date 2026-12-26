@@ -128,6 +128,7 @@ namespace MapEditor.Editor
         private int[] _drivenSet = Array.Empty<int>();
         private Vector3[] _memberStartPos = Array.Empty<Vector3>(), _memberLastPos = Array.Empty<Vector3>();
         private Quaternion[] _memberStartRot = Array.Empty<Quaternion>(), _memberLastRot = Array.Empty<Quaternion>();
+        private Vector3[] _memberScale = Array.Empty<Vector3>(); // at the seed (group pivot follows scale changes)
         private int _primaryK;                  // the primary's position in _drivenSet
         private Vector3 _pos0;                  // the primary's pose at the seed
         private Quaternion _rot0;
@@ -420,10 +421,17 @@ namespace MapEditor.Editor
         }
 
         // The added pieces become the selection (the last one is the primary).
-        private void AfterAdd(int before, string what)
+        private void AfterAdd(int before, string what, bool select = true)
         {
             int after = _s.Doc.Pieces.Count;
             if (after == before) { Plugin.Log.LogWarning($"[Editor] {what}: nothing added (piece limit {MapSerializer.MaxPieces})"); return; }
+            if (!select)
+            {
+                // Place never selects (spec section 7): the selection is cleared, nothing glows.
+                _s.Selection.Clear();
+                Plugin.Log.LogInfo($"[Editor] {what} [{after - 1}]");
+                return;
+            }
             _s.Selection.Set(before);
             for (int i = before + 1; i < after; i++) _s.Selection.Toggle(i);
             Plugin.Log.LogInfo($"[Editor] {what} {after - before} piece(s), selected [{before}{(after - before > 1 ? $"..{after - 1}" : "")}]");
@@ -481,6 +489,8 @@ namespace MapEditor.Editor
             if (changed || DocMovedDriven()) Seed(sel, idx); // selection change, switch to Select, undo/redo: the camera stays
         }
 
+        private static Vector3 ScaleOf(PieceRef p) => p.Scale != null && p.Scale.Length == 3 ? HostLevelAdapter.ToVec(p.Scale) : Vector3.one;
+
         private static bool SameSet(IReadOnlyList<int> a, int[] b)
         {
             if (a.Count != b.Length) return false;
@@ -496,6 +506,7 @@ namespace MapEditor.Editor
                 if (i < 0 || i >= _s.Doc.Pieces.Count) return true;
                 var p = _s.Doc.Pieces[i];
                 if (!Same(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), _memberLastPos[k], _memberLastRot[k])) return true;
+                if (Group && ScaleOf(p) != _memberScale[k]) return true; // the pivot (bounds) changed
             }
             return false;
         }
@@ -512,6 +523,7 @@ namespace MapEditor.Editor
             _memberLastPos = new Vector3[n];
             _memberStartRot = new Quaternion[n];
             _memberLastRot = new Quaternion[n];
+            _memberScale = new Vector3[n];
             Bounds? all = null;
             for (int k = 0; k < n; k++)
             {
@@ -520,6 +532,7 @@ namespace MapEditor.Editor
                 var p = _s.Doc.Pieces[i];
                 _memberStartPos[k] = _memberLastPos[k] = HostLevelAdapter.ToVec(p.Pos);
                 _memberStartRot[k] = _memberLastRot[k] = HostLevelAdapter.ToQuat(p.Rot);
+                _memberScale[k] = ScaleOf(p);
                 if (i == primary) _primaryK = k;
                 if (n > 1)
                 {
@@ -1119,6 +1132,9 @@ namespace MapEditor.Editor
         // Consecutive commits of the same shape merge (EditSession.MergeWindow).
         private void CommitDriven(Vector3 pos, Quaternion rot)
         {
+            // Called outside Tick too (FinishDrag, Dispose): an index the document no longer has is a no-op.
+            if (_drivenIndex < 0 || _drivenIndex >= _s.Doc.Pieces.Count) return;
+            foreach (int i in _drivenSet) if (i < 0 || i >= _s.Doc.Pieces.Count) return;
             if (!Group)
             {
                 var piece = _s.Doc.Pieces[_drivenIndex];
@@ -1195,7 +1211,7 @@ namespace MapEditor.Editor
                     Rot = ToArr(_outRot),
                     Scale = new[] { 1f, 1f, 1f },
                 }, null));
-                AfterAdd(before, $"placed {_pieceId} at {HostLevelAdapter.V(_outPos)}:");
+                AfterAdd(before, $"placed {_pieceId} at {HostLevelAdapter.V(_outPos)}:", select: false);
                 return;
             }
             if (IsInvalid) { Plugin.Log.LogWarning("[Editor] marker refused: below the death plane"); return; }
