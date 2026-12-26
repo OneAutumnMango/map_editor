@@ -104,19 +104,29 @@ namespace MapEditor.Menu
             if (host == null) return "the map's level was not found";
             var ctrl = EditorController.Instance;
             if (!ctrl || ctrl.Mode != EditorMode.Editing) return "the editor is not in editing mode";
+            // The game drops a transition started during another one: the main menu would never load.
+            if (Transitioning()) return "the screen is still changing, try again in a moment";
             _pending = (doc, file, dirty, host);
             _pendingSince = Time.unscaledTime;
             ctrl.ExitToMainMenu(skipConfirm: true);
             return null;
         }
 
-        // Launches the pending relaunch once the main menu is up and the old session has stopped.
+        /// <summary>True while the game's screen transition runs (or its menu is missing).</summary>
+        private static bool Transitioning()
+        {
+            var gm = GameManager.instance;
+            return !gm || !gm.inGameMenu || gm.inGameMenu.IsTransitioning;
+        }
+
+        // Launches the pending relaunch once the main menu is up, the old session has stopped and the transition is
+        // over: starting the host during it drops the game's own transition to the lobby.
         private static void TickPending()
         {
             try
             {
                 var nm = NetworkManager.Singleton;
-                if (!MainMenu.instance || nm == null || nm.IsListening)
+                if (!MainMenu.instance || nm == null || nm.IsListening || Transitioning())
                 {
                     if (Time.unscaledTime - _pendingSince > ReturnTimeout) FailRelaunch("the main menu was not reached");
                     return;
@@ -265,7 +275,7 @@ namespace MapEditor.Menu
         private static void Fail(string why)
         {
             Plugin.Log.LogWarning($"[Launcher] could not open the editor: {why}{(_lastReason != null && _lastReason != why ? $" (last: {_lastReason})" : "")}");
-            Toast.Show($"Couldn't open the map editor: {why}", 6);
+            Toast.Show($"Couldn't open the map editor: {why}{(_dirty ? ". Your changes were not saved" : "")}", 6);
             // The race is under way: disarm the build override, or round restarts keep building the launched map.
             if (_stage == Stage.WaitRace || _stage == Stage.WaitEditor) InitLevelPatch.ClearEditorMap();
             Reset();
