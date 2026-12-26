@@ -356,6 +356,13 @@ namespace MapEditor.Editor
             if (_mode == CursorMode.Place) Teleport(pivot, _rawRot, keepCamera: true);
         }
 
+        /// <summary>Moves the cursor's pivot AND the camera to <paramref name="pivot"/> (a loaded map, which may be far away).</summary>
+        public void FocusAt(Vector3 pivot)
+        {
+            _restoring = false;
+            Teleport(pivot, _rawRot, keepCamera: false);
+        }
+
         private float MoveSpeed => Speed == CursorSpeed.Slow ? 1f : Speed == CursorSpeed.Fast ? 30f : 8f;
         private float TurnSpeed => (Speed == CursorSpeed.Slow ? 5f : Speed == CursorSpeed.Fast ? 50f : 20f) * 5f;
 
