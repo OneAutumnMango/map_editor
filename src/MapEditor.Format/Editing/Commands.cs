@@ -48,11 +48,20 @@ namespace MapEditor.Format.Editing
         {
             _applied.Clear();
             var raw = new List<EditChange>();
-            foreach (var c in _commands)
+            try
             {
-                int before = raw.Count;
-                c.Do(d, raw);
-                if (raw.Count > before) _applied.Add(c);
+                foreach (var c in _commands)
+                {
+                    int before = raw.Count;
+                    c.Do(d, raw);
+                    if (raw.Count > before) _applied.Add(c);
+                }
+            }
+            catch
+            {
+                for (int i = _applied.Count - 1; i >= 0; i--) _applied[i].Undo(d, new List<EditChange>());
+                _applied.Clear();
+                throw;
             }
             Combine(raw, ch);
         }
@@ -60,7 +69,16 @@ namespace MapEditor.Format.Editing
         public void Undo(MapDocument d, List<EditChange> ch)
         {
             var raw = new List<EditChange>();
-            for (int i = _applied.Count - 1; i >= 0; i--) _applied[i].Undo(d, raw);
+            int i = _applied.Count - 1;
+            try
+            {
+                for (; i >= 0; i--) _applied[i].Undo(d, raw);
+            }
+            catch
+            {
+                for (i++; i < _applied.Count; i++) _applied[i].Do(d, new List<EditChange>());
+                throw;
+            }
             Combine(raw, ch);
         }
 

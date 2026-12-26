@@ -462,6 +462,40 @@ namespace MapEditor.Format.Tests.Editing
             Assert.Equal("L/tile/a", s.Doc.Pieces[0].Piece);
         }
 
+        // Changes nothing in the document; reports a change, and throws on Undo.
+        private sealed class ThrowsOnUndo : IEditCommand
+        {
+            public void Do(MapDocument d, List<EditChange> ch) => ch.Add(new EditChange(EditChangeKind.MetaChanged));
+            public void Undo(MapDocument d, List<EditChange> ch) => throw new InvalidOperationException("undo");
+        }
+
+        [Fact]
+        public void Batch_ChildThrowsInDo_DocumentUnchanged_NoUndoEntry()
+        {
+            var s = Session();
+            var batch = new Batch(new IEditCommand[] { new RemovePiece(0), new SetPose(0, At(2), At(9)), new RemovePiece(9) });
+            Assert.Throws<ArgumentOutOfRangeException>(() => s.Execute(batch));
+            Assert.Equal("abc", Keys(s));
+            Assert.Equal(new[] { 1f, 2f, 3f }, s.Doc.Pieces.Select(p => p.Pos[0]));
+            Assert.False(s.Dirty);
+            Assert.False(s.Undo());
+            Assert.Empty(_changes);
+        }
+
+        [Fact]
+        public void Batch_ChildThrowsInUndo_DocumentUnchanged()
+        {
+            var doc = Document();
+            var batch = new Batch(new IEditCommand[] { new ThrowsOnUndo(), new RemovePiece(0), new SetPose(0, At(2), At(9)) });
+            var changes = new List<EditChange>();
+            batch.Do(doc, changes);
+            changes.Clear();
+
+            Assert.Throws<InvalidOperationException>(() => batch.Undo(doc, changes));
+            Assert.Equal(new[] { 9f, 3f }, doc.Pieces.Select(p => p.Pos[0]));
+            Assert.Empty(changes);
+        }
+
         [Fact]
         public void Batch_PoseOnlySameIndexes_MergesWithinWindow()
         {
