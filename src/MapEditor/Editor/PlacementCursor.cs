@@ -79,7 +79,7 @@ namespace MapEditor.Editor
         private bool _anchored, _shortcutLatch;
         private bool _userMoved; // input changed the target since the last teleport (Select commits only then)
         private float _anchorHeld;
-        // Modifier hold (Ctrl/Shift/LT/LB): snaps alone do not commit while it is down; a shortcut chord during it
+        // Modifier hold (Ctrl/Shift/G/LT/LB): snaps alone do not commit while it is down; a shortcut chord during it
         // reverts them on release (fix round 1).
         private bool _modDown, _chordUsed, _movedByInput;
         private Vector3 _preModPos;
@@ -386,29 +386,37 @@ namespace MapEditor.Editor
         public static string MirrorToast(int axis) => "Mirrored across " + "XYZ"[axis];
 
         // H / J / K (spec section 6). Place: the held piece's scale (the next place uses it). One selected piece: one
-        // SetScale, in its local axes. Several: one Batch of SetTransforms reflecting the layout across the world plane
+        // SetTransform in its local axes, visual centre fixed. Several: one Batch of SetTransforms reflecting the layout across the world plane
         // through the group centre. Map scale is indexed in the native frame, so the axis goes through NativeRotation.
         private void Mirror(int axis)
         {
             if (_mode == CursorMode.Place)
             {
                 if (string.IsNullOrEmpty(_pieceId) || !_cat.TryGet(_pieceId, out _)) return;
-                int oi = PoseOps.ObjectAxisFor(ToQ(NativeRotation(_pieceId)), axis);
-                _heldScale = HostLevelAdapter.ToVec(PoseOps.MirrorScale(ToArr(_heldScale), oi));
+                // The held piece's visual centre stays put: the target pivot moves, and the eased centre is kept as is.
+                var (hp, hs) = PoseOps.MirrorInPlace(ToVec3(_rawPos), ToQ(_rawRot), ToArr(_heldScale),
+                    ToVec3(CentrePivot.NativeCentre(_cat, _pieceId)), ToQ(NativeRotation(_pieceId)), axis);
+                _rawPos = ToV(hp);
+                _heldScale = HostLevelAdapter.ToVec(hs);
+                _easedC = LocalCentre();
                 Plugin.Log.LogInfo($"[Editor] held piece mirrored across {"XYZ"[axis]}: scale {HostLevelAdapter.V(_heldScale)}");
                 UI.Toast.Show(MirrorToast(axis), 2);
                 return;
             }
-            if (!SelectTool || _s.Selection.Count == 0) return;
+            if (!SelectTool) return;
+            if (_s.Selection.Count == 0) { UI.Toast.Show("Select a piece to mirror", 2); return; }
             var idx = _s.Selection.Indexes;
             foreach (int i in idx) if (i < 0 || i >= _s.Doc.Pieces.Count) return;
             if (idx.Count == 1)
             {
                 var p = _s.Doc.Pieces[idx[0]];
                 var before = ScaleArr(p);
-                int oi = PoseOps.ObjectAxisFor(ToQ(NativeRotation(p.Piece)), axis);
-                _s.Execute(new SetScale(idx[0], before, PoseOps.MirrorScale(before, oi)));
-                Plugin.Log.LogInfo($"[Editor] mirrored [{idx[0]}] {p.Piece} across local {"XYZ"[axis]} (scale index {oi})");
+                // The visual centre stays put, as with the scale tool: one SetTransform.
+                var (np, ns) = PoseOps.MirrorInPlace(ToVec3(HostLevelAdapter.ToVec(p.Pos)), ToQ(HostLevelAdapter.ToQuat(p.Rot)), before,
+                    ToVec3(CentrePivot.NativeCentre(_cat, p.Piece)), ToQ(NativeRotation(p.Piece)), axis);
+                _s.Execute(new SetTransform(idx[0], new Pose { Pos = p.Pos, Rot = p.Rot }, before,
+                                            new Pose { Pos = ToArr(ToV(np)), Rot = p.Rot }, ns));
+                Plugin.Log.LogInfo($"[Editor] mirrored [{idx[0]}] {p.Piece} across local {"XYZ"[axis]}: scale {HostLevelAdapter.V(HostLevelAdapter.ToVec(ns))}");
                 UI.Toast.Show(MirrorToast(axis), 2);
                 return;
             }
@@ -506,13 +514,6 @@ namespace MapEditor.Editor
         {
             int i = _picker.PickPieceIndex();
             bool ctrl = _in.CtrlHeld;
-            if (ctrl)
-            {
-                // A Ctrl+click is a shortcut chord: snaps made during this Ctrl hold are reverted on release.
-                _shortcutLatch = true;
-                _chordUsed = true;
-                _anchorLive = false;
-            }
             if (i < 0)
             {
                 if (_mode == CursorMode.Scale) { Deselect(); return; }

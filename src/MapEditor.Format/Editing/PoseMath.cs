@@ -277,6 +277,20 @@ namespace MapEditor.Format.Editing
             return best;
         }
 
+        /// <summary>
+        /// Mirrors one piece along its pose axis <paramref name="poseAxis"/> with its visual centre fixed (as the scale
+        /// tool scales): the object scale index from <see cref="ObjectAxisFor"/> is negated and the pivot moves by
+        /// <see cref="PoseMath.ScaleAbout"/>. <paramref name="boundsCentre"/>: the centre at scale 1 in the pose frame.
+        /// The rotation doesn't change.
+        /// </summary>
+        public static (Vec3 pos, float[] scale) MirrorInPlace(Vec3 pos, Quat rot, float[] scale, Vec3 boundsCentre, Quat nativeRotation, int poseAxis)
+        {
+            var after = MirrorScale(scale, ObjectAxisFor(nativeRotation, poseAxis));
+            var newPos = PoseMath.ScaleAbout(pos, rot, boundsCentre, nativeRotation,
+                new Vec3(scale[0], scale[1], scale[2]), new Vec3(after[0], after[1], after[2]));
+            return (newPos, after);
+        }
+
         /// <summary>Turns a pose by the world rotation <paramref name="turn"/> about <paramref name="pivot"/>.</summary>
         public static (Vec3 pos, Quat rot) RotateAbout(Vec3 pos, Quat rot, Vec3 pivot, Quat turn) =>
             (pivot + turn * (pos - pivot), turn * rot);

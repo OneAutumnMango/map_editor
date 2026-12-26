@@ -178,7 +178,13 @@ namespace MapEditor.Editor
             Sub(map, "EnableSpeedUp", c => _speedFrame = Time.frameCount, false);
             Sub(map, "EnableSnapToSurface", c => _surfaceSnap = !c.canceled, true);
             // Keyboard anchor snap is G (AnchorSnapHeld): the action's keyboard binding (Ctrl) would snap on Ctrl shortcuts.
-            Sub(map, "EnableAnchorSnap", c => _anchorSnap = !c.canceled && !(c.control?.device is Keyboard), true);
+            // A keyboard event never sets or clears it (a Ctrl press must not drop a held LT); canceled (every control
+            // released) always clears it.
+            Sub(map, "EnableAnchorSnap", c =>
+            {
+                if (c.canceled) _anchorSnap = false;
+                else if (!(c.control?.device is Keyboard)) _anchorSnap = true;
+            }, true);
             Sub(map, "QuarterTurnRotation", c => _quarterFrame = Time.frameCount, false);
             Sub(map, "EnableRotation", OnRotate, true);
             Sub(map, "Grab", c => _grab = !c.canceled, true);

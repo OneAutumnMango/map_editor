@@ -144,6 +144,25 @@ namespace MapEditor.Format.Tests.Editing
             Assert.True(Quat.Angle(r0, newRot) < 0.1f, "a 90° piece keeps its rotation: " + newRot);
         }
 
+        // Single piece: the visual centre stays put, the rotation is unchanged, and the scale is mirrored along the pose axis.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void MirrorInPlace_KeepsCentre(int poseAxis)
+        {
+            var n = Euler(270, 0, 0);
+            var rot = Euler(10, 40, 0);
+            var pos = new Vec3(5, 1, -2);
+            var s0 = new float[] { 1.5f, 2f, 0.5f };
+            var bc = new Vec3(0.3f, 0.8f, 2f);
+            var (p, s) = PoseOps.MirrorInPlace(pos, rot, s0, bc, n, poseAxis);
+            Assert.Equal(PoseOps.MirrorScale(s0, PoseOps.ObjectAxisFor(n, poseAxis)), s);
+            Near(PoseMath.WorldCentre(pos, rot, PoseMath.LocalCentre(bc, n, new Vec3(s0[0], s0[1], s0[2]))),
+                 PoseMath.WorldCentre(p, rot, PoseMath.LocalCentre(bc, n, new Vec3(s[0], s[1], s[2]))));
+            Assert.Equal(new float[] { 1.5f, 2f, 0.5f }, s0);
+        }
+
         [Fact]
         public void RotateAbout_90Yaw()
         {

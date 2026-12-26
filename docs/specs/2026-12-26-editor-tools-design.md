@@ -67,8 +67,8 @@ An options row sits under the palette header: `Columns − N +` · `Scroll − N
 
 - H, J and K mirror across X, Y and Z, in world axes. They are keyboard keys, ignored while typing in a text field and with Ctrl held.
 - **One piece selected, or the cursor's held piece in Place:**
-  - Negate scale component 0, 1 or 2 (X / Y / Z). The piece's local axes are used, which equals world when unrotated. The pose doesn't change.
-  - It is one `SetScale` command. The held piece in Place mode flips the scale the next place will use.
+  - Negate scale component 0, 1 or 2 (X / Y / Z). The piece's local axes are used, which equals world when unrotated. The piece's visual centre stays put (as with the scale tool), so it is one `SetTransform`.
+  - The held piece in Place mode flips the scale the next place will use.
 - **Several selected:** mirror the arrangement across a plane through the group centre, using a world-axis plane.
   - For each piece, the position is reflected (M is the world reflection).
   - The rotation R becomes `M · R · F_i` and local scale `i` is negated, where `F_i` flips local axis `i`. That product is a proper rotation for any `i`, and the piece's world transform is exactly the mirror image for any rotation. `i` is the local axis best aligned with the mirrored world axis, so 90°-step pieces keep their rotation.

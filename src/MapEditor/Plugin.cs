@@ -39,7 +39,7 @@ namespace MapEditor
                 "In the editor: test drive the map from the cursor (the Test drive button starts from the Start marker). While test driving, this key returns to the editor.");
 
             DebugSnapLog = Config.Bind("Editor", "DebugSnapLog", false,
-                "Logs the anchor snap in detail: every piece's faces once, and for each Ctrl outcome why each nearby piece's face pairs were or weren't usable. Off: one line when the joined piece or face changes.");
+                "Logs the anchor snap in detail: every piece's faces once, and for each anchor snap (G) outcome why each nearby piece's face pairs were or weren't usable. Off: one line when the joined piece or face changes.");
 
             PaletteColumns = Config.Bind("Palette", "Columns", 3,
                 new ConfigDescription("Card columns in the editor's piece palette.", new AcceptableValueRange<int>(2, 6)));
