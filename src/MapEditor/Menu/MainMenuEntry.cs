@@ -22,7 +22,7 @@ namespace MapEditor.Menu
     /// <summary>
     /// The main menu's entry to the editor: a <c>MAP EDITOR</c> button copied from the game's Play button (placed right
     /// after it), and a Map Editor panel copied from the game-mode panel. The panel lists New map and the maps (Maps
-    /// view), or the stock levels to start a new map on (Hosts view), 5 rows per page plus More…, and calls
+    /// view), or the stock levels to start a new map on (Hosts view), 5 rows per page plus MORE..., and calls
     /// <see cref="EditorLauncher.Launch"/>. Every step is guarded: a failure here leaves the stock menu working.
     /// </summary>
     internal static class MainMenuEntry
@@ -125,7 +125,42 @@ namespace MapEditor.Menu
             try { copy = Object.Instantiate(go, go.transform.parent); }
             finally { go.SetActive(wasActive); }
             copy.name = "MapEditorButton";
-            copy.transform.SetSiblingIndex(play.transform.GetSiblingIndex() + 1);
+
+            // Where it goes: right after Play when a LayoutGroup lays the column out; otherwise one step past the last
+            // button of the column, so it never covers a stock button.
+            Selectable anchor = play;
+            var parent = play.transform.parent;
+            if (!parent || !parent.GetComponent<LayoutGroup>())
+            {
+                var playRt = play.transform as RectTransform;
+                var siblings = new List<Selectable>();
+                if (parent)
+                    for (int i = 0; i < parent.childCount; i++)
+                    {
+                        var c = parent.GetChild(i);
+                        if (c == play.transform || c == copy.transform || !c.gameObject.activeSelf) continue;
+                        var s = c.GetComponent<Selectable>();
+                        if (s && c is RectTransform) siblings.Add(s);
+                    }
+                if (!playRt || siblings.Count == 0)
+                {
+                    Plugin.Log.LogWarning("[Menu] Play has no LayoutGroup and no sibling buttons to line up with: no MAP EDITOR button");
+                    Object.Destroy(copy);
+                    if (_panel) Object.Destroy(_panel);
+                    _panel = null;
+                    return;
+                }
+                Vector2 Pos(Selectable s) => ((RectTransform)s.transform).anchoredPosition;
+                var origin = playRt.anchoredPosition;
+                var nearest = siblings.OrderBy(s => (Pos(s) - origin).sqrMagnitude).First();
+                var step = Pos(nearest) - origin;
+                var last = siblings.Concat(new[] { (Selectable)play }).OrderByDescending(s => Vector2.Dot(Pos(s) - origin, step)).First();
+                anchor = last;
+                var pos = Pos(last) + step;
+                ((RectTransform)copy.transform).anchoredPosition = pos;
+                Plugin.Log.LogInfo($"[Menu] no LayoutGroup on Play's parent: MAP EDITOR placed at {pos} (after '{last.name}', step {step} from '{nearest.name}')");
+            }
+            copy.transform.SetSiblingIndex(anchor.transform.GetSiblingIndex() + 1);
 
             _button = copy.GetComponent<CustomButton>();
             StripLocalization(_button);
@@ -141,16 +176,18 @@ namespace MapEditor.Menu
                 catch (Exception e) { Plugin.Log.LogError($"[Menu] MAP EDITOR button failed: {e}"); }
             });
 
-            var nav = play.navigation;
-            if (nav.mode == Navigation.Mode.Explicit)
+            var mode = play.navigation.mode;
+            if (mode == Navigation.Mode.Explicit)
             {
+                // Inserted after the anchor (Play, or the column's last button).
+                var nav = anchor.navigation;
                 var oldDown = nav.selectOnDown;
                 nav.selectOnDown = _button;
-                play.navigation = nav;
+                anchor.navigation = nav;
 
                 var ours = _button.navigation;
                 ours.mode = Navigation.Mode.Explicit;
-                ours.selectOnUp = play;
+                ours.selectOnUp = anchor;
                 ours.selectOnDown = oldDown;
                 _button.navigation = ours;
 
@@ -162,7 +199,7 @@ namespace MapEditor.Menu
                 }
             }
             copy.SetActive(true);
-            Plugin.Log.LogInfo($"[Menu] MAP EDITOR button added after Play (navigation {nav.mode})");
+            Plugin.Log.LogInfo($"[Menu] MAP EDITOR button added after '{anchor.name}' (navigation {mode})");
         }
 
         /// <summary>Shows our panel in <paramref name="view"/> at <paramref name="page"/> (wraps), rebuilding its rows.</summary>
@@ -174,6 +211,7 @@ namespace MapEditor.Menu
                 _view = view;
                 if (_menu.eventSystem) _menu.eventSystem.SetSelectedGameObject(null);
                 _menu.mainOptionPanel.SetActive(false);
+                EnableSideButtons(false);
                 _panel.SetActive(true);
                 RefreshBackLabel();
 
@@ -196,7 +234,7 @@ namespace MapEditor.Menu
                         var entry = maps[slice.Start + i];
                         var doc = entry.Doc;
                         rows.Add(MakeRow(rows.Count, string.IsNullOrWhiteSpace(doc.Name) ? doc.Id : doc.Name,
-                            $"{doc.Name} — level {doc.Host}, {doc.Pieces?.Count ?? 0} pieces",
+                            $"{doc.Name} - level {doc.Host}, {doc.Pieces?.Count ?? 0} pieces",
                             () => Open(entry, CustomLevels.StockHost(entry.Doc.Host))));
                     }
                     if (slice.HasMore) rows.Add(MoreRow(rows.Count, view, slice));
@@ -238,7 +276,7 @@ namespace MapEditor.Menu
         private static CustomButton MoreRow(int index, View view, PageSlice slice)
         {
             int next = slice.Page + 1;
-            return MakeRow(index, "MORE…", $"Page {next % slice.PageCount + 1} of {slice.PageCount}", () => ShowPanel(view, next));
+            return MakeRow(index, "MORE...", $"Page {next % slice.PageCount + 1} of {slice.PageCount}", () => ShowPanel(view, next));
         }
 
         private static CustomButton MakeRow(int index, string label, string description, Action onSubmit)
@@ -304,6 +342,7 @@ namespace MapEditor.Menu
                 if (_menu.eventSystem) _menu.eventSystem.SetSelectedGameObject(null);
                 _panel.SetActive(false);
                 _menu.mainOptionPanel.SetActive(true);
+                EnableSideButtons(true);
                 if (_button) Select(_button);
             }
             PlaySfx("PlayCancelSfx");
@@ -321,6 +360,13 @@ namespace MapEditor.Menu
         {
             try { AccessTools.Method(typeof(MainMenu), method)?.Invoke(_menu, null); }
             catch (Exception e) { Plugin.Log.LogWarning($"[Menu] {method} failed: {e.Message}"); }
+        }
+
+        // The side buttons hide while our panel shows, as they do for the game's Collection panel.
+        private static void EnableSideButtons(bool on)
+        {
+            try { AccessTools.Method(typeof(MainMenu), "EnableSideButtons")?.Invoke(_menu, new object[] { on }); }
+            catch (Exception e) { Plugin.Log.LogWarning($"[Menu] EnableSideButtons({on}) failed: {(e.InnerException ?? e).Message}"); }
         }
 
         // Back keeps the game's own label: the original's current text, else its localized string.
