@@ -23,13 +23,13 @@ namespace MapEditor.Patches
     /// <c>GameState.WaitingForMapLoaded</c>; players are spawned/teleported by later states.
     ///
     /// Online (see <see cref="MapSync"/>): a host builds its own <see cref="PendingMap"/> and re-announces it first;
-    /// a client ignores its own ActiveMap and builds the host's map (<see cref="MapSync.ClientMap"/>). A client
+    /// a client ignores its own selection and builds the host's map (<see cref="MapSync.ClientMap"/>). A client
     /// whose transfer is still running skips this call and has it resumed by <see cref="ResumeInitLevel"/>.
     /// </summary>
     [HarmonyPatch(typeof(LevelManager), nameof(LevelManager.InitLevel))]
     public static class InitLevelPatch
     {
-        /// <summary>Map to build when its host level loads (set from the ActiveMap config by <see cref="Plugin"/>).</summary>
+        /// <summary>Map to build when its host level loads (set by the level select, <c>SelectLevelPatch</c>).</summary>
         public static MapDocument PendingMap
         {
             get => _pendingMap;
@@ -43,14 +43,14 @@ namespace MapEditor.Patches
         }
         private static MapDocument _pendingMap;
 
-        /// <summary>Raised when <see cref="PendingMap"/> is replaced (ActiveMap change, rescan, MapSync refresh).</summary>
+        /// <summary>Raised when <see cref="PendingMap"/> is replaced (level select, rescan, MapSync refresh).</summary>
         public static event Action PendingMapChanged;
 
         /// <summary>Report of the last build attempt, or null.</summary>
         public static BuildReport LastReport;
 
         // InitLevel runs again without a scene reload when the next round is on the same level, and PendingMap can
-        // change between rounds (F8 rescan, ActiveMap edit). So remember which level instance AND which document
+        // change between rounds (F8 rescan, level select). So remember which level instance AND which document
         // (by reference: a rescan loads a fresh object, which also picks up edits to the file) is built.
         private static LevelDefinition _builtDef;
         private static MapDocument _builtDoc;
@@ -64,8 +64,8 @@ namespace MapEditor.Patches
         /// Editor override (solo/local host only): while <see cref="EditorOverride"/> is set, the host builds
         /// <see cref="EditorMap"/> (null = the stock level) instead of <see cref="PendingMap"/>. The editor owns it
         /// while it has a session on the loaded level, so round restarts keep showing the edited map and an
-        /// ActiveMap rescan (a save, F8) does not swap the level under the editor. <see cref="PendingMap"/> stays
-        /// the ActiveMap channel that <see cref="MapSync"/> announces. Ignored on clients and when a remote client
+        /// map rescan (a save, F8) does not swap the level under the editor. <see cref="PendingMap"/> stays
+        /// the channel that <see cref="MapSync"/> announces. Ignored on clients and when a remote client
         /// is connected.
         /// </summary>
         public static bool EditorOverride { get; private set; }
@@ -128,14 +128,14 @@ namespace MapEditor.Patches
 
         private static void BuildForLevel(LevelDefinition def)
         {
-            // The host decides online: a client builds the host's map and ignores its own ActiveMap.
+            // The host decides online: a client builds the host's map and ignores its own selection.
             var doc = PendingMap;
             bool client = MapSync.IsClientSession;
             if (client)
             {
                 doc = MapSync.ClientMap;
                 Plugin.Log.LogInfo($"[MapSync] InitLevel as client: {MapSync.ClientStatus}" +
-                                   (PendingMap != null && !ReferenceEquals(PendingMap, doc) ? $"; own ActiveMap '{PendingMap.Id}' ignored (the host decides)" : ""));
+                                   (PendingMap != null && !ReferenceEquals(PendingMap, doc) ? $"; own map '{PendingMap.Id}' ignored (the host decides)" : ""));
             }
             else
             {
@@ -146,7 +146,7 @@ namespace MapEditor.Patches
                     else if (!_loggedOverrideIgnored)
                     {
                         _loggedOverrideIgnored = true;
-                        Plugin.Log.LogWarning("[Editor] a remote client is connected: the editor's map is ignored, building the ActiveMap");
+                        Plugin.Log.LogWarning("[Editor] a remote client is connected: the editor's map is ignored, building the selected map");
                     }
                 }
             }
@@ -181,7 +181,7 @@ namespace MapEditor.Patches
 
             if (!HostMatches(doc, scene, level))
             {
-                Plugin.Log.LogInfo($"{(client ? "Host map" : "ActiveMap")} '{doc.Id}' is for host '{doc.Host}', current level is '{level}' \u2014 playing stock");
+                Plugin.Log.LogInfo($"{(client ? "Host map" : "Selected map")} '{doc.Id}' is for host '{doc.Host}', current level is '{level}' \u2014 playing stock");
                 return;
             }
             var catalog = PieceCatalog.Instance;

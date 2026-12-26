@@ -17,7 +17,7 @@ using UnityEngine;
 namespace MapEditor.Network
 {
     /// <summary>
-    /// Online map sync (docs/specs/2026-12-24-online-sync-addendum.md). The host's ActiveMap decides the map for
+    /// Online map sync (docs/specs/2026-12-24-online-sync-addendum.md). The host's selected map decides the map for
     /// everyone; a client uses a local copy with the same id and SHA-256, or receives the file from the host.
     ///
     /// Lifecycle: <see cref="Update"/> (called by the plugin every frame) subscribes to the current NetworkManager's
@@ -214,7 +214,7 @@ namespace MapEditor.Network
 
         // ---------------------------------------------------------------- host
 
-        /// <summary>The plugin calls this after it re-applied ActiveMap (F8 rescan, config change).</summary>
+        /// <summary>The plugin calls this after the pending map changed (level select, F8 rescan).</summary>
         public static void OnLocalMapChanged()
         {
             if (_registeredOn != null && IsHostSession) Guard("active map change", () => RefreshHostMap(announceIfChanged: true));

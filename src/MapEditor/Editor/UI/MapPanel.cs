@@ -18,7 +18,7 @@ namespace MapEditor.Editor.UI
     /// </summary>
     public static class EditorUiActions
     {
-        public static Action New, Save, SaveAs, TestDrive, ClearTrail, SetActive;
+        public static Action New, Save, SaveAs, TestDrive, ClearTrail, Exit;
         public static Action<MapEntry> Load;
 
         internal static void Run(Action a, string what)
@@ -31,7 +31,7 @@ namespace MapEditor.Editor.UI
     /// <summary>
     /// Top panel: name, id (auto from the name via <see cref="MapIds"/> until edited by hand), author, version and
     /// death depth (each committed as one <see cref="SetMeta"/>), a dirty marker; New, Load (maps for this host),
-    /// Save, Save As; the cursor mode switch; grid and angle snap toggles with their steps; Test drive.
+    /// Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive.
     /// </summary>
     public sealed class MapPanel
     {
@@ -40,7 +40,7 @@ namespace MapEditor.Editor.UI
         private readonly TMP_InputField _name, _id, _author, _version, _depth;
         private readonly TextMeshProUGUI _dirty, _gridSize, _angleStep;
         private readonly TMP_Dropdown _load;
-        private readonly Button _place, _move, _scale, _start, _finish, _grid, _angle, _setActive;
+        private readonly Button _place, _move, _scale, _start, _finish, _grid, _angle;
         private readonly List<MapEntry> _loadEntries = new List<MapEntry>();
         private IReadOnlyList<MapEntry> _loadSource;
         private EditorController _ctrl;
@@ -75,7 +75,7 @@ namespace MapEditor.Editor.UI
             _load = UiKit.Dropdown(r2, "Load", OnLoadPicked, 190);
             UiKit.Button(r2, "Save", () => EditorUiActions.Run(EditorUiActions.Save, "Save"), 70);
             UiKit.Button(r2, "Save As", () => EditorUiActions.Run(EditorUiActions.SaveAs, "Save As"), 90);
-            _setActive = UiKit.Button(r2, "Set active", () => EditorUiActions.Run(EditorUiActions.SetActive, "Set active"), 100);
+            UiKit.Button(r2, "Exit", () => EditorUiActions.Run(EditorUiActions.Exit, "Exit"), 70);
             Gap(r2);
             Label(r2, "Mode");
             _place = UiKit.Button(r2, "Place", () => SetMode(CursorMode.Place), 70);
@@ -136,7 +136,6 @@ namespace MapEditor.Editor.UI
                 bool dirty = _ctrl.Session.Dirty;
                 _dirty.text = dirty ? "* unsaved" : "saved";
                 _dirty.color = dirty ? UiKit.Accent : UiKit.DimText;
-                if (_setActive) UiKit.SetOn(_setActive, _ctrl.Files != null && _ctrl.Files.IsActiveMap);
             }
             var c = _ctrl?.Placement;
             if (c == null) return;

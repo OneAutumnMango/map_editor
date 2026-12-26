@@ -130,8 +130,6 @@ namespace MapEditor.Editor.UI
             var mouse = Mouse.current;
             (InputControl, string) K(InputControl c, string text) => (c, text);
             void Fixed(string label, params (InputControl, string)[] keys) => Add(label, keys);
-            string exit;
-            try { exit = Plugin.EditorToggleKey.Value.ToString(); } catch { exit = "F7"; }
             string drive;
             try { drive = Plugin.EditorTestDriveKey.Value.ToString(); } catch { drive = "F5"; }
 
@@ -146,7 +144,7 @@ namespace MapEditor.Editor.UI
             Fixed("Undo / redo", K(kb?.ctrlKey, "Ctrl"), K(kb?.zKey, "Z"), K(kb?.yKey, "Y"));
             Fixed("Delete", K(kb?.deleteKey, "Del"));
             Fixed("Test drive", K(null, drive));
-            Fixed("Exit", K(null, exit));
+            Fixed("Exit", K(null, "Exit button"));
             if (_expanded)
             {
                 Fixed("Pitch 90\u00B0", K(kb?.shiftKey, "Shift"), K(kb?.rKey, "R"));

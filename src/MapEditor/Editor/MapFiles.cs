@@ -12,11 +12,11 @@ using UnityEngine;
 namespace MapEditor.Editor
 {
     /// <summary>
-    /// Save, Save As, Load and New for the editor (E5 step 1), plus "Set active" (step 4). Save validates
+    /// Save, Save As, Load and New for the editor (E5 step 1). Save validates
     /// (<see cref="MapValidator"/>, then the id against the other maps with <see cref="MapFileRules"/>), writes
     /// atomically to <c>&lt;user maps&gt;/&lt;id&gt;.ssmap.json</c> and rescans the repository through the plugin, which
-    /// also re-applies the ActiveMap and refreshes the online announce. Load and New replace the session and rebuild
-    /// the level in place; with unsaved changes they, and closing the editor, need a second press (a toast says so).
+    /// also points the pending map at the new document and refreshes the online announce. Load and New replace the
+    /// session and rebuild the level in place; with unsaved changes they, and Exit, need a second press (a toast says so).
     /// Assigns the <see cref="EditorUiActions"/> hooks.
     /// </summary>
     public sealed class MapFiles
@@ -33,27 +33,17 @@ namespace MapEditor.Editor
             EditorUiActions.SaveAs = () => Save(saveAs: true);
             EditorUiActions.TestDrive = () => _ctrl.Defer("Test drive", () => _ctrl.Drive.Start(fromCursor: false));
             EditorUiActions.ClearTrail = () => _ctrl.Drive.ClearTrail();
-            EditorUiActions.SetActive = SetActive;
-        }
-
-        /// <summary>True when the edited map is the configured ActiveMap.</summary>
-        public bool IsActiveMap
-        {
-            get
-            {
-                var id = _ctrl.Session?.Doc?.Id;
-                return id != null && string.Equals((Plugin.ActiveMap.Value ?? "").Trim(), id, StringComparison.OrdinalIgnoreCase);
-            }
+            EditorUiActions.Exit = () => _ctrl.Defer("Exit", _ctrl.ExitToMainMenu);
         }
 
         // ------------------------------------------------------------ leave / new / load
 
-        /// <summary>Closing the editor (toggle key) with unsaved changes: true on the second press within 4 s.</summary>
+        /// <summary>Exit with unsaved changes: true on the second press within 4 s.</summary>
         public bool ConfirmLeave()
         {
             var s = _ctrl.Session;
             if (s == null || !s.Dirty || _confirm.Confirm("leave")) return true;
-            Toast.Show($"Unsaved changes (kept while this level stays loaded). Press {Plugin.EditorToggleKey.Value} again to close the editor", 4);
+            Toast.Show("Unsaved changes: press Exit again within 4 s to discard them", 4);
             return false;
         }
 
@@ -85,7 +75,7 @@ namespace MapEditor.Editor
                 Toast.Show($"'{entry.Doc.Name}' is for level '{entry.Doc.Host}', not this one", 4);
                 return;
             }
-            // A fresh copy: never the repository's object (it may be the ActiveMap's PendingMap).
+            // A fresh copy: never the repository's object (it may be the PendingMap).
             var doc = MapFileRules.Snapshot(entry.Doc);
             _ctrl.ReplaceSession(doc, entry.FilePath, build: true);
             if (!ReferenceEquals(InitLevelPatch.BuiltDoc, InitLevelPatch.EditorMap))
@@ -162,7 +152,7 @@ namespace MapEditor.Editor
             _ctrl.SessionFile = target;
             Plugin.Log.LogInfo($"[Editor] saved '{doc.Id}' ({doc.Pieces.Count} pieces) to {target}");
 
-            // Rescan (the Load list follows), re-apply the ActiveMap and refresh the host's announce.
+            // Rescan (the Load list and level select follow) and refresh the host's announce.
             try { Plugin.Instance.Rescan("editor save"); }
             catch (Exception e) { Plugin.Log.LogError($"[Editor] rescan after save failed: {e}"); }
 
@@ -170,37 +160,8 @@ namespace MapEditor.Editor
             string file = Path.GetFileName(target);
             if (!listed)
                 Toast.Show($"Saved {file}, but the map scan did not list it (see LogOutput.log)", 6);
-            else if (IsActiveMap)
-                Toast.Show($"Saved '{doc.Name}' to {file}. It is the ActiveMap: normal races on {doc.Host} load this version", 6);
             else
-                Toast.Show($"Saved '{doc.Name}' to {file}. Click 'Set active' to race it in normal races on {doc.Host}", 6);
-        }
-
-        /// <summary>Makes the saved map the ActiveMap (the config's General.ActiveMap), so normal races load it.</summary>
-        public void SetActive()
-        {
-            var s = _ctrl.Session;
-            if (s == null) return;
-            var id = s.Doc.Id;
-            if (_ctrl.SessionFile == null || s.Dirty)
-            {
-                Toast.Show("Save the map first: the ActiveMap loads the saved file", 4);
-                return;
-            }
-            var repo = MapRepository.Instance;
-            if (repo == null || !repo.TryGet(id, out var entry) || !MapFileRules.SamePath(entry.FilePath, _ctrl.SessionFile))
-            {
-                Toast.Show($"'{id}' is not in the map list as this file; save it again", 4);
-                return;
-            }
-            if (IsActiveMap)
-            {
-                Toast.Show($"'{s.Doc.Name}' is already the ActiveMap", 3);
-                return;
-            }
-            Plugin.ActiveMap.Value = id; // SettingChanged re-applies it (PendingMap, online announce); BepInEx saves the cfg
-            Plugin.Log.LogInfo($"[Editor] ActiveMap set to '{id}'");
-            Toast.Show($"ActiveMap is now '{s.Doc.Name}': normal races on {s.Doc.Host} load it (from the next race or level load)", 6);
+                Toast.Show($"Saved '{doc.Name}' to {file}. Play it from the Time Trial or Classic level select", 6);
         }
 
         // ------------------------------------------------------------ helpers

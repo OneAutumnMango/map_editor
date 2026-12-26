@@ -16,7 +16,7 @@ namespace MapEditor.Editor
     /// <summary>
     /// Test drive (spike §6): rebuilds the level in place from a snapshot of the edited document (the bytes a save
     /// would write), resets the race objects, and drops the car at the cursor or the Start marker with input and
-    /// camera given back. The toggle key (or the test-drive key) returns to Editing; the live scene follows the new
+    /// camera given back. The test-drive key returns to Editing; the live scene follows the new
     /// map root through <see cref="InitLevelPatch.Rebuilt"/>. Never uses <c>SceneManager.StartLevel</c>, which would
     /// spawn new cars.
     /// </summary>
@@ -110,12 +110,11 @@ namespace MapEditor.Editor
             MarkRunForbidden();
             PlaceCar(c.Player, pos, rot);
             _recap.BeginCapture(c.Player);
-            string back = Plugin.EditorToggleKey.Value.ToString();
-            UI.Toast.Show($"Test drive from the {(fromCursor && cursor != null ? "cursor" : "start")}: press {back} to return to the editor", 5);
+            UI.Toast.Show($"Test drive from the {(fromCursor && cursor != null ? "cursor" : "start")}: press {Plugin.EditorTestDriveKey.Value} to return to the editor", 5);
             Plugin.Log.LogInfo($"[Editor] test drive of '{snap.Id}' ({snap.Pieces.Count} pieces) from {(fromCursor ? "the cursor" : "the start")} at {pos}");
         }
 
-        /// <summary>Back to Editing (toggle key or test-drive key while driving).</summary>
+        /// <summary>Back to Editing (test-drive key while driving).</summary>
         public void Stop()
         {
             if (_ctrl.Mode != EditorMode.TestDrive) return;
@@ -233,7 +232,7 @@ namespace MapEditor.Editor
                 var state = gm && gm.networkVariables ? gm.networkVariables.state.Value : GameManager.GameState.Racing;
                 bool finished = player && player.finishedRace.Value;
                 if (finished || state == GameManager.GameState.ScoreBoard || state == GameManager.GameState.ResetPlayers)
-                    return $"the run has finished: close the editor ({Plugin.EditorToggleKey.Value}), press Close on the results to restart, then test drive again";
+                    return "the run has finished: close the results (Close), then test drive again";
             }
             catch (Exception e)
             {

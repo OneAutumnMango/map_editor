@@ -41,7 +41,7 @@ namespace MapEditor.Editor
         public Transform Target { get; private set; }
         /// <summary>The local player the editor borrowed; null when Off.</summary>
         public PlayerData Player { get; private set; }
-        /// <summary>The edited document. Kept across F7 while the level stays loaded; null before the first open.</summary>
+        /// <summary>The edited document. Kept while the editor is closed and the level stays loaded; null before the first open.</summary>
         public EditSession Session { get; private set; }
         /// <summary>Live objects of <see cref="Session"/>; kept with it.</summary>
         public LiveScene Scene { get; private set; }
@@ -78,7 +78,6 @@ namespace MapEditor.Editor
             USceneManager.sceneUnloaded += OnSceneUnloaded;
             InitLevelPatch.Rebuilt += OnLevelRebuilt;
             InitLevelPatch.PendingMapChanged += OnMapSourceChanged;
-            if (Plugin.ActiveMap != null) Plugin.ActiveMap.SettingChanged += OnActiveMapSetting;
             Files = new MapFiles(this);
             Drive = new TestDrive(this);
             UI.EditorCanvas.Init(this);
@@ -89,7 +88,6 @@ namespace MapEditor.Editor
             USceneManager.sceneUnloaded -= OnSceneUnloaded;
             InitLevelPatch.Rebuilt -= OnLevelRebuilt;
             InitLevelPatch.PendingMapChanged -= OnMapSourceChanged;
-            if (Plugin.ActiveMap != null) Plugin.ActiveMap.SettingChanged -= OnActiveMapSetting;
             Exit();
             if (Instance == this) Instance = null;
         }
@@ -108,7 +106,7 @@ namespace MapEditor.Editor
 
         private void DropSession()
         {
-            // The editor's build override belongs to the session: without one the ActiveMap decides again.
+            // The editor's build override belongs to the session: without one the level select decides again.
             InitLevelPatch.ClearEditorMap();
             Drive?.ForgetTrail();
             if (Scene == null && Session == null) return;
@@ -134,20 +132,7 @@ namespace MapEditor.Editor
                 RunDeferred();
                 // Not while typing: the keys can be rebound to letters.
                 bool typing = Mode != EditorMode.Off && Input.UiHasTextFocus;
-                if (MapEditor.Input.Keys.WasPressed(Plugin.EditorToggleKey.Value) && !typing)
-                {
-                    if (Mode == EditorMode.Off)
-                    {
-                        if (!TryEnter(out var reason))
-                        {
-                            Plugin.Log.LogWarning($"[Editor] can't open the editor: {reason}");
-                            UI.Toast.Show($"Can't open the editor: {reason}", 4);
-                        }
-                    }
-                    else if (Mode == EditorMode.TestDrive) Drive.Stop();
-                    else if (Files.ConfirmLeave()) Exit();
-                }
-                else if (Mode != EditorMode.Off && !typing && MapEditor.Input.Keys.WasPressed(Plugin.EditorTestDriveKey.Value))
+                if (Mode != EditorMode.Off && !typing && MapEditor.Input.Keys.WasPressed(Plugin.EditorTestDriveKey.Value))
                 {
                     if (Mode == EditorMode.Editing) Drive.Start(fromCursor: true);
                     else Drive.Stop();
@@ -228,7 +213,7 @@ namespace MapEditor.Editor
         }
 
         /// <summary>
-        /// The editor is open with a clean session and the level was rebuilt with another map (the ActiveMap decides
+        /// The editor is open with a clean session and the level was rebuilt with another map (the level select decides
         /// again): edit that build (or a new map on a stock level) instead, so nothing is shown twice.
         /// </summary>
         private void FollowBuild(Transform builtRoot)
@@ -276,12 +261,10 @@ namespace MapEditor.Editor
             Plugin.Log.LogInfo($"[Editor] the level now keeps the editor's map ({(doc != null ? $"built '{doc.Id}'" : "stock + live pieces")}; {why})");
         }
 
-        private void OnActiveMapSetting(object sender, EventArgs e) => OnMapSourceChanged();
-
         /// <summary>
-        /// The ActiveMap changed or a rescan replaced <see cref="InitLevelPatch.PendingMap"/>. With the editor open
-        /// the editor keeps the level (a save rescans). With it closed, a clean session lets the ActiveMap decide
-        /// again; unsaved edits keep the level and say so.
+        /// The level select picked another map or a rescan replaced <see cref="InitLevelPatch.PendingMap"/>. With the
+        /// editor open it keeps the level (a save rescans). With it closed, a clean session lets the level select
+        /// decide again; unsaved edits keep the level and say so.
         /// </summary>
         private void OnMapSourceChanged()
         {
@@ -290,26 +273,26 @@ namespace MapEditor.Editor
                 if (Session == null) return;
                 if (Mode != EditorMode.Off)
                 {
-                    // Open: unsaved edits keep the level; a clean session lets the ActiveMap decide (a rebuild that
+                    // Open: unsaved edits keep the level; a clean session lets the level select decide (a rebuild that
                     // is not the editor's is then followed by OnLevelRebuilt).
                     if (Session.Dirty) ArmOverride("map list changed with unsaved edits");
                     else if (InitLevelPatch.EditorOverride)
                     {
                         InitLevelPatch.ClearEditorMap();
-                        Plugin.Log.LogInfo("[Editor] ActiveMap/map list changed with a clean session: the ActiveMap decides the next build again");
+                        Plugin.Log.LogInfo("[Editor] map list changed with a clean session: the level select decides the next build again");
                     }
                     return;
                 }
                 if (!InitLevelPatch.EditorOverride) return;
                 if (Session.Dirty)
                 {
-                    UI.Toast.Show("The ActiveMap changed, but the editor has unsaved changes on this level: the level keeps them " +
+                    UI.Toast.Show("The selected map changed, but the editor has unsaved changes on this level: the level keeps them " +
                                   "until you save or discard them (editor: New) or reload the level", 7);
-                    Plugin.Log.LogInfo("[Editor] ActiveMap/map list changed with unsaved editor changes: the editor's build override stays");
+                    Plugin.Log.LogInfo("[Editor] map list changed with unsaved editor changes: the editor's build override stays");
                     return;
                 }
                 InitLevelPatch.ClearEditorMap();
-                Plugin.Log.LogInfo("[Editor] ActiveMap/map list changed while the editor is closed: the ActiveMap decides the next build again");
+                Plugin.Log.LogInfo("[Editor] map list changed while the editor is closed: the level select decides the next build again");
             }
             catch (Exception e) { Plugin.Log.LogError($"[Editor] map source change handling failed: {e}"); }
         }
@@ -701,12 +684,12 @@ namespace MapEditor.Editor
         {
             if (Mode == EditorMode.Off && !_entered) return;
             Step("drag", () => Placement?.FinishDrag()); // commit a sphere drag before the dirty check below
-            // A clean session gives the level back to the ActiveMap (the next rebuild then drops the session);
+            // A clean session gives the level back to the level select (the next rebuild then drops the session);
             // unsaved edits keep the editor's build until saved, discarded or the level reloads.
             if (Session != null && !Session.Dirty && InitLevelPatch.EditorOverride)
             {
                 InitLevelPatch.ClearEditorMap();
-                Plugin.Log.LogInfo("[Editor] closed with no unsaved changes: the ActiveMap decides the next build again");
+                Plugin.Log.LogInfo("[Editor] closed with no unsaved changes: the level select decides the next build again");
             }
             var was = Mode;
             Mode = EditorMode.Off;
@@ -738,6 +721,19 @@ namespace MapEditor.Editor
             {
                 Plugin.Log.LogInfo($"[Editor] closed (was {was})");
                 Step("ModeChanged", () => ModeChanged?.Invoke(EditorMode.Off));
+            }
+        }
+
+        /// <summary>The Exit button: closes the editor and returns to the main menu (a second press with unsaved changes).</summary>
+        public void ExitToMainMenu()
+        {
+            if (!Files.ConfirmLeave()) return;
+            Exit();
+            try { GameManager.ReturnToMainMenuFromPauseMenu(); }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Editor] returning to the main menu failed: {e}");
+                UI.Toast.Show("Returning to the main menu failed: use the pause menu (see LogOutput.log)", 6);
             }
         }
 
