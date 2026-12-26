@@ -70,8 +70,8 @@ An options row sits under the palette header: `Columns − N +` · `Scroll − N
   - Negate scale component 0, 1 or 2 (X / Y / Z). The piece's local axes are used, which equals world when unrotated. The pose doesn't change.
   - It is one `SetScale` command. The held piece in Place mode flips the scale the next place will use.
 - **Several selected:** mirror the arrangement across a plane through the group centre, using a world-axis plane.
-  - For each piece, the position is reflected and the rotation is conjugated by the reflection.
-  - The local scale axis that best aligns with the mirrored world axis is negated, so the resulting world transform is the exact reflection for pieces whose rotation keeps that axis aligned with a world axis (90° steps). Other rotations get the nearest equivalent.
+  - For each piece, the position is reflected (M is the world reflection).
+  - The rotation R becomes `M · R · F_i` and local scale `i` is negated, where `F_i` flips local axis `i`. That product is a proper rotation for any `i`, and the piece's world transform is exactly the mirror image for any rotation. `i` is the local axis best aligned with the mirrored world axis, so 90°-step pieces keep their rotation.
   - The math lives in `PoseMath.Mirror(...)` in the format library, with unit tests.
   - It is one composite command, so one undo step.
 - The toast reads `Mirrored across X` (or Y / Z).
