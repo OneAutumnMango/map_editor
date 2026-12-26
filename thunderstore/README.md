@@ -2,7 +2,7 @@
 
 An in-game map editor and custom map loader for Slip & Skid. A map is a `.ssmap.json` file that places stock road pieces (tiles and props) onto one of the game's existing levels, which acts as the "host" level. When you race that map, the host's own road tiles are replaced by the map's pieces, and the start line, finish line and podium are moved to the map's start, finish and podium markers. Checkpoints are not supported yet (see Limitations).
 
-Press **MAP EDITOR** on the main menu to build maps with the in-game editor (see [Map editor](#map-editor)). Maps are plain JSON, so they can also be written by hand or by tools.
+Press **Map Editor** on the main menu to build maps with the in-game editor (see [Map editor](#map-editor)). Maps are plain JSON, so they can also be written by hand or by tools.
 
 ## Installing
 
@@ -10,16 +10,16 @@ Install through a mod manager (r2modman / Thunderstore), which also installs the
 
 ## Map editor
 
-The editor opens from the **MAP EDITOR** button on the main menu, next to Play. That is the only way into it. It runs in a solo Time Trial on your own machine and is **not available online**.
+The editor opens from the **Map Editor** button on the main menu, next to Play. That is the only way into it. It runs in a solo Time Trial on your own machine and is **not available online**.
 
 ### Getting started
 
-1. On the main menu, press **MAP EDITOR**.
-2. Press **NEW MAP** and pick a level (the map's host), or pick one of your maps to keep editing it. Lists show 5 maps or levels per page; **MORE...** turns the page. Back or Escape goes back a step.
+1. On the main menu, press **Map Editor**.
+2. Press **New Map** to start an empty map, or **Edit Map** to keep editing one of yours. Edit Map is a scrollable list of your maps with a rotating 3D preview of the selected map's track. Back or Escape goes back a step. A new map starts on the Snake scenery; change it with **Scenery** in the Map panel.
 3. The editor opens in a solo time trial: the car is parked and the race HUD is hidden. If the lobby needs a button press to join, a message says so; press one. If the editor cannot open, a message says why (on the first start, wait for the piece catalog: it is built shortly after the main menu loads).
 4. Pick a piece in the palette on the left, move the ghost into place and press **Enter** to place it.
 5. Choose **Mode: Start** and press Enter to set the start marker, then do the same with **Mode: Finish**. Both are needed to save and to test drive.
-6. Type a name in the top bar and press **Save** (Ctrl+S).
+6. Type a name in the Map panel and press **Save** (Ctrl+S).
 7. Press **Test drive**, and F5 to come back.
 8. Press **Exit** to return to the main menu. With unsaved changes you have to press it twice within 4 seconds, and the changes are discarded.
 
@@ -80,7 +80,7 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 
 ### Panels
 
-- **Top bar:** name, id (follows the name until you type your own), author, version and death depth; New, Load, Save, Save As, Exit; the mode (**Place**, **Move** the selected piece, **Scale** it, **Start**, **Finish**); grid and angle snap with their step sizes; Clear replay; Test drive.
+- **Map panel (top):** name, id (follows the name until you type your own), author, version and death depth; New, Load, Scenery, Save, Save As, Exit; the mode (**Place**, **Move** the selected piece, **Scale** it, **Start**, **Finish**); grid and angle snap with their step sizes; Clear replay; Test drive.
 - **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece.
 - **Selection (right):** position, rotation, scale and surface of the selected piece, and Delete. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
 - **Tree arrows:** branches in the piece tree (and other sections that fold, such as PIECES) show an arrow pointing right when folded and down when open.
@@ -89,10 +89,11 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 
 - **Save** writes `BepInEx/config/MapEditor/maps/<id>.ssmap.json`. It is refused, with the reason, if the map has no name or Start / Finish marker, or if the id is invalid or belongs to another map.
 - **Save As** writes a new file and leaves the old one as it was.
-- **Load** lists the maps made for the level you are on and rebuilds the level with the one you pick.
-- **New** starts an empty map and puts the level back to stock.
+- **Load** lists the maps made for the scenery you are on and rebuilds the level with the one you pick.
+- **Scenery** picks the stock level whose environment surrounds the map (the map's host). Changing it reloads the editor on that level, keeping the pieces and markers; it counts as an unsaved change, and Save writes the same file. Move the start marker if the new scenery needs it. It is refused during a test drive.
+- **New** starts an empty map: just the scenery, with the level's own track hidden.
 - With unsaved changes, New and Load ask you to press or pick a second time within 4 seconds.
-- A saved map appears in the level select (see Playing your maps) and in the **MAP EDITOR** list. Saving a map loaded from the list overwrites its file.
+- A saved map appears in the level select (see Playing your maps) and in the **Edit Map** list. Saving a map loaded from the list overwrites its file.
 
 ### Test drive
 
@@ -113,7 +114,7 @@ Example maps (a short straight on the Snake host, and a map that references a pi
 
 ## Playing your maps
 
-Maps appear in the **Time Trial** and **Classic** level select, after the stock levels, each as its own entry under the map's name (with a ` (2)` suffix if the name is already taken) and with its host level's pictures. Pick one to race it; pick a stock level to play it unchanged. A map whose host level does not exist is left out, with a warning in the log.
+Maps appear in the **Time Trial** and **Classic** level select, after the stock levels, each as its own entry under the map's name (with a ` (2)` suffix if the name is already taken). The level select shows the map's own track as its 3D preview, with its host level's picture; a map too large to preview (over 200,000 vertices) shows the host level's preview instead. Pick one to race it; pick a stock level to play it unchanged. A map whose host level does not exist is left out, with a warning in the log.
 
 The `ListMapsKey` setting (in `[General]` in `BepInEx/config/slipskid.mapeditor.cfg`, default **F8**) reloads the cfg file, rescans the map folders and logs every map found to the BepInEx log as `id | name | host | file`. Use it after adding or changing map files while the game runs, then reopen the level select.
 

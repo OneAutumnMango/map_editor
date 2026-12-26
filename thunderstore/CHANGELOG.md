@@ -2,7 +2,8 @@
 
 ## 0.3.0
 
-- MAP EDITOR button on the main menu (the only way into the editor; F7 removed). Maps appear in the Time Trial and Classic level select (ActiveMap and Set active removed). Exit button in the editor.
+- Map Editor on the main menu: New Map opens an empty map, Edit Map lists your maps with a 3D track preview. Change a map's scenery from the editor's Map panel. Custom maps show their own track in the level select.
+- The main menu is the only way into the editor (F7 removed). Maps appear in the Time Trial and Classic level select (ActiveMap and Set active removed). Exit button in the editor.
 
 ## 0.2.0
 
