@@ -135,7 +135,7 @@ namespace MapEditor.Menu
             level.previewImage = host.previewImage;
             level.thumbnailImage = host.thumbnailImage;
             level.biomeSurface = host.biomeSurface;
-            level.previewMeshes = host.previewMeshes;
+            level.previewMeshes = MapPreview.Get(entry) ?? host.previewMeshes;
             level.surfaceTileCount = host.surfaceTileCount;
             level.difficulty = Math.Max(1, entry.Doc.Difficulty);
             level.inGameStats = new Level.LevelInGameStats { isReversible = entry.Doc.IsReversible };

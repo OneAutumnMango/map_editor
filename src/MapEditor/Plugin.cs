@@ -116,7 +116,10 @@ namespace MapEditor
             {
                 // Never while the level select shows its list; it syncs again when next opened.
                 if (LevelSelect.instance == null || !LevelSelect.instance.isActiveAndEnabled)
+                {
+                    Menu.MapPreview.Clear();
                     Menu.CustomLevels.Sync("rescan: " + why);
+                }
             }
             catch (Exception e) { Log.LogError($"Refreshing the maps in the level select failed: {e}"); }
         }
