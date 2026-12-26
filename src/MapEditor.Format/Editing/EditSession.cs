@@ -110,6 +110,9 @@ namespace MapEditor.Format.Editing
             _mergeTarget = null; // the next move must be its own undo step back to the saved state
         }
 
+        /// <summary>Marks the document unsaved after a change made outside the history. Raises no <see cref="Changed"/>.</summary>
+        public void MarkDirty() => Dirty = true;
+
         private void Commit(List<EditChange> changes)
         {
             Dirty = true;

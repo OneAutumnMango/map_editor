@@ -130,6 +130,29 @@ namespace MapEditor.Format.Editing
             if (doc == null) throw new ArgumentNullException(nameof(doc));
             return MapSerializer.Load(MapSerializer.Save(doc));
         }
+
+        /// <summary>A new, unsaved map on <paramref name="host"/>: no pieces and no start or finish yet.</summary>
+        public static MapDocument NewEmpty(string host, string gameBuild) => new MapDocument
+        {
+            Id = "untitled",
+            Name = "Untitled",
+            Author = "",
+            Version = "1.0.0",
+            Difficulty = 1,
+            Host = host,
+            GameBuild = gameBuild,
+            Markers = new Markers(),
+        };
+
+        /// <summary>A deep copy of <paramref name="doc"/> with only the host level replaced.</summary>
+        public static MapDocument WithHost(MapDocument doc, string host)
+        {
+            if (doc == null) throw new ArgumentNullException(nameof(doc));
+            if (string.IsNullOrWhiteSpace(host)) throw new ArgumentException("host is blank", nameof(host));
+            var copy = Snapshot(doc);
+            copy.Host = host;
+            return copy;
+        }
     }
 
     /// <summary>

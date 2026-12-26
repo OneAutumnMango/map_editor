@@ -46,6 +46,15 @@ namespace MapEditor.Format.Tests.Editing
         }
 
         [Fact]
+        public void MarkDirty_SetsDirty_NoChangedEvent()
+        {
+            var s = Session();
+            s.MarkDirty();
+            Assert.True(s.Dirty);
+            Assert.Empty(_changes);
+        }
+
+        [Fact]
         public void New_IsCleanWithNothingToUndo()
         {
             var s = Session();
