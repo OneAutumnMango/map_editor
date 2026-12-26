@@ -78,7 +78,7 @@ namespace MapEditor.Editor
             }
             // A fresh copy: never the repository's object (it may be the PendingMap).
             var doc = MapFileRules.Snapshot(entry.Doc);
-            _ctrl.ReplaceSession(doc, entry.FilePath, build: true);
+            _ctrl.ReplaceSession(doc, entry.FilePath, build: true, focus: true); // the map may be far from the cursor
             if (!ReferenceEquals(InitLevelPatch.BuiltDoc, InitLevelPatch.EditorMap))
             {
                 InitLevelPatch.SetEditorMap(null);

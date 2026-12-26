@@ -154,6 +154,21 @@ namespace MapEditor.Format.Editing
             Markers = new Markers(),
         };
 
+        /// <summary>
+        /// Where the editor's cursor and camera go when <paramref name="doc"/> is loaded: its start marker, else its
+        /// first piece; null when it has neither (the cursor stays). A copy (x, y, z).
+        /// </summary>
+        public static float[] FocusPoint(MapDocument doc)
+        {
+            var start = doc?.Markers?.Start?.Pos;
+            if (start != null && start.Length >= 3) return new[] { start[0], start[1], start[2] };
+            var pieces = doc?.Pieces;
+            if (pieces != null)
+                foreach (var p in pieces)
+                    if (p?.Pos != null && p.Pos.Length >= 3) return new[] { p.Pos[0], p.Pos[1], p.Pos[2] };
+            return null;
+        }
+
         /// <summary>A deep copy of <paramref name="doc"/> with only the host level replaced.</summary>
         public static MapDocument WithHost(MapDocument doc, string host)
         {

@@ -524,8 +524,10 @@ namespace MapEditor.Editor
         /// <summary>
         /// Replaces the edited document (New, Load) while Editing and shows it: <paramref name="build"/> rebuilds the
         /// level in place with a snapshot of it; otherwise the level goes back to stock with the pieces live.
+        /// <paramref name="focus"/> (Load) takes the cursor and camera to the map (<see cref="MapFileRules.FocusPoint"/>):
+        /// without it they stay where they were, which after New (the host's spawn) can be far from the loaded map.
         /// </summary>
-        internal void ReplaceSession(MapDocument doc, string file, bool build)
+        internal void ReplaceSession(MapDocument doc, string file, bool build, bool focus = false)
         {
             if (Mode != EditorMode.Editing) throw new InvalidOperationException("not editing");
             var settings = CursorSettings.From(Placement);
@@ -555,6 +557,13 @@ namespace MapEditor.Editor
             finally
             {
                 CreatePlacement(settings?.Rotation ?? Quaternion.identity, settings);
+                var at = focus ? MapFileRules.FocusPoint(doc) : null;
+                if (at != null && Placement != null)
+                {
+                    var p = new Vector3(at[0], at[1], at[2]);
+                    Placement.FocusAt(p);
+                    Plugin.Log.LogInfo($"[Editor] cursor and camera moved to the loaded map at {p}");
+                }
             }
             Plugin.Log.LogInfo($"[Editor] editing '{doc.Id}' ({doc.Pieces.Count} pieces, {(file != null ? file : "new map")})");
         }
