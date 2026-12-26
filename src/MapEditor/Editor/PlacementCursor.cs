@@ -184,7 +184,7 @@ namespace MapEditor.Editor
             set
             {
                 if (_mode == value) return;
-                if (value == CursorMode.Scale && !(_s.Selected is int sc && sc >= 0 && sc < _s.Doc.Pieces.Count))
+                if (value == CursorMode.Scale && !(_s.Selection.Primary is int sc && sc >= 0 && sc < _s.Doc.Pieces.Count))
                 {
                     UI.Toast.Show("Scale: select a piece first (click it)", 2);
                     Plugin.Log.LogInfo("[Editor] scale mode refused: nothing selected");
@@ -206,7 +206,7 @@ namespace MapEditor.Editor
                     if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), keepCamera: _restoring);
                 }
                 RefreshMarkerGizmos();
-                Plugin.Log.LogInfo($"[Editor] mode: {value}" + (value == CursorMode.MoveSelected && _s.Selected == null ? " (click a piece to select it)" : ""));
+                Plugin.Log.LogInfo($"[Editor] mode: {value}" + (value == CursorMode.MoveSelected && _s.Selection.Primary == null ? " (click a piece to select it)" : ""));
             }
         }
 
@@ -297,7 +297,7 @@ namespace MapEditor.Editor
 
         private void UpdateHighlight()
         {
-            int sel = _s.Selected ?? -1;
+            int sel = _s.Selection.Primary ?? -1;
             _highlight.Set(sel >= 0 && sel < _scene.Count ? _scene.Get(sel) : null);
         }
 
@@ -320,10 +320,10 @@ namespace MapEditor.Editor
             // document, the live scene and undo stay in step).
             if (_in.Undo) { EndDrags(); if (_s.Undo()) Plugin.Log.LogInfo("[Editor] undo"); return; }
             if (_in.Redo) { EndDrags(); if (_s.Redo()) Plugin.Log.LogInfo("[Editor] redo"); return; }
-            if (_in.Copy) { EndDrags(); if (_s.Copy()) Plugin.Log.LogInfo($"[Editor] copied [{_s.Selected}]"); return; }
+            if (_in.Copy) { EndDrags(); if (_s.Copy()) Plugin.Log.LogInfo($"[Editor] copied [{_s.Selection.Primary}]"); return; }
             if (_in.Paste) { EndDrags(); PasteAt(_outPos); return; }
             if (_in.Duplicate) { EndDrags(); Duplicate(); return; }
-            if (_in.Delete && _s.Selected is int sel)
+            if (_in.Delete && _s.Selection.Primary is int sel)
             {
                 string id = _s.Doc.Pieces[sel].Piece;
                 EndDrags();
@@ -352,7 +352,7 @@ namespace MapEditor.Editor
 
         private void Duplicate()
         {
-            if (!(_s.Selected is int sel)) { Plugin.Log.LogInfo("[Editor] duplicate: nothing selected"); return; }
+            if (!(_s.Selection.Primary is int sel)) { Plugin.Log.LogInfo("[Editor] duplicate: nothing selected"); return; }
             var piece = _s.Doc.Pieces[sel];
             var b = PieceBounds(piece.Piece, HostLevelAdapter.ToVec(piece.Pos), HostLevelAdapter.ToQuat(piece.Rot), HostLevelAdapter.ToVec(piece.Scale));
             float step = Mathf.Max(2f, b.HasValue ? Mathf.Max(b.Value.size.x, b.Value.size.z) : 2f);
@@ -368,7 +368,7 @@ namespace MapEditor.Editor
         {
             int after = _s.Doc.Pieces.Count;
             if (after == before) { Plugin.Log.LogWarning($"[Editor] {what}: nothing added (piece limit {MapSerializer.MaxPieces})"); return; }
-            _s.Selected = after - 1;
+            _s.Selection.Set(after - 1);
             Plugin.Log.LogInfo($"[Editor] {what} {after - before} piece(s), selected [{after - 1}]");
         }
 
@@ -378,15 +378,15 @@ namespace MapEditor.Editor
         {
             int i = _picker.PickPieceIndex();
             if (i < 0) { Deselect(); return; }
-            _s.Selected = i;
+            _s.Selection.Set(i);
             Plugin.Log.LogInfo($"[Editor] selected [{i}] {_s.Doc.Pieces[i].Piece}");
             if (_mode != CursorMode.Scale) Mode = CursorMode.MoveSelected;
         }
 
         private void Deselect()
         {
-            bool had = _s.Selected != null;
-            _s.Selected = null;
+            bool had = _s.Selection.Primary != null;
+            _s.Selection.Clear();
             if (had) Plugin.Log.LogInfo("[Editor] selection cleared");
             if (Drives) Mode = CursorMode.Place;
         }
@@ -395,7 +395,7 @@ namespace MapEditor.Editor
         // (undo, redo, another tool).
         private void FollowSelection()
         {
-            int sel = _s.Selected ?? -1;
+            int sel = _s.Selection.Primary ?? -1;
             if (sel != _drivenIndex) ReleaseDriven();
             if (sel < 0) { _drivenIndex = -1; return; }
             var piece = _s.Doc.Pieces[sel];

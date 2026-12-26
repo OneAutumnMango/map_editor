@@ -16,9 +16,8 @@ namespace MapEditor.Format.Editing
         private readonly Func<double> _clock;
         private readonly UndoStack _history = new UndoStack();
         private readonly List<PieceRef> _clipboard = new List<PieceRef>();
-        private SetPose _mergeTarget;
+        private IEditCommand _mergeTarget;
         private double _mergeTime;
-        private int? _selected;
 
         /// <param name="doc">The document to edit.</param>
         /// <param name="clock">Monotonic time in seconds; defaults to a stopwatch.</param>
@@ -31,16 +30,13 @@ namespace MapEditor.Format.Editing
                 clock = () => watch.Elapsed.TotalSeconds;
             }
             _clock = clock;
+            Selection = new Selection(() => Doc.Pieces.Count);
         }
 
         public MapDocument Doc { get; }
 
-        /// <summary>Selected piece index. Out-of-range values clear it; inserts and removals keep it on its piece.</summary>
-        public int? Selected
-        {
-            get => _selected;
-            set => _selected = value >= 0 && value < Doc.Pieces.Count ? value : null;
-        }
+        /// <summary>The selected pieces.</summary>
+        public Selection Selection { get; }
 
         public IReadOnlyList<PieceRef> Clipboard => _clipboard;
 
@@ -50,12 +46,12 @@ namespace MapEditor.Format.Editing
         /// <summary>Raised once per change, after the whole command has been applied.</summary>
         public event Action<EditChange> Changed;
 
-        /// <summary>Puts a snapshot of the selected piece on the clipboard. False when nothing is selected.</summary>
+        /// <summary>Puts a snapshot of the selected pieces, in index order, on the clipboard. False when nothing is selected.</summary>
         public bool Copy()
         {
-            if (Selected == null) return false;
+            if (Selection.Count == 0) return false;
             _clipboard.Clear();
-            _clipboard.Add(Copies.Of(Doc.Pieces[Selected.Value]));
+            foreach (int i in Selection.Indexes) _clipboard.Add(Copies.Of(Doc.Pieces[i]));
             return true;
         }
 
@@ -66,16 +62,11 @@ namespace MapEditor.Format.Editing
             c.Do(Doc, changes);
             if (changes.Count == 0) return;
 
-            var move = c as SetPose;
             double now = _clock();
-            if (move != null && _mergeTarget != null && move.Index == _mergeTarget.Index && now - _mergeTime <= MergeWindow)
-            {
-                _mergeTarget.Absorb(move);
-            }
-            else
+            if (now - _mergeTime > MergeWindow || !TryMerge(_mergeTarget, c))
             {
                 _history.Push(c);
-                _mergeTarget = move;
+                _mergeTarget = c;
             }
             _mergeTime = now;
             Commit(changes);
@@ -113,30 +104,24 @@ namespace MapEditor.Format.Editing
         /// <summary>Marks the document unsaved after a change made outside the history. Raises no <see cref="Changed"/>.</summary>
         public void MarkDirty() => Dirty = true;
 
+        // Quick consecutive moves of the same piece, or of the same set of pieces, undo as one step.
+        private static bool TryMerge(IEditCommand target, IEditCommand next)
+        {
+            if (target is SetPose move && next is SetPose nextMove && move.Index == nextMove.Index)
+            {
+                move.Absorb(nextMove);
+                return true;
+            }
+            return target is Batch batch && next is Batch nextBatch && batch.TryAbsorb(nextBatch);
+        }
+
         private void Commit(List<EditChange> changes)
         {
             Dirty = true;
-            foreach (var change in changes) FollowSelection(change);
+            bool moved = false;
+            foreach (var change in changes) moved |= Selection.Follow(change);
             foreach (var change in changes) Changed?.Invoke(change);
-        }
-
-        private void FollowSelection(EditChange change)
-        {
-            if (_selected == null) return;
-            if (change.Kind == EditChangeKind.Added)
-            {
-                foreach (int i in change.Indexes) // ascending, final positions
-                    if (i <= _selected) _selected++;
-            }
-            else if (change.Kind == EditChangeKind.Removed)
-            {
-                for (int n = change.Indexes.Count - 1; n >= 0; n--)
-                {
-                    int i = change.Indexes[n];
-                    if (i == _selected) { _selected = null; return; }
-                    if (i < _selected) _selected--;
-                }
-            }
+            if (moved) Selection.Notify(); // after Changed, so listeners see the scene already in step
         }
     }
 }

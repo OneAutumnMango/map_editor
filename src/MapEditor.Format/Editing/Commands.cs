@@ -30,6 +30,92 @@ namespace MapEditor.Format.Editing
         void Undo(MapDocument d, List<EditChange> ch);
     }
 
+    /// <summary>
+    /// Several commands as one undo step. When every change is of one kind they are reported as a single
+    /// <see cref="EditChange"/>; a mix of kinds is reported change by change.
+    /// </summary>
+    public sealed class Batch : IEditCommand
+    {
+        private readonly IEditCommand[] _commands;
+        private readonly List<IEditCommand> _applied = new List<IEditCommand>(); // those that changed something
+
+        public Batch(IReadOnlyList<IEditCommand> commands) =>
+            _commands = (commands ?? throw new ArgumentNullException(nameof(commands))).ToArray();
+
+        public IReadOnlyList<IEditCommand> Commands => _commands;
+
+        public void Do(MapDocument d, List<EditChange> ch)
+        {
+            _applied.Clear();
+            var raw = new List<EditChange>();
+            foreach (var c in _commands)
+            {
+                int before = raw.Count;
+                c.Do(d, raw);
+                if (raw.Count > before) _applied.Add(c);
+            }
+            Combine(raw, ch);
+        }
+
+        public void Undo(MapDocument d, List<EditChange> ch)
+        {
+            var raw = new List<EditChange>();
+            for (int i = _applied.Count - 1; i >= 0; i--) _applied[i].Undo(d, raw);
+            Combine(raw, ch);
+        }
+
+        /// <summary>Takes over the end poses of <paramref name="next"/> when both only move the same pieces.</summary>
+        internal bool TryAbsorb(Batch next)
+        {
+            if (!PosesOnly || !next.PosesOnly) return false;
+            var mine = _commands.Cast<SetPose>().ToList();
+            var theirs = next._commands.Cast<SetPose>().ToList();
+            if (!new HashSet<int>(mine.Select(m => m.Index)).SetEquals(theirs.Select(m => m.Index))) return false;
+            foreach (var m in mine) m.Absorb(theirs.Last(t => t.Index == m.Index));
+            return true;
+        }
+
+        private bool PosesOnly => _commands.Length > 0 && _commands.All(c => c is SetPose);
+
+        // Each raw change is relative to the document as it was at that step; the combined one must follow the
+        // EditChange rules for the batch as a whole.
+        private static void Combine(List<EditChange> raw, List<EditChange> ch)
+        {
+            if (raw.Count == 0 || raw.Any(c => c.Kind != raw[0].Kind))
+            {
+                ch.AddRange(raw);
+                return;
+            }
+            var kind = raw[0].Kind;
+            var indexes = new SortedSet<int>();
+            foreach (var change in raw)
+            {
+                if (kind == EditChangeKind.Removed)
+                {
+                    var earlier = indexes.ToArray();
+                    // Highest first, so the change's own positions do not shift each other.
+                    foreach (int index in change.Indexes.Reverse())
+                    {
+                        int original = index;
+                        foreach (int gone in earlier)
+                            if (gone <= original) original++;
+                        indexes.Add(original);
+                    }
+                }
+                else if (kind == EditChangeKind.Added)
+                {
+                    foreach (int index in change.Indexes) // ascending final positions
+                    {
+                        var shifted = indexes.Select(i => i >= index ? i + 1 : i).ToList();
+                        indexes = new SortedSet<int>(shifted) { index };
+                    }
+                }
+                else indexes.UnionWith(change.Indexes);
+            }
+            ch.Add(new EditChange(kind, indexes.ToArray()));
+        }
+    }
+
     /// <summary>Appends a piece, or inserts it at <c>at</c>. Ignored when the map is full.</summary>
     public sealed class AddPiece : IEditCommand
     {
