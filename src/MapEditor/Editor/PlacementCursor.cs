@@ -346,6 +346,21 @@ namespace MapEditor.Editor
 
             if (_in.PlaceCompleted || clickPlace) Place();
             UpdateHighlight();
+            PreviewHostMarkers();
+        }
+
+        // The level's start gate and finish structure follow the marker gizmos while editing (not only after a
+        // rebuild). The next build applies the document markers properly (spawns, checkpoints, death plane).
+        private void PreviewHostMarkers()
+        {
+            try
+            {
+                var a = MapEditor.Building.MapBuilder.LastAdapter;
+                if (a == null) return;
+                if (_startGizmo && _startGizmo.activeSelf) a.PreviewStart(_startGizmo.transform.position, _startGizmo.transform.rotation);
+                if (_finishGizmo && _finishGizmo.activeSelf) a.PreviewFinish(_finishGizmo.transform.position, _finishGizmo.transform.rotation);
+            }
+            catch (Exception e) { UI.UiKit.LogOnce("previewMarkers", $"[Editor] moving the start gate / finish with the markers failed (logged once): {e}"); }
         }
 
         private void UpdateHighlight()

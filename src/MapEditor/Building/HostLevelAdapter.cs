@@ -42,7 +42,7 @@ namespace MapEditor.Building
             public void Restore() { if (T) T.SetPositionAndRotation(Pos, Rot); }
         }
 
-        private bool _captured, _tilesHidden, _markersApplied, _finishActive;
+        private bool _captured, _tilesHidden, _markersApplied, _finishActive, _finishDisarmed;
         private List<LevelTileObject> _hostTiles;
         private List<(GameObject go, bool active)> _hostTileActive;
         private List<(GameObject go, bool active)> _collisionMeshes;
@@ -129,6 +129,7 @@ namespace MapEditor.Building
             if (m == null) throw new ArgumentNullException(nameof(m));
             if (!allowIncomplete && (m.Start == null || m.Finish == null)) throw new ArgumentException("Start and finish markers are required.");
             _markersApplied = true;
+            ArmFinish();
 
             // --- Start: time-trial spawn = marker; spawn points and start gate keep their offset from it ---
             // Without a start marker (incomplete builds) the host's own spawn pose is the reference and nothing moves.
@@ -221,11 +222,50 @@ namespace MapEditor.Building
                 Plugin.Log.LogInfo($"Markers applied (incomplete: start {(m.Start == null ? "kept" : "set")}, finish {(m.Finish == null ? "hidden" : "set")})");
         }
 
+        /// <summary>
+        /// Editor preview: moves only the start-line gate to where <see cref="ApplyMarkers"/> would put it for a start
+        /// marker at <paramref name="pos"/> / <paramref name="rot"/> (spawn points wait for the next build).
+        /// </summary>
+        public void PreviewStart(Vector3 pos, Quaternion rot)
+        {
+            if (!_captured || !_start.HasValue || !_start.Value.T) return;
+            Vector3 p; Quaternion r;
+            if (_ttSpawn.HasValue)
+            {
+                var frameInv = Quaternion.Inverse(_ttSpawn.Value.Rot);
+                p = pos + rot * (frameInv * (_start.Value.Pos - _ttSpawn.Value.Pos));
+                r = rot * (frameInv * _start.Value.Rot);
+            }
+            else { p = pos; r = rot * HeadingFree(_start.Value.Rot); }
+            var t = _start.Value.T;
+            if ((t.position - p).sqrMagnitude > 1e-8f || Quaternion.Angle(t.rotation, r) > 0.01f) { t.SetPositionAndRotation(p, r); _markersApplied = true; }
+        }
+
+        /// <summary>Editor preview: the finish structure at a finish marker at <paramref name="pos"/> / <paramref name="rot"/>, shown.</summary>
+        public void PreviewFinish(Vector3 pos, Quaternion rot)
+        {
+            if (!_captured || !_finish.HasValue || !_finish.Value.T) return;
+            var t = _finish.Value.T;
+            var r = rot * HeadingFree(_finish.Value.Rot);
+            if ((t.position - pos).sqrMagnitude > 1e-8f || Quaternion.Angle(t.rotation, r) > 0.01f) { t.SetPositionAndRotation(pos, r); _markersApplied = true; }
+            if (!t.gameObject.activeSelf) { t.gameObject.SetActive(true); _markersApplied = true; }
+            // Disarmed while previewed, so dragging it over the parked car can't finish a race; armed again by the
+            // next ApplyMarkers or Restore.
+            if (_def.finishLine && _def.finishLine.enabled) { _def.finishLine.enabled = false; _finishDisarmed = true; }
+        }
+
+        private void ArmFinish()
+        {
+            if (_finishDisarmed && _def && _def.finishLine) _def.finishLine.enabled = true;
+            _finishDisarmed = false;
+        }
+
         /// <summary>Undoes <see cref="HideHostTiles"/> and <see cref="ApplyMarkers"/>. Safe to call more than once
         /// and after the level scene started unloading (destroyed objects are skipped).</summary>
         public void Restore()
         {
             if (!_captured) return;
+            ArmFinish();
             if (_markersApplied)
             {
                 _markersApplied = false;
