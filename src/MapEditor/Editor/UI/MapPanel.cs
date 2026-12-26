@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Game.Levels;
 using MapEditor.Discovery;
 using MapEditor.Format;
 using MapEditor.Format.Editing;
+using MapEditor.Menu;
 using MapEditor.Patches;
 using TMPro;
 using UnityEngine;
@@ -20,6 +22,7 @@ namespace MapEditor.Editor.UI
     {
         public static Action New, Save, SaveAs, TestDrive, ClearTrail, Exit;
         public static Action<MapEntry> Load;
+        public static Action<Level> ChangeScenery;
 
         internal static void Run(Action a, string what)
         {
@@ -31,7 +34,7 @@ namespace MapEditor.Editor.UI
     /// <summary>
     /// Top panel: name, id (auto from the name via <see cref="MapIds"/> until edited by hand), author, version and
     /// death depth (each committed as one <see cref="SetMeta"/>), a dirty marker; New, Load (maps for this host),
-    /// Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive.
+    /// Scenery (the host level), Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive.
     /// </summary>
     public sealed class MapPanel
     {
@@ -39,7 +42,9 @@ namespace MapEditor.Editor.UI
 
         private readonly TMP_InputField _name, _id, _author, _version, _depth;
         private readonly TextMeshProUGUI _dirty, _gridSize, _angleStep;
-        private readonly TMP_Dropdown _load;
+        private readonly TMP_Dropdown _load, _scenery;
+        private Level[] _sceneryLevels;
+        private string _sceneryHost; // the host the dropdown shows; null: set it again
         private readonly Button _place, _move, _scale, _start, _finish, _grid, _angle;
         private readonly List<MapEntry> _loadEntries = new List<MapEntry>();
         private IReadOnlyList<MapEntry> _loadSource;
@@ -73,6 +78,8 @@ namespace MapEditor.Editor.UI
             var r2 = UiKit.Row(bg.transform, "Tools", 32, 6).transform;
             UiKit.Button(r2, "New", () => EditorUiActions.Run(EditorUiActions.New, "New"), 70);
             _load = UiKit.Dropdown(r2, "Load", OnLoadPicked, 190);
+            Label(r2, "Scenery");
+            _scenery = UiKit.Dropdown(r2, "Scenery", OnSceneryPicked, 150);
             UiKit.Button(r2, "Save", () => EditorUiActions.Run(EditorUiActions.Save, "Save"), 70);
             UiKit.Button(r2, "Save As", () => EditorUiActions.Run(EditorUiActions.SaveAs, "Save As"), 90);
             UiKit.Button(r2, "Exit", () => EditorUiActions.Run(EditorUiActions.Exit, "Exit"), 70);
@@ -136,6 +143,7 @@ namespace MapEditor.Editor.UI
                 bool dirty = _ctrl.Session.Dirty;
                 _dirty.text = dirty ? "* unsaved" : "saved";
                 _dirty.color = dirty ? UiKit.Accent : UiKit.DimText;
+                RefreshScenery(doc.Host);
             }
             var c = _ctrl?.Placement;
             if (c == null) return;
@@ -237,6 +245,36 @@ namespace MapEditor.Editor.UI
             var repo = MapRepository.Instance;
             if (repo == null) return Array.Empty<string>();
             return repo.Maps.Select(m => m.Doc?.Id).Where(id => id != null && !string.Equals(id, self, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        // ------------------------------------------------------------ scenery
+
+        private void RefreshScenery(string host)
+        {
+            if (!_scenery) return;
+            var levels = CustomLevels.Stock();
+            if (levels == null) return;
+            if (!ReferenceEquals(levels, _sceneryLevels))
+            {
+                _sceneryLevels = levels;
+                _sceneryHost = null;
+                _scenery.ClearOptions();
+                _scenery.AddOptions(levels.Select(l => new TMP_Dropdown.OptionData(l ? l.name : "?")).ToList());
+            }
+            if (host == _sceneryHost) return;
+            _sceneryHost = host;
+            var current = CustomLevels.StockHost(host);
+            if (current != null) _scenery.SetValueWithoutNotify(Array.IndexOf(levels, current));
+            _scenery.RefreshShownValue();
+        }
+
+        private void OnSceneryPicked(int i)
+        {
+            _sceneryHost = null; // show the current host again until the level really changes
+            if (_sceneryLevels == null || i < 0 || i >= _sceneryLevels.Length) return;
+            if (EditorUiActions.ChangeScenery == null) { Toast.Show("Scenery is not available yet"); return; }
+            var level = _sceneryLevels[i];
+            UiKit.Safe("scenery", () => EditorUiActions.ChangeScenery(level));
         }
 
         // ------------------------------------------------------------ load list

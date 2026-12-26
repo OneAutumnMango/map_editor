@@ -724,10 +724,13 @@ namespace MapEditor.Editor
             }
         }
 
-        /// <summary>The Exit button: closes the editor and returns to the main menu (a second press with unsaved changes).</summary>
-        public void ExitToMainMenu()
+        /// <summary>
+        /// The Exit button: closes the editor and returns to the main menu (a second press with unsaved changes, unless
+        /// <paramref name="skipConfirm"/>: the caller keeps the document).
+        /// </summary>
+        public void ExitToMainMenu(bool skipConfirm = false)
         {
-            if (!Files.ConfirmLeave()) return;
+            if (!skipConfirm && !Files.ConfirmLeave()) return;
             Exit();
             try { GameManager.ReturnToMainMenuFromPauseMenu(); }
             catch (Exception e)

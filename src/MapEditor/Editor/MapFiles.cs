@@ -33,7 +33,8 @@ namespace MapEditor.Editor
             EditorUiActions.SaveAs = () => Save(saveAs: true);
             EditorUiActions.TestDrive = () => _ctrl.Defer("Test drive", () => _ctrl.Drive.Start(fromCursor: false));
             EditorUiActions.ClearTrail = () => _ctrl.Drive.ClearTrail();
-            EditorUiActions.Exit = () => _ctrl.Defer("Exit", _ctrl.ExitToMainMenu);
+            EditorUiActions.Exit = () => _ctrl.Defer("Exit", () => _ctrl.ExitToMainMenu());
+            EditorUiActions.ChangeScenery = level => _ctrl.Defer("Scenery", () => ChangeScenery(level));
         }
 
         // ------------------------------------------------------------ leave / new / load
@@ -85,6 +86,16 @@ namespace MapEditor.Editor
                 return;
             }
             Toast.Show($"Loaded '{doc.Name}' ({doc.Pieces.Count} pieces)" + (entry.FromUserFolder ? "" : ": a package map, use Save As to keep your own copy"), 4);
+        }
+
+        /// <summary>Reopens the map on another level, keeping its file; it comes back unsaved.</summary>
+        public void ChangeScenery(Level level)
+        {
+            var s = _ctrl.Session;
+            if (_ctrl.Mode != EditorMode.Editing || s == null || level == null) return;
+            if (InitLevelPatch.IsHostLevel(level.name, LiveScene.LevelDef())) return;
+            var reason = Menu.EditorLauncher.Relaunch(MapFileRules.WithHost(s.Doc, level.name), _ctrl.SessionFile, true, level);
+            if (reason != null) Toast.Show($"Can't change the scenery: {reason}", 5);
         }
 
         // ------------------------------------------------------------ save

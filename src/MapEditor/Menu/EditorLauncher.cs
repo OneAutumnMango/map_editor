@@ -19,30 +19,40 @@ namespace MapEditor.Menu
     /// The only way into the editor: the main menu's Map Editor screen calls <see cref="Launch"/>, which starts a solo
     /// (local host) Time Trial, starts the race on the map's host level straight from the lobby, builds the map there
     /// (the editor's build override, set in <see cref="LaunchInitLevelPatch"/>) and opens the editor once the race runs.
-    /// A new map starts on the stock host level.
+    /// A new map starts with no pieces on the chosen host level.
     /// </summary>
     public static class EditorLauncher
     {
         private enum Stage { Idle, WaitLobby, WaitRace, WaitEditor }
 
         private static Stage _stage;
-        private static MapDocument _doc;   // null: a new map on the stock level
+        private static MapDocument _doc;
+        private static string _file;       // the file the map may be saved over; null for a new map
+        private static bool _dirty;        // the document carries unsaved changes (a relaunch)
+        private static (MapDocument doc, string file, bool dirty, Level host)? _pending; // Relaunch, waiting for the main menu
+        private static float _pendingSince;
         private static Level _host;
         private static float _stageSince;
         private static bool _toldToJoin;
         private static string _lastReason;
 
-        private const float LobbyTimeout = 30f, RaceTimeout = 60f, EditorTimeout = 15f, JoinHintAfter = 4f;
+        private const float LobbyTimeout = 30f, RaceTimeout = 60f, EditorTimeout = 15f, JoinHintAfter = 4f, ReturnTimeout = 30f;
 
-        /// <summary>True from <see cref="Launch"/> until the editor is open or the launch failed.</summary>
-        public static bool Busy => _stage != Stage.Idle;
+        /// <summary>True from <see cref="Launch"/> or <see cref="Relaunch"/> until the editor is open or the launch failed.</summary>
+        public static bool Busy => _stage != Stage.Idle || _pending != null;
 
-        /// <summary>The map being opened (null for a new map) while <see cref="Busy"/>.</summary>
+        /// <summary>The map being opened while a launch is under way.</summary>
         internal static MapDocument Doc => _doc;
         internal static Level Host => _host;
 
         /// <summary>Starts opening the editor; returns null, or why it can't start (nothing changed then).</summary>
-        public static string Launch(MapEntry entry, Level host)
+        public static string Launch(MapEntry entry, Level host) => Launch(entry?.Doc, entry?.FilePath, false, host);
+
+        /// <summary>
+        /// Opens <paramref name="doc"/> (null: a new empty map) on <paramref name="host"/>. The editor session then
+        /// saves over <paramref name="file"/> and starts unsaved when <paramref name="dirty"/>.
+        /// </summary>
+        public static string Launch(MapDocument doc, string file, bool dirty, Level host)
         {
             if (Busy) return "the editor is already starting";
             if (host == null) return "the map's level was not found";
@@ -56,12 +66,14 @@ namespace MapEditor.Menu
 
             try
             {
-                _doc = entry != null ? MapFileRules.Snapshot(entry.Doc) : null;
+                _doc = doc != null ? MapFileRules.Snapshot(doc) : MapFileRules.NewEmpty(host.name, Application.buildGUID);
+                _file = file;
+                _dirty = dirty;
                 _host = host;
                 InitLevelPatch.PendingMap = null; // the editor's override decides the build, not a level select pick
                 GameManager.SetGameMode(GameModeType.TimeTrial);
                 SetStage(Stage.WaitLobby);
-                Plugin.Log.LogInfo($"[Launcher] opening the editor on '{host.name}' with {(_doc != null ? $"map '{_doc.Id}' ({entry.FilePath})" : "a new map")}");
+                Plugin.Log.LogInfo($"[Launcher] opening the editor on '{host.name}' with {(doc != null ? $"map '{_doc.Id}' ({file ?? "not saved"})" : "a new map")}");
                 hostLocal.Invoke(null, null);
                 // StartHost is synchronous: not listening now means it failed.
                 if (!NetworkManager.Singleton.IsListening)
@@ -80,6 +92,52 @@ namespace MapEditor.Menu
                 return $"starting the solo session failed ({cause.Message})";
             }
             return null;
+        }
+
+        /// <summary>
+        /// Leaves the open editor for the main menu and launches <paramref name="doc"/> again on <paramref name="host"/>
+        /// (a level cannot be swapped in place). Returns null, or why it can't (nothing changed then).
+        /// </summary>
+        public static string Relaunch(MapDocument doc, string file, bool dirty, Level host)
+        {
+            if (Busy) return "the editor is already starting";
+            if (host == null) return "the map's level was not found";
+            var ctrl = EditorController.Instance;
+            if (!ctrl || ctrl.Mode != EditorMode.Editing) return "the editor is not in editing mode";
+            _pending = (doc, file, dirty, host);
+            _pendingSince = Time.unscaledTime;
+            ctrl.ExitToMainMenu(skipConfirm: true);
+            return null;
+        }
+
+        // Launches the pending relaunch once the main menu is up and the old session has stopped.
+        private static void TickPending()
+        {
+            try
+            {
+                var nm = NetworkManager.Singleton;
+                if (!MainMenu.instance || nm == null || nm.IsListening)
+                {
+                    if (Time.unscaledTime - _pendingSince > ReturnTimeout) FailRelaunch("the main menu was not reached");
+                    return;
+                }
+                var p = _pending.Value;
+                _pending = null;
+                var reason = Launch(p.doc, p.file, p.dirty, p.host);
+                if (reason != null) FailRelaunch(reason);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Launcher] relaunch failed: {e}");
+                FailRelaunch(e.Message);
+            }
+        }
+
+        private static void FailRelaunch(string why)
+        {
+            _pending = null;
+            Plugin.Log.LogWarning($"[Launcher] could not change the scenery: {why}");
+            Toast.Show($"Couldn't change the scenery: {why}. Your changes were not saved", 6);
         }
 
         /// <summary>
@@ -117,7 +175,11 @@ namespace MapEditor.Menu
         /// <summary>Called every frame by the plugin.</summary>
         public static void Tick()
         {
-            if (_stage == Stage.Idle) return;
+            if (_stage == Stage.Idle)
+            {
+                if (_pending != null) TickPending();
+                return;
+            }
             try
             {
                 float waited = Time.unscaledTime - _stageSince;
@@ -184,6 +246,19 @@ namespace MapEditor.Menu
         private static void Done()
         {
             Plugin.Log.LogInfo($"[Launcher] editor open on '{_host?.name}'");
+            var ctrl = EditorController.Instance;
+            // Only a session made from the launched document may take its file: after a failed build the editor holds
+            // a blank map, and saving that over the file would lose it.
+            if (ctrl && ctrl.Session != null && ReferenceEquals(InitLevelPatch.BuiltDoc, _doc))
+            {
+                ctrl.SessionFile = _file;
+                if (_dirty) ctrl.Session.MarkDirty();
+            }
+            else
+            {
+                Plugin.Log.LogWarning($"[Launcher] map '{_doc?.Id}' was not built: the editor does not hold it");
+                Toast.Show($"The map could not be built (see LogOutput.log){(_dirty ? ". Your changes were not saved" : "")}", 6);
+            }
             Reset();
         }
 
@@ -200,6 +275,8 @@ namespace MapEditor.Menu
         {
             _stage = Stage.Idle;
             _doc = null;
+            _file = null;
+            _dirty = false;
             _host = null;
             _lastReason = null;
         }
@@ -207,7 +284,7 @@ namespace MapEditor.Menu
 
     /// <summary>
     /// Runs before <see cref="InitLevelPatch"/>: while a launch is under way and its host level is the one being
-    /// initialised, the editor's build override carries the launched map (or the stock level for a new map).
+    /// initialised, the editor's build override carries the launched map.
     /// </summary>
     [HarmonyPatch(typeof(LevelManager), nameof(LevelManager.InitLevel))]
     internal static class LaunchInitLevelPatch
