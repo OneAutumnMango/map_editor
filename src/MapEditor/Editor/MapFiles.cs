@@ -92,7 +92,12 @@ namespace MapEditor.Editor
         public void ChangeScenery(Level level)
         {
             var s = _ctrl.Session;
-            if (_ctrl.Mode != EditorMode.Editing || s == null || level == null) return;
+            if (level == null) return;
+            if (_ctrl.Mode != EditorMode.Editing || s == null)
+            {
+                Toast.Show("Can't change the scenery: the editor is not editing (finish the test drive first)", 5);
+                return;
+            }
             if (InitLevelPatch.IsHostLevel(level.name, LiveScene.LevelDef())) return;
             var reason = Menu.EditorLauncher.Relaunch(MapFileRules.WithHost(s.Doc, level.name), _ctrl.SessionFile, true, level);
             if (reason != null) Toast.Show($"Can't change the scenery: {reason}", 5);

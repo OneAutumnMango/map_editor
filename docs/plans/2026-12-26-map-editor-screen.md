@@ -24,7 +24,7 @@
 - Labels are title case: `Map Editor`, `New Map`, `Edit Map`. Back uses the game's localized Back label.
 - The default scenery for New Map is `Snake`, else the first stock level.
 - The preview vertex cap is 200,000 per map: over the cap, `MapPreview` returns null and the host preview stays.
-- The preview turns at 15°/s and is scaled to fit like `LevelSelect` (`1 / largest bounds axis`).
+- The preview turns at 15°/s and is fitted so the turning footprint (ground-plane diagonal) sits inside the view with a 10% margin.
 - Never launch the game from an agent. The user tests in game with `docs/notes/menu-entry-checklist.md`.
 - Every Harmony patch body and Unity callback is wrapped in try/catch with a `Plugin.Log` error, matching the existing `Menu/` files.
 - Build: `dotnet build -c Release` (0 errors, 0 warnings) from `map_editor/`. Tests: `dotnet test tests/MapEditor.Format.Tests` (all pass).
@@ -269,7 +269,7 @@ Run: `dotnet test tests/MapEditor.Format.Tests --filter "MapFileRulesScenery|Mar
   - **Empty state:** one non-interactive label `"No maps yet: choose New Map"`.
   - **Preview camera:**
     - A `Camera` on a new GameObject: `targetTexture` = the RenderTexture, clear flags solid colour (transparent black), orthographic off, field of view 30, positioned at (0, 0.6, -2.2) looking at the origin, culling mask on layer 31.
-    - A `MonoBehaviour` on it calls `Graphics.RenderMesh(new RenderParams(mat) { camera = cam, layer = 31 }, mesh, submesh, Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(0, Time.time * 15f % 360f, 0), Vector3.one * scale))` for each preview mesh and submesh in `Update`. Here `scale = 1 / max(bounds.size axis)`.
+    - A `MonoBehaviour` on it calls `Graphics.RenderMesh(new RenderParams(mat) { camera = cam, layer = 31 }, mesh, submesh, Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(0, Time.time * 15f % 360f, 0), Vector3.one * scale))` for each preview mesh and submesh in `Update`. Here `scale = 1 / ground-plane diagonal`, and the camera distance fits the turning bounding sphere with a 10% margin (changed in fix round 1).
     - With no preview it shows the text `"No preview"`.
   - **Close** (also called by `MainMenuEntry.GoBack`, on a successful launch and on `SceneManager.activeSceneChanged`) destroys the container, camera and RenderTexture, and shows the panel again unless a launch started.
 

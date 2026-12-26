@@ -148,7 +148,7 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       Save As saves under a free id.
 - [ ] Id `con`: save refused (reserved name).
 - [ ] With unsaved changes: F7, New and Load each need a second press or pick within 4 s.
-- [ ] Load rebuilds the level with the map; New puts the level back to stock with the start marker at the car.
+- [ ] Load rebuilds the level with the map; New empties the scenery (the level's track hidden) with the start marker at the car.
 - [ ] Round trip: build a map with a rotated piece, a scaled piece and a piece with a changed surface, plus Start and
       Finish. Save it and note the inspector values. New, then Load: layout, values and markers are identical. Then
       Set active, quit to the lobby and re-enter the level: the same layout.
