@@ -70,8 +70,11 @@ namespace MapEditor.Building
         /// <summary>
         /// <paramref name="beforeInit"/> = true when <c>LevelDefinition.Init()</c> runs right after (the InitLevel
         /// prefix): Init then builds the tile lookup and refreshes the scene itself, from exactly our tiles.
+        /// <paramref name="allowIncomplete"/> (editor builds) lets the start and finish markers be missing, see
+        /// <see cref="HostLevelAdapter.ApplyMarkers"/>.
         /// </summary>
-        public static BuildReport Build(MapDocument doc, LevelDefinition def, IPieceCatalog catalog, bool beforeInit)
+        public static BuildReport Build(MapDocument doc, LevelDefinition def, IPieceCatalog catalog, bool beforeInit,
+                                        bool allowIncomplete = false)
         {
             var report = new BuildReport();
             LastRoot = null;
@@ -166,7 +169,7 @@ namespace MapEditor.Building
                                    (report.Spawned > InfoSpawnLogs ? $"; only the first {InfoSpawnLogs} per-piece lines are at Info, the rest at Debug" : ""));
 
                 adapter.LowestPieceY = lowest;
-                adapter.ApplyMarkers(doc.Markers, doc.DeathDepth);
+                adapter.ApplyMarkers(doc.Markers, doc.DeathDepth, allowIncomplete);
 
                 if (!beforeInit)
                 {

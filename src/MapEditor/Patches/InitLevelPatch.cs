@@ -130,6 +130,7 @@ namespace MapEditor.Patches
         {
             // The host decides online: a client builds the host's map and ignores its own selection.
             var doc = PendingMap;
+            bool editorDoc = false; // only the editor's own document may lack a start or finish
             bool client = MapSync.IsClientSession;
             if (client)
             {
@@ -142,7 +143,11 @@ namespace MapEditor.Patches
                 MapSync.AnnounceBeforeBuild();
                 if (EditorOverride)
                 {
-                    if (!HasRemoteClients()) doc = EditorMap;
+                    if (!HasRemoteClients())
+                    {
+                        doc = EditorMap;
+                        editorDoc = true;
+                    }
                     else if (!_loggedOverrideIgnored)
                     {
                         _loggedOverrideIgnored = true;
@@ -191,7 +196,7 @@ namespace MapEditor.Patches
                 return;
             }
 
-            var report = MapBuilder.Build(doc, def, catalog, beforeInit: true);
+            var report = MapBuilder.Build(doc, def, catalog, beforeInit: true, allowIncomplete: editorDoc);
             LastReport = report;
             if (report.Succeeded)
             {

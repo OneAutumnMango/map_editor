@@ -42,7 +42,7 @@ namespace MapEditor.Building
             public void Restore() { if (T) T.SetPositionAndRotation(Pos, Rot); }
         }
 
-        private bool _captured, _tilesHidden, _markersApplied;
+        private bool _captured, _tilesHidden, _markersApplied, _finishActive;
         private List<LevelTileObject> _hostTiles;
         private List<(GameObject go, bool active)> _hostTileActive;
         private List<(GameObject go, bool active)> _collisionMeshes;
@@ -76,7 +76,11 @@ namespace MapEditor.Building
                 if (root.name == "CollisionMesh") _collisionMeshes.Add((root, root.activeSelf));
 
             if (_def.startLine) _start = PoseRecord.Of(_def.startLine.transform);
-            if (_def.finishLine) _finish = PoseRecord.Of(_def.finishLine.transform);
+            if (_def.finishLine)
+            {
+                _finish = PoseRecord.Of(_def.finishLine.transform);
+                _finishActive = _def.finishLine.gameObject.activeSelf;
+            }
             if (_def.endGamePlatform) _end = PoseRecord.Of(_def.endGamePlatform.transform);
             if (_def.fogPlane) _fog = PoseRecord.Of(_def.fogPlane.transform);
 
@@ -117,42 +121,49 @@ namespace MapEditor.Building
             Plugin.Log.LogInfo($"Host tiles hidden: {_hostTileActive.Count}; CollisionMesh hidden: {_collisionMeshes.Count}");
         }
 
-        public void ApplyMarkers(Markers m, float deathDepth)
+        /// <param name="allowIncomplete">Editor builds: a missing start leaves the host's start and spawns in place;
+        /// a missing finish leaves the host finish where it is, but inactive.</param>
+        public void ApplyMarkers(Markers m, float deathDepth, bool allowIncomplete = false)
         {
             RequireCaptured();
             if (m == null) throw new ArgumentNullException(nameof(m));
-            if (m.Start == null || m.Finish == null) throw new ArgumentException("Start and finish markers are required.");
+            if (!allowIncomplete && (m.Start == null || m.Finish == null)) throw new ArgumentException("Start and finish markers are required.");
             _markersApplied = true;
 
             // --- Start: time-trial spawn = marker; spawn points and start gate keep their offset from it ---
-            var startPos = ToVec(m.Start.Pos);
-            var startRot = ToQuat(m.Start.Rot);
-            if (_ttSpawn.HasValue)
+            // Without a start marker (incomplete builds) the host's own spawn pose is the reference and nothing moves.
+            var startPos = m.Start != null ? ToVec(m.Start.Pos) : _ttSpawn?.Pos ?? _start?.Pos ?? Vector3.zero;
+            var startRot = m.Start != null ? ToQuat(m.Start.Rot) : _ttSpawn?.Rot ?? _start?.Rot ?? Quaternion.identity;
+            if (m.Start != null)
             {
-                var frameInv = Quaternion.Inverse(_ttSpawn.Value.Rot);
-                var framePos = _ttSpawn.Value.Pos;
-                Vector3 MapPos(Vector3 p) => startPos + startRot * (frameInv * (p - framePos));
-                Quaternion MapRot(Quaternion r) => startRot * (frameInv * r);
+                if (_ttSpawn.HasValue)
+                {
+                    var frameInv = Quaternion.Inverse(_ttSpawn.Value.Rot);
+                    var framePos = _ttSpawn.Value.Pos;
+                    Vector3 MapPos(Vector3 p) => startPos + startRot * (frameInv * (p - framePos));
+                    Quaternion MapRot(Quaternion r) => startRot * (frameInv * r);
 
-                if (_start.HasValue)
-                    _start.Value.T.SetPositionAndRotation(MapPos(_start.Value.Pos), MapRot(_start.Value.Rot));
-                // Compute every new pose from the captured originals first: a transform may be listed twice
-                // (time-trial spawn inside the spawn list) or be a parent of another.
-                var targets = new List<(Transform t, Vector3 p, Quaternion r)>();
-                foreach (var s in _spawns) targets.Add((s.T, MapPos(s.Pos), MapRot(s.Rot)));
-                targets.Add((_ttSpawn.Value.T, startPos, startRot));
-                foreach (var (t, p, r) in targets) if (t) t.SetPositionAndRotation(p, r);
-            }
-            else
-            {
-                Warn("Host has no spawn points; players will spawn at the host's original start.");
-                if (_start.HasValue) _start.Value.T.SetPositionAndRotation(startPos, startRot * HeadingFree(_start.Value.Rot));
+                    if (_start.HasValue)
+                        _start.Value.T.SetPositionAndRotation(MapPos(_start.Value.Pos), MapRot(_start.Value.Rot));
+                    // Compute every new pose from the captured originals first: a transform may be listed twice
+                    // (time-trial spawn inside the spawn list) or be a parent of another.
+                    var targets = new List<(Transform t, Vector3 p, Quaternion r)>();
+                    foreach (var s in _spawns) targets.Add((s.T, MapPos(s.Pos), MapRot(s.Rot)));
+                    targets.Add((_ttSpawn.Value.T, startPos, startRot));
+                    foreach (var (t, p, r) in targets) if (t) t.SetPositionAndRotation(p, r);
+                }
+                else
+                {
+                    Warn("Host has no spawn points; players will spawn at the host's original start.");
+                    if (_start.HasValue) _start.Value.T.SetPositionAndRotation(startPos, startRot * HeadingFree(_start.Value.Rot));
+                }
             }
 
             // --- Finish / podium ---
-            if (_finish.HasValue)
+            if (!_finish.HasValue) Warn("Host has no finish line.");
+            else if (m.Finish != null)
                 _finish.Value.T.SetPositionAndRotation(ToVec(m.Finish.Pos), ToQuat(m.Finish.Rot) * HeadingFree(_finish.Value.Rot));
-            else Warn("Host has no finish line.");
+            else _def.finishLine.gameObject.SetActive(false);
             if (m.Podium != null && _end.HasValue)
                 _end.Value.T.SetPositionAndRotation(ToVec(m.Podium.Pos), ToQuat(m.Podium.Rot) * HeadingFree(_end.Value.Rot));
 
@@ -206,6 +217,8 @@ namespace MapEditor.Building
                                $"timeTrialSpawn={(_ttSpawn.HasValue && _ttSpawn.Value.T ? V(_ttSpawn.Value.T.position) : "none")}");
             Plugin.Log.LogInfo($"Death plane: lowest piece y={(LowestPieceY.HasValue ? LowestPieceY.Value.ToString("F2") : "n/a (start used)")}, " +
                                $"depth={depth:F1}, death y={deathY:F2}, fogPlane y {fogMsg}");
+            if (allowIncomplete)
+                Plugin.Log.LogInfo($"Markers applied (incomplete: start {(m.Start == null ? "kept" : "set")}, finish {(m.Finish == null ? "hidden" : "set")})");
         }
 
         /// <summary>Undoes <see cref="HideHostTiles"/> and <see cref="ApplyMarkers"/>. Safe to call more than once
@@ -226,6 +239,7 @@ namespace MapEditor.Building
                 }
                 _start?.Restore();
                 _finish?.Restore();
+                if (_finish.HasValue && _finish.Value.T) _finish.Value.T.gameObject.SetActive(_finishActive);
                 _end?.Restore();
                 _fog?.Restore();
                 foreach (var s in _spawns) s.Restore();
