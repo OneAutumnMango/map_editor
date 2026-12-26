@@ -22,6 +22,9 @@ namespace MapEditor
         public static ConfigEntry<KeyboardShortcut> ListMapsKey;
         public static ConfigEntry<KeyboardShortcut> EditorTestDriveKey;
         public static ConfigEntry<bool> DebugSnapLog;
+        public static ConfigEntry<int> PaletteColumns;
+        public static ConfigEntry<int> PaletteScrollSpeed;
+        public static ConfigEntry<bool> PaletteExpanded;
 
         private bool _rescanWhenLevelsKnown;
 
@@ -37,6 +40,13 @@ namespace MapEditor
 
             DebugSnapLog = Config.Bind("Editor", "DebugSnapLog", false,
                 "Logs the anchor snap in detail: every piece's faces once, and for each Ctrl outcome why each nearby piece's face pairs were or weren't usable. Off: one line when the joined piece or face changes.");
+
+            PaletteColumns = Config.Bind("Palette", "Columns", 3,
+                new ConfigDescription("Card columns in the editor's piece palette.", new AcceptableValueRange<int>(2, 6)));
+            PaletteScrollSpeed = Config.Bind("Palette", "ScrollSpeed", 3,
+                new ConfigDescription("Mouse wheel speed in the piece palette.", new AcceptableValueRange<int>(1, 5)));
+            PaletteExpanded = Config.Bind("Palette", "Expanded", false,
+                "Double-width piece palette: the tree on the left, the cards on the right.");
 
             Harmony = new Harmony("slipskid.mapeditor");
             Harmony.PatchAll(typeof(Plugin).Assembly);

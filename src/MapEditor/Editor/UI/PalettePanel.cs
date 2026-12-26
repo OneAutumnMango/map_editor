@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BepInEx.Configuration;
 using MapEditor.Catalog;
 using MapEditor.Format.Catalog;
 using TMPro;
@@ -22,11 +23,18 @@ namespace MapEditor.Editor.UI
     {
         public const float Width = 410;
         public const int MaxCards = 120, MaxRows = 400;
-        private const float CellW = 116, CellH = 150;
+        private const float CardAspect = 150f / 116f;
+        private const float Pad = 8, HeaderH = 30, SearchH = 30, OptionsH = 30, TreeH = 250, InfoH = 22, Gap = 6;
+        private static readonly float[] ScrollSensitivity = { 10, 20, 35, 55, 80 };
         private const float SearchDebounce = 0.2f;
 
         private readonly RectTransform _panel, _body, _treeContent, _gridContent, _gridViewport;
         private readonly TMP_InputField _search;
+        private readonly ScrollRect _treeScroll, _gridScroll;
+        private readonly GridLayoutGroup _grid;
+        private readonly TextMeshProUGUI _columnsValue, _speedValue;
+        private readonly Button _expandButton;
+        private float _width = Width;
         private readonly TextMeshProUGUI _info;
         private readonly RectTransform _collapseArrow;
         private readonly PieceThumbnails _thumbs = new PieceThumbnails();
@@ -43,7 +51,7 @@ namespace MapEditor.Editor.UI
         private sealed class Card
         {
             public string Id;
-            public RectTransform Rect;
+            public RectTransform Rect, Name, Detail;
             public RawImage Preview;
             public GameObject Highlight;
             public TextMeshProUGUI FamilyIcon;
@@ -60,8 +68,8 @@ namespace MapEditor.Editor.UI
             _panel.offsetMin = new Vector2(8, HintsRow.CurrentHeight + 16);
             _panel.offsetMax = new Vector2(8 + Width, -(MapPanel.Height + 16));
             // Explicit anchors, no layout groups (fix round 2: the column layout left a gap under the header and
-            // stretched the collapse button into a tall bar). Top to bottom: header, search, tree, info, cards.
-            const float Pad = 8, HeaderH = 30, SearchH = 30, TreeH = 250, InfoH = 22, Gap = 6;
+            // stretched the collapse button into a tall bar). Top to bottom: header, search, options, then tree, info,
+            // cards, or (expanded) the tree left and the cards with their info line right (ApplyOptions).
             var header = UiKit.Rect(bg.transform, "Header");
             TopStrip(header, Pad, HeaderH, Pad);
             var title = UiKit.Text(header, "PIECES", 20, TextAlignmentOptions.MidlineLeft, UiKit.Accent);
@@ -74,30 +82,113 @@ namespace MapEditor.Editor.UI
             _body = UiKit.Rect(bg.transform, "Body");
             UiKit.Stretch(_body, Pad, Pad, Pad + HeaderH + Gap, Pad);
 
-            float y = 0;
             _search = UiKit.Input(_body, "Search label, code, track...", null);
-            TopStrip((RectTransform)_search.transform, y, SearchH);
-            y += SearchH + Gap;
+            TopStrip((RectTransform)_search.transform, 0, SearchH);
             _search.onValueChanged.AddListener(q => { _pendingQuery = q; _pendingAt = Time.unscaledTime; }); // debounced in Tick
 
-            _treeContent = UiKit.Scroll(_body, "Tree", out var treeScroll, 40);
-            TopStrip((RectTransform)treeScroll.transform, y, TreeH);
-            y += TreeH + Gap;
+            var options = UiKit.Row(_body, "Options", OptionsH, 4);
+            TopStrip((RectTransform)options.transform, SearchH + Gap, OptionsH);
+            _columnsValue = Stepper(options.transform, "Columns", Plugin.PaletteColumns, 2, 6);
+            UiKit.Size(UiKit.Rect(options.transform, "Gap").gameObject, 8, -1);
+            _speedValue = Stepper(options.transform, "Scroll", Plugin.PaletteScrollSpeed, 1, 5);
+            UiKit.Size(UiKit.Rect(options.transform, "Space").gameObject, 0, -1, 1);
+            _expandButton = UiKit.Button(options.transform, "Expand", () =>
+            {
+                Plugin.PaletteExpanded.Value = !Plugin.PaletteExpanded.Value;
+                ApplyOptions();
+            }, 70, OptionsH, 15);
+
+            _treeContent = UiKit.Scroll(_body, "Tree", out _treeScroll);
             UiKit.Column(_treeContent.gameObject, 1, 2);
 
             _info = UiKit.Text(_body, "", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
-            TopStrip(_info.rectTransform, y, InfoH);
-            y += InfoH + Gap;
 
-            _gridContent = UiKit.Scroll(_body, "Cards", out var gridScroll, 60);
-            UiKit.Stretch((RectTransform)gridScroll.transform, 0, 0, y, 0);
-            _gridViewport = gridScroll.viewport;
-            var grid = _gridContent.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(CellW, CellH);
-            grid.spacing = new Vector2(8, 8);
-            grid.padding = new RectOffset(6, 6, 6, 6);
-            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 3;
+            _gridContent = UiKit.Scroll(_body, "Cards", out _gridScroll);
+            _gridViewport = _gridScroll.viewport;
+            _grid = _gridContent.gameObject.AddComponent<GridLayoutGroup>();
+            _grid.spacing = new Vector2(8, 8);
+            _grid.padding = new RectOffset(6, 6, 6, 6);
+            _grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            ApplyOptions();
+        }
+
+        // "label - N +": each press writes the config entry (saved by BepInEx) and relays out.
+        private TextMeshProUGUI Stepper(Transform row, string label, ConfigEntry<int> entry, int min, int max)
+        {
+            var t = UiKit.Text(row, label, 15);
+            UiKit.Size(t.gameObject, UiKit.LabelWidth(t, label, 2), -1);
+            void Step(int d)
+            {
+                entry.Value = Mathf.Clamp(Mathf.Clamp(entry.Value, min, max) + d, min, max);
+                ApplyOptions();
+            }
+            UiKit.Button(row, "-", () => Step(-1), 24, OptionsH, 17);
+            var value = UiKit.Text(row, "", 16, TextAlignmentOptions.Center);
+            UiKit.Size(value.gameObject, 16, -1);
+            UiKit.Button(row, "+", () => Step(1), 24, OptionsH, 17);
+            return value;
+        }
+
+        // Applies the three config entries in place: cards are resized, not rebuilt, so the search text, the tree
+        // expansion and the scroll position survive.
+        private void ApplyOptions()
+        {
+            int columns = Mathf.Clamp(Plugin.PaletteColumns.Value, 2, 6);
+            int speed = Mathf.Clamp(Plugin.PaletteScrollSpeed.Value, 1, 5);
+            bool expanded = Plugin.PaletteExpanded.Value;
+            float scrolled = ScrolledFraction();
+
+            _columnsValue.text = columns.ToString();
+            _speedValue.text = speed.ToString();
+            UiKit.SetOn(_expandButton, expanded);
+            _treeScroll.scrollSensitivity = _gridScroll.scrollSensitivity = ScrollSensitivity[speed - 1];
+
+            _width = expanded ? 2 * Width : Width;
+            if (!_collapsed) _panel.offsetMax = new Vector2(8 + _width, _panel.offsetMax.y);
+
+            float y = SearchH + Gap + OptionsH + Gap;
+            var tree = (RectTransform)_treeScroll.transform;
+            var cards = (RectTransform)_gridScroll.transform;
+            float cardsWidth = _width - 2 * Pad;
+            if (expanded)
+            {
+                // Tree and cards are equally tall; the info line sits under the cards.
+                Fill(tree, new Vector2(0, 0), new Vector2(0.5f, 1), new Vector2(0, InfoH + Gap), new Vector2(-Gap / 2, -y));
+                Fill(cards, new Vector2(0.5f, 0), new Vector2(1, 1), new Vector2(Gap / 2, InfoH + Gap), new Vector2(0, -y));
+                Fill(_info.rectTransform, new Vector2(0.5f, 0), new Vector2(1, 0), new Vector2(Gap / 2, 0), new Vector2(0, InfoH));
+                cardsWidth = (cardsWidth - Gap) / 2;
+            }
+            else
+            {
+                TopStrip(tree, y, TreeH);
+                TopStrip(_info.rectTransform, y + TreeH + Gap, InfoH);
+                UiKit.Stretch(cards, 0, 0, y + TreeH + Gap + InfoH + Gap, 0);
+            }
+
+            float viewWidth = cardsWidth - 4; // UiKit.Scroll insets its viewport by 2 on each side
+            float cell = (viewWidth - _grid.padding.left - _grid.padding.right - _grid.spacing.x * (columns - 1)) / columns;
+            _grid.cellSize = new Vector2(cell, cell * CardAspect);
+            _grid.constraintCount = columns;
+            foreach (var c in _cards) LayoutCard(c);
+
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_gridContent);
+            float range = _gridContent.rect.height - _gridViewport.rect.height;
+            _gridContent.anchoredPosition = new Vector2(0, scrolled * Mathf.Max(0, range));
+        }
+
+        // How far down the card list is, 0..1 (0 while it all fits).
+        private float ScrolledFraction()
+        {
+            float range = _gridContent.rect.height - _gridViewport.rect.height;
+            return range > 0 ? Mathf.Clamp01(_gridContent.anchoredPosition.y / range) : 0;
+        }
+
+        private static void Fill(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
         }
 
         // Full width of the parent, fixed height, <paramref name="top"/> below the parent's top edge.
@@ -126,6 +217,7 @@ namespace MapEditor.Editor.UI
                 _dirtyTree = _dirtyGrid = true;
             }
             _shownPiece = null;
+            ApplyOptions(); // the config file may have been reloaded
         }
 
         public void OnHide() => _thumbs.Stop();
@@ -140,7 +232,7 @@ namespace MapEditor.Editor.UI
             // Collapsed: only the header strip remains (the panel no longer covers the left of the screen).
             _panel.anchorMin = new Vector2(0, _collapsed ? 1 : 0);
             _panel.offsetMin = new Vector2(8, _collapsed ? h - 46 : HintsRow.CurrentHeight + 16);
-            _panel.offsetMax = new Vector2(8 + (_collapsed ? 170 : Width), h);
+            _panel.offsetMax = new Vector2(8 + (_collapsed ? 170 : _width), h);
             if (_collapseArrow) _collapseArrow.localEulerAngles = new Vector3(0, 0, _collapsed ? UiKit.ArrowRight : UiKit.ArrowDown);
         }
 
@@ -308,8 +400,6 @@ namespace MapEditor.Editor.UI
             UiKit.Stretch(bg.rectTransform, 4, 4, 4, 4);
 
             var pv = UiKit.Rect(bg.transform, "Preview");
-            float side = CellW - 16;
-            UiKit.Anchor(pv, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -4), new Vector2(side, side));
             var raw = pv.gameObject.AddComponent<RawImage>();
             raw.raycastTarget = false;
             raw.color = UiKit.CardPreview;
@@ -319,13 +409,13 @@ namespace MapEditor.Editor.UI
             UiKit.Stretch(fam.rectTransform);
             card.FamilyIcon = fam;
 
-            float textTop = 4 + side + 2;
             var n = UiKit.Text(bg.transform, Label(info, id), 13, TextAlignmentOptions.Center, UiKit.CardText);
             n.fontStyle = FontStyles.Bold;
-            UiKit.Anchor(n.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -textTop), new Vector2(-6, 16));
+            card.Name = n.rectTransform;
             string detail = info == null ? id : $"{info.ShapeCode} {info.SourceLevel}";
             var d = UiKit.Text(bg.transform, detail, 10, TextAlignmentOptions.Center, new Color(UiKit.CardText.r, UiKit.CardText.g, UiKit.CardText.b, 0.65f));
-            UiKit.Anchor(d.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -(textTop + 16)), new Vector2(-6, 13));
+            card.Detail = d.rectTransform;
+            LayoutCard(card);
 
             var b = holder.gameObject.AddComponent<Button>();
             b.targetGraphic = holder;
@@ -333,6 +423,21 @@ namespace MapEditor.Editor.UI
             UiKit.NoNav(b);
             b.onClick.AddListener(() => UiKit.Safe("card " + id, () => Pick(id)));
             return card;
+        }
+
+        // Places the thumbnail and the two text lines for the current cell size.
+        private void LayoutCard(Card c)
+        {
+            if (!c.Rect) return;
+            var cell = _grid.cellSize;
+            float side = cell.x - 16;
+            UiKit.Anchor(c.Preview.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -4), new Vector2(side, side));
+            c.FamilyIcon.fontSize = Mathf.Min(30, side * 0.55f);
+            float textTop = 4 + side + 2;
+            UiKit.Anchor(c.Name, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -textTop), new Vector2(-6, 16));
+            UiKit.Anchor(c.Detail, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -(textTop + 16)), new Vector2(-6, 13));
+            // Narrow cards (5 or 6 columns) have no room for the detail line.
+            c.Detail.gameObject.SetActive(textTop + 16 + 13 <= cell.y - 6);
         }
 
         private static string Label(PieceInfo info, string id)
