@@ -20,17 +20,13 @@ using Object = UnityEngine.Object;
 namespace MapEditor.Menu
 {
     /// <summary>
-    /// The main menu's entry to the editor: a <c>MAP EDITOR</c> button copied from the game's Play button (placed right
-    /// after it), and a Map Editor panel copied from the game-mode panel. The panel lists New map and the maps (Maps
-    /// view), or the stock levels to start a new map on (Hosts view), 5 rows per page plus MORE..., and calls
-    /// <see cref="EditorLauncher.Launch"/>. Every step is guarded: a failure here leaves the stock menu working.
+    /// The main menu's entry to the editor: a <c>Map Editor</c> button copied from the game's Play button (placed right
+    /// after it), and a Map Editor panel copied from the game-mode panel. The panel has New Map, which starts an empty
+    /// map through <see cref="EditorLauncher.Launch(MapDocument, string, bool, Level)"/>, and Edit Map, which opens the
+    /// <see cref="EditMapScreen"/>. Every step is guarded: a failure here leaves the stock menu working.
     /// </summary>
     internal static class MainMenuEntry
     {
-        internal enum View { Maps, Hosts }
-
-        private const int PageSize = 5;
-
         private static MainMenu _menu;
         private static CustomButton _button;
         private static GameObject _panel;
@@ -39,7 +35,6 @@ namespace MapEditor.Menu
         private static CustomButton _origBack;
         private static TMP_Text _description;
         private static Vector2 _rowOffset;
-        private static View _view;
         private static readonly List<GameObject> Rows = new List<GameObject>();
         private static bool _loggedHierarchy;
 
@@ -151,7 +146,7 @@ namespace MapEditor.Menu
                     }
                 void Skip(string why)
                 {
-                    Plugin.Log.LogWarning($"[Menu] Play has no LayoutGroup and {why}: no MAP EDITOR button");
+                    Plugin.Log.LogWarning($"[Menu] Play has no LayoutGroup and {why}: no Map Editor button");
                     Object.Destroy(copy);
                     if (_panel) Object.Destroy(_panel);
                     _panel = null;
@@ -166,22 +161,22 @@ namespace MapEditor.Menu
                 anchor = last;
                 var pos = Pos(last) + step;
                 ((RectTransform)copy.transform).anchoredPosition = pos;
-                Plugin.Log.LogInfo($"[Menu] no LayoutGroup on Play's parent: MAP EDITOR placed at {pos} (after '{last.name}', step {step} from '{nearest.name}')");
+                Plugin.Log.LogInfo($"[Menu] no LayoutGroup on Play's parent: Map Editor button placed at {pos} (after '{last.name}', step {step} from '{nearest.name}')");
             }
             copy.transform.SetSiblingIndex(anchor.transform.GetSiblingIndex() + 1);
 
             _button = copy.GetComponent<CustomButton>();
             StripLocalization(_button);
-            SetLabel(_button, "MAP EDITOR");
+            SetLabel(_button, "Map Editor");
             _button.onSubmit = new UnityEvent();
             _button.onSubmit.AddListener(() =>
             {
                 try
                 {
-                    ShowPanel(View.Maps);
+                    ShowPanel();
                     PlaySfx("PlayValidatePhase1Sfx");
                 }
-                catch (Exception e) { Plugin.Log.LogError($"[Menu] MAP EDITOR button failed: {e}"); }
+                catch (Exception e) { Plugin.Log.LogError($"[Menu] Map Editor button failed: {e}"); }
             });
 
             var mode = play.navigation.mode;
@@ -207,16 +202,15 @@ namespace MapEditor.Menu
                 }
             }
             copy.SetActive(true);
-            Plugin.Log.LogInfo($"[Menu] MAP EDITOR button added after '{anchor.name}' (navigation {mode})");
+            Plugin.Log.LogInfo($"[Menu] Map Editor button added after '{anchor.name}' (navigation {mode})");
         }
 
-        /// <summary>Shows our panel in <paramref name="view"/> at <paramref name="page"/> (wraps), rebuilding its rows.</summary>
-        internal static void ShowPanel(View view, int page = 0)
+        /// <summary>Shows our panel, rebuilding its rows.</summary>
+        internal static void ShowPanel()
         {
             try
             {
                 if (!_panel || !_template || !_back || !_menu) return;
-                _view = view;
                 if (_menu.eventSystem) _menu.eventSystem.SetSelectedGameObject(null);
                 _menu.mainOptionPanel.SetActive(false);
                 EnableSideButtons(false);
@@ -228,42 +222,12 @@ namespace MapEditor.Menu
                 Rows.Clear();
                 if (_description) _description.text = "";
 
-                var rows = new List<CustomButton>();
-                if (view == View.Maps)
+                bool anyMaps = MapRepository.Instance?.Maps.Any(m => m?.Doc != null && CustomLevels.StockHost(m.Doc.Host) != null) ?? false;
+                var rows = new List<CustomButton>
                 {
-                    rows.Add(MakeRow(rows.Count, "NEW MAP", "Start an empty map on a level of your choice", () => ShowPanel(View.Hosts)));
-                    var maps = (MapRepository.Instance?.Maps ?? (IReadOnlyList<MapEntry>)new List<MapEntry>())
-                        .Where(m => m?.Doc != null && CustomLevels.StockHost(m.Doc.Host) != null)
-                        .OrderBy(m => m.Doc.Name ?? m.Doc.Id, StringComparer.OrdinalIgnoreCase)
-                        .ToList();
-                    var slice = MenuLists.Page(maps.Count, PageSize, page);
-                    for (int i = 0; i < slice.Length; i++)
-                    {
-                        var entry = maps[slice.Start + i];
-                        var doc = entry.Doc;
-                        rows.Add(MakeRow(rows.Count, string.IsNullOrWhiteSpace(doc.Name) ? doc.Id : doc.Name,
-                            $"{doc.Name} - level {doc.Host}, {doc.Pieces?.Count ?? 0} pieces",
-                            () => Open(entry, CustomLevels.StockHost(entry.Doc.Host))));
-                    }
-                    if (slice.HasMore) rows.Add(MoreRow(rows.Count, view, slice));
-                }
-                else
-                {
-                    var stock = CustomLevels.Stock();
-                    if (stock == null)
-                        Toast.Show("The level list is not ready yet", 5);
-                    else
-                    {
-                        var hosts = stock.Where(l => l != null).OrderBy(l => l.name, StringComparer.OrdinalIgnoreCase).ToList();
-                        var slice = MenuLists.Page(hosts.Count, PageSize, page);
-                        for (int i = 0; i < slice.Length; i++)
-                        {
-                            var level = hosts[slice.Start + i];
-                            rows.Add(MakeRow(rows.Count, level.name, $"Build a new map on {level.name}", () => Open(null, level)));
-                        }
-                        if (slice.HasMore) rows.Add(MoreRow(rows.Count, view, slice));
-                    }
-                }
+                    MakeRow(0, "New Map", "Start an empty map: choose its scenery in the editor", NewMap),
+                    MakeRow(1, "Edit Map", anyMaps ? "Open one of your maps" : "No maps yet", EditMap),
+                };
 
                 // Explicit up/down chain through the rows and Back, wrapping.
                 var chain = new List<Selectable>(rows) { _back };
@@ -276,15 +240,9 @@ namespace MapEditor.Menu
                     chain[i].navigation = n;
                 }
 
-                Select(rows.Count > 0 ? rows[0] : _back);
+                Select(rows[0]);
             }
             catch (Exception e) { Plugin.Log.LogError($"[Menu] showing the Map Editor panel failed: {e}"); }
-        }
-
-        private static CustomButton MoreRow(int index, View view, PageSlice slice)
-        {
-            int next = slice.Page + 1;
-            return MakeRow(index, "MORE...", $"Next: page {next % slice.PageCount + 1} of {slice.PageCount}", () => ShowPanel(view, next));
         }
 
         private static CustomButton MakeRow(int index, string label, string description, Action onSubmit)
@@ -318,16 +276,28 @@ namespace MapEditor.Menu
             return b;
         }
 
-        private static void Open(MapEntry entry, Level host)
+        private static Level DefaultScenery() => CustomLevels.StockHost("Snake") ?? CustomLevels.Stock()?.FirstOrDefault();
+
+        private static void NewMap()
         {
             string reason;
-            try { reason = EditorLauncher.Launch(entry, host); }
+            try { reason = EditorLauncher.Launch(null, null, false, DefaultScenery()); }
             catch (Exception e)
             {
                 Plugin.Log.LogError($"[Menu] launching the editor failed: {e}");
                 reason = e.Message;
             }
             if (reason != null) Toast.Show($"Can't open the map editor: {reason}", 5);
+        }
+
+        private static void EditMap()
+        {
+            EditMapScreen.Open();
+            if (!EditMapScreen.IsOpen) return; // it did not open: keep the panel
+            if (_menu.eventSystem && _menu.eventSystem.currentSelectedGameObject &&
+                _menu.eventSystem.currentSelectedGameObject.transform.IsChildOf(_panel.transform))
+                _menu.eventSystem.SetSelectedGameObject(null);
+            _panel.SetActive(false);
         }
 
         private static void OnBack()
@@ -337,15 +307,16 @@ namespace MapEditor.Menu
         }
 
         /// <summary>
-        /// Hosts → Maps; Maps → main menu (our button selected). Returns false when our panel is not shown. While the
-        /// editor is starting the input is swallowed (true, nothing changes).
+        /// Edit Map screen → panel; panel → main menu (our button selected). Returns false when neither is shown. While
+        /// the editor is starting the input is swallowed (true, nothing changes).
         /// </summary>
         internal static bool GoBack()
         {
-            if (!PanelActive) return false;
+            bool screen = EditMapScreen.IsOpen;
+            if (!screen && !PanelActive) return false;
             if (EditorLauncher.Busy) return true;
-            if (_view == View.Hosts)
-                ShowPanel(View.Maps);
+            if (screen)
+                EditMapScreen.Close();
             else
             {
                 foreach (var r in Rows)
@@ -397,7 +368,7 @@ namespace MapEditor.Menu
                 }
                 if (string.IsNullOrWhiteSpace(text) && _origBack) text = LabelOf(_origBack)?.text;
                 if (!string.IsNullOrWhiteSpace(text)) SetLabel(_back, text);
-                else if (string.IsNullOrWhiteSpace(LabelOf(_back)?.text)) SetLabel(_back, "BACK");
+                else if (string.IsNullOrWhiteSpace(LabelOf(_back)?.text)) SetLabel(_back, "Back");
             }
             catch (Exception e) { Plugin.Log.LogWarning($"[Menu] Back label: {e.Message}"); }
         }
@@ -493,7 +464,7 @@ namespace MapEditor.Menu
         }
     }
 
-    /// <summary>Escape / B while our panel is shown: Hosts → Maps, Maps → main menu. The game's handler is skipped then.</summary>
+    /// <summary>Escape / B while the Edit Map screen or our panel is shown: one step back. The game's handler is skipped then.</summary>
     [HarmonyPatch(typeof(MainMenu), "CancelInput")]
     internal static class MainMenuCancelPatch
     {
