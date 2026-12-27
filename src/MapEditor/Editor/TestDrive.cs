@@ -336,7 +336,7 @@ namespace MapEditor.Editor
         // countdown ends (GameManager.cs:1519-1522), which a restart has not got.
         private static void ResetObstacles()
         {
-            Obstacles.ObstacleManager.ResetObstacles();
+            Obstacles.ObstacleManager.ResetObstacles(occludeObstacles: false); // occlusion here (before PlaceCar) would hide traps near the start
             foreach (var o in Obstacles.ObstacleManager.CurrentObstacles) o.ToggleStaticState(isStatic: false);
         }
 
