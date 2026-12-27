@@ -120,10 +120,29 @@ namespace MapEditor.Patches
         {
             if (!_held)
             {
+                if (__exception == null)
+                {
+                    try { SpawnObstacles(); }
+                    catch (Exception e) { Plugin.Log.LogError($"[Traps] spawn hook failed: {e}"); }
+                }
                 try { Rebuilt?.Invoke(); }
                 catch (Exception e) { Plugin.Log.LogError($"InitLevel rebuilt handler failed: {e}"); }
             }
             return __exception;
+        }
+
+        private static void SpawnObstacles()
+        {
+            var root = MapBuilder.LastRoot;
+            var doc = _builtDoc;
+            if (!root || doc == null || !_builtDef || _builtDef != LevelManager.instance.levelDefinition) return;
+            var report = LastReport;
+            ObstacleSpawner.OnLevelReady(doc, root.transform, failed =>
+            {
+                if (failed == 0) return;
+                int missing = failed + (report?.MissingPieces.Count ?? 0);
+                MapEditor.Editor.UI.Toast.Show($"Map '{doc.Name ?? doc.Id}': {missing} piece(s) missing ({failed} trap(s) failed to spawn, see LogOutput.log)", 8);
+            });
         }
 
         private static void BuildForLevel(LevelDefinition def)

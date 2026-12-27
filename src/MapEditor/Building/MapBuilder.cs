@@ -44,6 +44,7 @@ namespace MapEditor.Building
         /// </summary>
         public static void UndoLast()
         {
+            ObstacleSpawner.DespawnAll();
             var adapter = LastAdapter;
             var root = LastRoot;
             LastAdapter = null;
@@ -77,6 +78,7 @@ namespace MapEditor.Building
                                         bool allowIncomplete = false)
         {
             var report = new BuildReport();
+            ObstacleSpawner.DespawnAll();
             LastRoot = null;
             LastAdapter = null;
             if (doc == null || def == null || catalog == null)
@@ -149,7 +151,8 @@ namespace MapEditor.Building
                             throw new InvalidOperationException($"Piece [{i}] '{info.Id}': tile '{tile.name}' has no SurfaceInfo after Start.");
 
                     string surface = !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : info.DefaultSurface;
-                    if (!string.IsNullOrEmpty(surface))
+                    // An obstacle proxy has no tile: ObstacleSpawner applies its surface to the real obstacle.
+                    if (!string.IsNullOrEmpty(surface) && !ObstacleCatalog.TryGetDescription(info.Id, out _))
                         ApplySurface(rootTile, surface, i, report);
 
                     var b = WorldBounds(go);
@@ -249,7 +252,7 @@ namespace MapEditor.Building
             tile.AddToMaterialInstances(material);
         }
 
-        private static Surface FindSurface(string name)
+        internal static Surface FindSurface(string name)
         {
             var surfaces = SurfaceManager.instance != null ? SurfaceManager.instance.surfaces : null;
             if (surfaces == null) return null;
@@ -263,8 +266,9 @@ namespace MapEditor.Building
         private static Bounds? WorldBounds(GameObject go)
         {
             Bounds? b = null;
-            foreach (var r in go.GetComponentsInChildren<MeshRenderer>())
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
             {
+                if (!(r is MeshRenderer || r is SkinnedMeshRenderer)) continue; // particle and trail bounds are not the piece's
                 if (b.HasValue) { var x = b.Value; x.Encapsulate(r.bounds); b = x; }
                 else b = r.bounds;
             }

@@ -170,6 +170,9 @@ namespace MapEditor.Catalog
                     }
                 }
             }
+            // A script left behind would run on the proxy (register checkpoints, move, make sound).
+            var left = go.GetComponentsInChildren<MonoBehaviour>(true).Where(m => m).Select(m => m.GetType().Name).Distinct().ToList();
+            if (left.Count > 0) throw new InvalidOperationException("scripts could not be stripped: " + string.Join(", ", left));
         }
 
         private static bool Requires(Type by, Type component) =>
