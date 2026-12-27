@@ -104,7 +104,8 @@ namespace MapEditor.Editor
             if (refusal != null) return false;
 
             _recap.Clear();
-            var doc = c.Session.Doc;
+            var session = c.Session;
+            var doc = session.Doc;
             if (!Build(snap))
             {
                 c.ResumeEditing();
@@ -117,7 +118,7 @@ namespace MapEditor.Editor
                 // A rewind spot set before would turn the game's reset into a rewind, which forbids the run.
                 TimeTrial()?.ToggleRewindSpot(c.Player, false);
                 PlaceCar(c.Player, HostLevelAdapter.ToVec(snap.Markers.Start.Pos), HostLevelAdapter.ToQuat(snap.Markers.Start.Rot));
-                GhostRecords.BeginValidation(doc, c.SessionFile, ms => Validated(doc, ms));
+                GhostRecords.BeginValidation(doc, c.SessionFile, ms => Validated(session, ms));
                 c.Player.Die(bypassLives: true);
                 if (!c.Player.isDead.Value) throw new InvalidOperationException("the round could not be restarted");
             }
@@ -136,12 +137,16 @@ namespace MapEditor.Editor
         }
 
         // Runs inside the game's ScoreBoard state: the save (with its rescan) waits for the next editor frame.
-        private void Validated(MapDocument doc, int ms)
+        private void Validated(EditSession session, int ms)
         {
+            if (!ReferenceEquals(_ctrl.Session, session)) return; // another map is open: the time is not its own
+            var doc = session.Doc;
             doc.AuthorTimeMs = ms;
             doc.AuthorLayout = LayoutHash.Of(doc);
+            session.MarkDirty(); // if the save fails, New / Load / Exit still ask before dropping the time
             _ctrl.Defer("Saving the author time", () =>
             {
+                if (!ReferenceEquals(_ctrl.Session, session)) return;
                 bool saved = _ctrl.Files.Save(saveAs: false, validated: true);
                 UI.Toast.Show(saved ? $"Validated: author time {Medals.Format(ms)}"
                     : $"Author time {Medals.Format(ms)}, but the map was not saved: go back to the editor and press Save", 8);
@@ -240,7 +245,7 @@ namespace MapEditor.Editor
         public void Stop()
         {
             if (_ctrl.Mode != EditorMode.TestDrive) return;
-            bool cancelled = GhostRecords.Validating;
+            bool cancelled = GhostRecords.AwaitingAuthorRun;
             GhostRecords.CancelValidation();
             _recap.EndCapture(_ctrl.Player);
             _ctrl.ResumeEditing();

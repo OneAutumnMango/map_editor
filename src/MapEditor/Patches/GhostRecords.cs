@@ -44,13 +44,20 @@ namespace MapEditor.Patches
             _loaded = null; // the next countdown reloads, also for a second validation of the same layout
         }
 
-        /// <summary>The next finished run is an author run: no cheats, restarts or forbidding.</summary>
-        internal static bool Validating => _onFinished != null;
+        // The author ghost is written but its run is still on screen (results panel).
+        private static bool _authorRunOnScreen;
+
+        /// <summary>The next finished run is the author run.</summary>
+        internal static bool AwaitingAuthorRun => _onFinished != null;
+
+        /// <summary>An author run is awaited or not yet left: no cheats, restarts or forbidding.</summary>
+        internal static bool Validating => AwaitingAuthorRun || _authorRunOnScreen;
 
         public static void CancelValidation()
         {
             _authorFile = _authorLayout = null;
             _onFinished = null;
+            _authorRunOnScreen = false;
         }
 
         /// <summary>The document being driven, or null when no map is built (stock behaviour).</summary>
@@ -118,6 +125,7 @@ namespace MapEditor.Patches
                 if (onFinished != null)
                 {
                     CancelValidation();
+                    _authorRunOnScreen = true;
                     try { onFinished((int)Math.Min(ghost.finishTime, int.MaxValue)); }
                     catch (Exception e) { Plugin.Log.LogError($"[Records] handling the validation run failed: {e}"); }
                 }
@@ -240,6 +248,7 @@ namespace MapEditor.Patches
                 if (state != GameManager.GameState.RaceCountdown ||
                     (lastState != GameManager.GameState.WaitingForPlayerToBeReady && lastState != GameManager.GameState.ResetPlayers))
                     return;
+                _authorRunOnScreen = false; // the next round starts: the author run is left
                 try
                 {
                     if (Key(Driven()) == _loaded) return;
