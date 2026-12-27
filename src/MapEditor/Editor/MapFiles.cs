@@ -1,11 +1,13 @@
 using System;
 using System.IO;
 using System.Linq;
+using BepInEx;
 using Game.Levels;
 using MapEditor.Discovery;
 using MapEditor.Editor.UI;
 using MapEditor.Format;
 using MapEditor.Format.Editing;
+using MapEditor.Format.Export;
 using MapEditor.Patches;
 using UnityEngine;
 
@@ -34,6 +36,7 @@ namespace MapEditor.Editor
             EditorUiActions.TestDrive = () => _ctrl.Defer("Test drive", () => _ctrl.Drive.Start(fromCursor: false));
             EditorUiActions.Validate = () => _ctrl.Defer("Validate", Validate);
             EditorUiActions.ClearTrail = () => _ctrl.Drive.ClearTrail();
+            EditorUiActions.Export = () => _ctrl.Defer("Export", Export);
             EditorUiActions.Exit = () => _ctrl.Defer("Exit", () => _ctrl.ExitToMainMenu());
             EditorUiActions.ChangeScenery = level => _ctrl.Defer("Scenery", () => ChangeScenery(level));
         }
@@ -165,6 +168,44 @@ namespace MapEditor.Editor
         private void Validate()
         {
             if (!_ctrl.Drive.Validate(out var refusal)) Toast.Show($"Can't validate: {refusal}", 5);
+        }
+
+        private bool _exporting;
+
+        /// <summary>Writes the saved map as a Thunderstore zip. The icon takes a frame to render.</summary>
+        private void Export()
+        {
+            var s = _ctrl.Session;
+            if (_exporting || _ctrl.Mode != EditorMode.Editing || s == null) return;
+            string mapFile = _ctrl.SessionFile;
+            if (s.Dirty || mapFile == null) { Toast.Show("Can't export: save first", 5); return; }
+            if (MapFileRules.IsUnfinished(s.Doc)) { Toast.Show("Can't export: the map has no finish marker", 5); return; }
+            var doc = MapFileRules.Snapshot(s.Doc); // later edits don't reach the zip
+            _exporting = true;
+            Plugin.Instance.StartCoroutine(Menu.MapPreview.RenderIcon(doc, icon =>
+            {
+                _exporting = false;
+                WriteExport(doc, mapFile, icon);
+            }));
+        }
+
+        private static void WriteExport(MapDocument doc, string mapFile, byte[] icon)
+        {
+            try
+            {
+                string dependency = Plugin.ExportModDependency.Value;
+                string zip = ThunderstorePackage.ZipName(doc);
+                string path = Path.Combine(Paths.ConfigPath, "MapEditor", "export", zip);
+                ThunderstorePackage.Write(path, doc, mapFile, icon, dependency);
+                Plugin.Log.LogInfo($"[Editor] exported '{doc.Id}' to {path}");
+                Toast.Show($"Exported {zip} to BepInEx/config/MapEditor/export" +
+                           (string.IsNullOrWhiteSpace(dependency) ? ". Add the MapEditor dependency to manifest.json before uploading" : ""), 8);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Editor] export of '{doc.Id}' failed: {e}");
+                Toast.Show($"Can't export: {e.Message}", 6);
+            }
         }
 
         /// <summary>False when nothing was written. <paramref name="validated"/>: also during the test drive that validated the map.</summary>

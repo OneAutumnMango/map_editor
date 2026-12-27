@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using Game.Levels;
@@ -51,10 +52,12 @@ namespace MapEditor.Menu
             Cache.Clear();
         }
 
-        private static void Destroy(Cached c)
+        private static void Destroy(Cached c) => Destroy(c.Meshes);
+
+        private static void Destroy(Level.LevelPreviewMesh[] meshes)
         {
-            if (c.Meshes == null) return;
-            foreach (var m in c.Meshes)
+            if (meshes == null) return;
+            foreach (var m in meshes)
             {
                 if (m.mesh) Object.Destroy(m.mesh);
                 if (m.renderer) Object.Destroy(m.renderer.gameObject);
@@ -167,6 +170,108 @@ namespace MapEditor.Menu
                 if (result) Object.Destroy(result);
                 foreach (var m in temporary)
                     if (m) Object.Destroy(m);
+            }
+        }
+
+        private const int IconSize = 256;
+        private const int IconLayer = 31; // as the Edit Map preview; only the given camera draws the meshes
+        private static readonly Color IconColour = new Color(0.10f, 0.12f, 0.16f, 1f);
+
+        /// <summary>
+        /// A 256x256 PNG of the map's preview, or of a plain colour when it has none or rendering fails. Takes one
+        /// frame; <paramref name="done"/> always gets called.
+        /// </summary>
+        public static IEnumerator RenderIcon(MapDocument doc, Action<byte[]> done)
+        {
+            var meshes = PieceCatalog.Instance.IsReady ? Build(doc) : null;
+            var target = new RenderTexture(IconSize, IconSize, 24);
+            GameObject camera = null;
+            byte[] png = null;
+            try
+            {
+                bool drawn = false;
+                try
+                {
+                    if (meshes != null)
+                    {
+                        camera = new GameObject("MapEditorIconCamera");
+                        Draw(meshes, camera.AddComponent<Camera>(), target);
+                        drawn = true;
+                    }
+                }
+                catch (Exception e) { Plugin.Log.LogError($"[Preview] drawing the icon of '{doc.Id}' failed: {e}"); }
+                if (drawn) yield return new WaitForEndOfFrame();
+                try { png = ReadPng(drawn ? target : null); }
+                catch (Exception e) { Plugin.Log.LogError($"[Preview] reading the icon of '{doc.Id}' failed: {e}"); }
+            }
+            finally
+            {
+                if (camera)
+                {
+                    camera.GetComponent<Camera>().targetTexture = null;
+                    Object.Destroy(camera);
+                }
+                target.Release();
+                Object.Destroy(target);
+                Destroy(meshes);
+            }
+            done(png); // null only if even the plain icon failed: the export then says so
+        }
+
+        private static void Draw(Level.LevelPreviewMesh[] meshes, Camera camera, RenderTexture target)
+        {
+            camera.allowHDR = false;
+            camera.targetTexture = target;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = IconColour;
+            camera.fieldOfView = 30f;
+            camera.cullingMask = 1 << IconLayer;
+
+            // As the Edit Map screen frames it: the footprint 1 wide, the camera far enough to see all of it.
+            var size = meshes[0].mesh.bounds.size;
+            float diagonal = new Vector2(size.x, size.z).magnitude;
+            float scale = 1f / (diagonal > 0f ? diagonal : size.y);
+            float radius = 0.5f * new Vector2(diagonal, size.y).magnitude * scale;
+            float distance = radius * 1.1f / Mathf.Sin(15f * Mathf.Deg2Rad);
+            camera.transform.position = new Vector3(0f, 1.6f, -2.2f).normalized * distance;
+            camera.transform.LookAt(Vector3.zero);
+            camera.nearClipPlane = 0.01f;
+            camera.farClipPlane = distance + 5f;
+
+            var matrix = Matrix4x4.Scale(Vector3.one * scale);
+            var materials = meshes[0].renderer.sharedMaterials;
+            for (int s = 0; s < meshes[0].mesh.subMeshCount && s < materials.Length; s++)
+                if (materials[s])
+                    Graphics.RenderMesh(new RenderParams(materials[s]) { camera = camera, layer = IconLayer }, meshes[0].mesh, s, matrix);
+        }
+
+        // The render target's pixels, or the plain colour without one.
+        private static byte[] ReadPng(RenderTexture source)
+        {
+            var texture = new Texture2D(IconSize, IconSize, TextureFormat.RGB24, false);
+            var previous = RenderTexture.active;
+            try
+            {
+                if (source)
+                {
+                    RenderTexture.active = source;
+                    texture.ReadPixels(new Rect(0, 0, IconSize, IconSize), 0, 0);
+                }
+                else
+                {
+                    var pixels = new Color[IconSize * IconSize];
+                    for (int i = 0; i < pixels.Length; i++) pixels[i] = IconColour;
+                    texture.SetPixels(pixels);
+                }
+                texture.Apply();
+                // The game strips EncodeToPNG; this is the overload it keeps.
+                using (var png = ImageConversion.EncodeNativeArrayToPNG(texture.GetRawTextureData<byte>(), texture.graphicsFormat, IconSize, IconSize))
+                    return png.ToArray();
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                Object.Destroy(texture);
             }
         }
 

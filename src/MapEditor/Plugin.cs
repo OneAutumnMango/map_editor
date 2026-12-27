@@ -31,6 +31,8 @@ namespace MapEditor
         public static ConfigEntry<bool> TestDriveInfiniteJumps;
         public static ConfigEntry<bool> TestDriveInfiniteDashes;
 
+        public static ConfigEntry<string> ExportModDependency;
+
         private bool _rescanWhenLevelsKnown;
 
         private void Awake()
@@ -63,6 +65,9 @@ namespace MapEditor
                 "While test driving in the editor: jump any number of times, also in the air (I toggles it). Real races are unaffected.");
             TestDriveInfiniteDashes = Config.Bind("TestDrive", "InfiniteDashes", false,
                 "While test driving in the editor: dashes never run out (O toggles it). Real races are unaffected.");
+
+            ExportModDependency = Config.Bind("Export", "ModDependency", "",
+                "The MapEditor package as a Thunderstore dependency (Author-Name-1.2.3), added to the manifest of exported maps.");
 
             Harmony = new Harmony("slipskid.mapeditor");
             Harmony.PatchAll(typeof(Plugin).Assembly);
