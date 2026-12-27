@@ -11,6 +11,7 @@ using MapEditor.Format.Editing;
 using Menus;
 using TMPro;
 using UI;
+using UI.VectorGraphics;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.Localization.Components;
@@ -171,6 +172,7 @@ namespace MapEditor.Menu
             _button = copy.GetComponent<CustomButton>();
             StripLocalization(_button);
             SetLabel(_button, "Map Editor");
+            Tint(_button, OrangeHue);
             _button.onSubmit = new UnityEvent();
             _button.onSubmit.AddListener(() =>
             {
@@ -206,6 +208,38 @@ namespace MapEditor.Menu
             }
             copy.SetActive(true);
             Plugin.Log.LogInfo($"[Menu] Map Editor button added after '{anchor.name}' (navigation {mode})");
+        }
+
+        /// <summary>Turns every tinted colour of a copied button to one hue (same saturation and brightness, so the
+        /// button keeps the column's look); whites and greys stay.</summary>
+        private const float OrangeHue = 0.075f, SettingsBlueHue = 0.57f;
+
+        private static void Tint(CustomButton button, float hue)
+        {
+            Color Shift(Color c)
+            {
+                Color.RGBToHSV(c, out _, out var s, out var v);
+                if (s < 0.05f) return c;
+                var o = Color.HSVToRGB(hue, s, v);
+                o.a = c.a;
+                return o;
+            }
+            button.defaultColor = Shift(button.defaultColor);
+            button.hoverColor = Shift(button.hoverColor);
+            button.pressColor = Shift(button.pressColor);
+            button.defaultLabelColor = Shift(button.defaultLabelColor);
+            button.hoverLabelColor = Shift(button.hoverLabelColor);
+            foreach (var graphic in button.GetComponentsInChildren<Graphic>(true))
+            {
+                if (graphic is MaskableVectorGraphic vector)
+                {
+                    var old = vector.threeColorsGradient;
+                    var keys = old.colorKeys;
+                    for (int i = 0; i < keys.Length; i++) keys[i].color = Shift(keys[i].color);
+                    vector.threeColorsGradient = new Gradient { colorKeys = keys, alphaKeys = old.alphaKeys };
+                }
+                else graphic.color = Shift(graphic.color);
+            }
         }
 
         /// <summary>The panel's Back button: stripped, with the game's Back label once the panel has been shown.</summary>
@@ -265,6 +299,7 @@ namespace MapEditor.Menu
             b.useLocalizationString = false;
             b.labelContent = null;
             SetLabel(b, label);
+            if (label == "Edit Map") Tint(b, SettingsBlueHue);
             b.onSubmit = new UnityEvent();
             b.onSubmit.AddListener(() =>
             {
