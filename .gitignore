@@ -9,3 +9,6 @@ TestResults/
 
 # Local testing notes
 /ONLINE_TESTING.md
+
+# DeployToProfile output when building against the stubs
+/lib/profile/BepInEx/plugins/
