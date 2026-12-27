@@ -28,8 +28,9 @@ namespace MapEditor.Menu
         private static Stage _stage;
         private static MapDocument _doc;
         private static string _file;       // the file the map may be saved over; null for a new map
-        private static bool _dirty;        // the document carries unsaved changes (a relaunch)
-        private static (MapDocument doc, string file, bool dirty, Level host)? _pending; // Relaunch, waiting for the main menu
+        private static bool _dirty;        // the document carries unsaved changes (a relaunch or a recovery)
+        private static string _autosave;   // the autosave the session takes over
+        private static (MapDocument doc, string file, bool dirty, Level host, string autosave)? _pending; // Relaunch, waiting for the main menu
         private static float _pendingSince;
         private static Level _host;
         private static float _stageSince;
@@ -46,13 +47,16 @@ namespace MapEditor.Menu
         internal static Level Host => _host;
 
         /// <summary>Starts opening the editor; returns null, or why it can't start (nothing changed then).</summary>
-        public static string Launch(MapEntry entry, Level host) => Launch(entry?.Doc, entry?.FilePath, false, host);
+        public static string Launch(MapEntry entry, Level host) => entry != null && entry.IsAutosave
+            ? Launch(entry.Doc, entry.OriginPath, true, host, entry.FilePath)
+            : Launch(entry?.Doc, entry?.FilePath, false, host);
 
         /// <summary>
         /// Opens <paramref name="doc"/> (null: a new empty map) on <paramref name="host"/>. The editor session then
-        /// saves over <paramref name="file"/> and starts unsaved when <paramref name="dirty"/>.
+        /// saves over <paramref name="file"/> and starts unsaved when <paramref name="dirty"/>;
+        /// <paramref name="autosave"/> is the autosave file it takes over.
         /// </summary>
-        public static string Launch(MapDocument doc, string file, bool dirty, Level host)
+        public static string Launch(MapDocument doc, string file, bool dirty, Level host, string autosave = null)
         {
             if (Busy) return "the editor is already starting";
             if (host == null) return "the map's level was not found";
@@ -69,6 +73,7 @@ namespace MapEditor.Menu
                 _doc = doc != null ? MapFileRules.Snapshot(doc) : MapFileRules.NewEmpty(host.name, Application.buildGUID);
                 _file = file;
                 _dirty = dirty;
+                _autosave = autosave;
                 _host = host;
                 InitLevelPatch.PendingMap = null; // the editor's override decides the build, not a level select pick
                 GameManager.SetGameMode(GameModeType.TimeTrial);
@@ -98,7 +103,7 @@ namespace MapEditor.Menu
         /// Leaves the open editor for the main menu and launches <paramref name="doc"/> again on <paramref name="host"/>
         /// (a level cannot be swapped in place). Returns null, or why it can't (nothing changed then).
         /// </summary>
-        public static string Relaunch(MapDocument doc, string file, bool dirty, Level host)
+        public static string Relaunch(MapDocument doc, string file, bool dirty, Level host, string autosave)
         {
             if (Busy) return "the editor is already starting";
             if (host == null) return "the map's level was not found";
@@ -106,7 +111,7 @@ namespace MapEditor.Menu
             if (!ctrl || ctrl.Mode != EditorMode.Editing) return "the editor is not in editing mode";
             // The game drops a transition started during another one: the main menu would never load.
             if (Transitioning()) return "the screen is still changing, try again in a moment";
-            _pending = (doc, file, dirty, host);
+            _pending = (doc, file, dirty, host, autosave);
             _pendingSince = Time.unscaledTime;
             ctrl.ExitToMainMenu(skipConfirm: true);
             return null;
@@ -133,7 +138,7 @@ namespace MapEditor.Menu
                 }
                 var p = _pending.Value;
                 _pending = null;
-                var reason = Launch(p.doc, p.file, p.dirty, p.host);
+                var reason = Launch(p.doc, p.file, p.dirty, p.host, p.autosave);
                 if (reason != null) FailRelaunch(reason);
             }
             catch (Exception e)
@@ -263,6 +268,7 @@ namespace MapEditor.Menu
             {
                 ctrl.SessionFile = _file;
                 if (_dirty) ctrl.Session.MarkDirty();
+                ctrl.Files.Adopt(ctrl.Session, _autosave);
             }
             else
             {
@@ -287,6 +293,7 @@ namespace MapEditor.Menu
             _doc = null;
             _file = null;
             _dirty = false;
+            _autosave = null;
             _host = null;
             _lastReason = null;
         }

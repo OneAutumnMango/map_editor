@@ -5,6 +5,7 @@ using Game.Levels;
 using MapEditor.Discovery;
 using MapEditor.Editor.UI;
 using MapEditor.Format;
+using MapEditor.Format.Editing;
 using MapEditor.Format.Records;
 using Menus;
 using TMPro;
@@ -216,6 +217,7 @@ namespace MapEditor.Menu
                 .Where(m => m?.Doc != null && CustomLevels.StockHost(m.Doc.Host) != null)
                 .OrderBy(NameOf, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+            maps.InsertRange(0, Leftovers()); // first: unsaved work
 
             if (maps.Count == 0)
             {
@@ -264,12 +266,28 @@ namespace MapEditor.Menu
             Plugin.Log.LogInfo($"[Menu] Edit Map screen opened: {rows.Count} maps");
         }
 
+        private static IEnumerable<MapEntry> Leftovers()
+        {
+            try
+            {
+                var errors = new List<string>();
+                var found = Autosaves.List(MapRepository.UserMapsDir, errors);
+                foreach (var e in errors) Plugin.Log.LogWarning($"[Menu] unreadable autosave: {e}");
+                return found.Where(m => CustomLevels.StockHost(m.Doc.Host) != null).ToList();
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Menu] listing the autosaves failed: {e}");
+                return Enumerable.Empty<MapEntry>();
+            }
+        }
+
         private static CustomButton MakeRow(GameObject proto, Transform parent, MapEntry entry, int index)
         {
             var go = Object.Instantiate(proto, parent); // the prototype is inactive: so is the copy
             go.name = "MapRow" + index;
             var b = go.GetComponent<CustomButton>();
-            MainMenuEntry.SetLabel(b, NameOf(entry));
+            MainMenuEntry.SetLabel(b, entry.IsAutosave ? NameOf(entry) + " (autosave)" : NameOf(entry));
             b.onSubmit = new UnityEvent();
             b.onSubmit.AddListener(() =>
             {
@@ -291,7 +309,7 @@ namespace MapEditor.Menu
             if (!IsOpen) return;
             var doc = entry.Doc;
             if (_title) _title.text = NameOf(entry);
-            if (_subtitle) _subtitle.text = $"{doc.Pieces?.Count ?? 0} pieces · scenery {doc.Host}" + (entry.Unfinished ? " · unfinished" : "") + MedalTimes(doc);
+            if (_subtitle) _subtitle.text = $"{doc.Pieces?.Count ?? 0} pieces · scenery {doc.Host}" + (entry.IsAutosave ? " · autosave" : "") + (entry.Unfinished ? " · unfinished" : "") + MedalTimes(doc);
             SetPreview(MapPreview.Get(entry));
             if (_selectingHovered) return;
 

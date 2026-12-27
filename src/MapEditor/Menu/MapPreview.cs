@@ -28,19 +28,20 @@ namespace MapEditor.Menu
 
         private static readonly Dictionary<string, Cached> Cache = new Dictionary<string, Cached>(StringComparer.Ordinal);
 
-        /// <summary><see cref="Build"/>, cached per map id and file write time. Null: keep the host level's preview.</summary>
+        /// <summary><see cref="Build"/>, cached per map file and its write time. Null: keep the host level's preview.</summary>
         public static Level.LevelPreviewMesh[] Get(MapEntry e)
         {
             // While the harvest runs the catalog is partial: build (and cache) nothing yet.
             if (e?.Doc?.Id == null || !PieceCatalog.Instance.IsReady) return null;
             var written = File.GetLastWriteTimeUtc(e.FilePath);
-            if (Cache.TryGetValue(e.Doc.Id, out var c))
+            // By file: an autosave shares its map's id.
+            if (Cache.TryGetValue(e.FilePath, out var c))
             {
                 if (c.Written == written) return c.Meshes;
                 Destroy(c);
             }
             c = new Cached { Written = written, Meshes = Build(e.Doc) };
-            Cache[e.Doc.Id] = c;
+            Cache[e.FilePath] = c;
             return c.Meshes;
         }
 

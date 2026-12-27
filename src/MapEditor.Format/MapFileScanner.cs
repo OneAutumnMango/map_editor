@@ -14,6 +14,10 @@ namespace MapEditor.Format
         public bool FromUserFolder { get; set; }
         /// <summary>No finish marker yet: listed for editing, not playable.</summary>
         public bool Unfinished { get; set; }
+        /// <summary>An autosave leftover: <see cref="FilePath"/> is the autosave, not the map's file.</summary>
+        public bool IsAutosave { get; set; }
+        /// <summary>For an autosave: the map file it may be saved over; null when there is none.</summary>
+        public string OriginPath { get; set; }
     }
 
     /// <summary>Map file paths found by <see cref="MapFileScanner.EnumerateMapFiles"/>, each list sorted ordinally.</summary>

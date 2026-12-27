@@ -38,6 +38,60 @@ namespace MapEditor.Editor
             EditorUiActions.ChangeScenery = level => _ctrl.Defer("Scenery", () => ChangeScenery(level));
         }
 
+        // ------------------------------------------------------------ autosave
+
+        private EditSession _timed;      // the session the 60 s run for
+        private double _autosaveLast;    // when it was last clean or autosaved
+        private EditSession _autosaveOf; // the session _autosaveFile belongs to
+        private string _autosaveFile;
+        private bool _autosaveFailed;
+
+        /// <summary>Called every frame while the editor is open.</summary>
+        public void AutosaveTick()
+        {
+            var s = _ctrl.Session;
+            if (s == null) return;
+            if (!ReferenceEquals(s, _timed) || !s.Dirty)
+            {
+                _timed = s;
+                _autosaveLast = Time.unscaledTimeAsDouble;
+                return;
+            }
+            if (MapFileRules.AutosaveDue(Time.unscaledTimeAsDouble, _autosaveLast, s.Dirty)) Autosave();
+        }
+
+        /// <summary>
+        /// Writes the unsaved changes to the autosave folder now, if there are any. Also called wherever the session
+        /// is about to go. Never throws and never touches a map file.
+        /// </summary>
+        public void Autosave()
+        {
+            try
+            {
+                var s = _ctrl.Session;
+                if (s == null || !s.Dirty) return;
+                _autosaveLast = Time.unscaledTimeAsDouble; // also after a failure: the next try is in 60 s
+                Adopt(s, Autosaves.Write(MapRepository.UserMapsDir, s.Doc, _ctrl.SessionFile, OwnedAutosave(s)));
+                _autosaveFailed = false;
+            }
+            catch (Exception e)
+            {
+                if (_autosaveFailed) return;
+                _autosaveFailed = true;
+                Plugin.Log.LogError($"[Editor] autosave failed: {e}");
+            }
+        }
+
+        /// <summary>The autosave <paramref name="s"/> wrote or was recovered from; null for none.</summary>
+        internal string OwnedAutosave(EditSession s) => ReferenceEquals(s, _autosaveOf) ? _autosaveFile : null;
+
+        /// <summary>Makes <paramref name="file"/> the autosave of <paramref name="s"/>: rewritten by it, deleted by its save.</summary>
+        internal void Adopt(EditSession s, string file)
+        {
+            _autosaveOf = s;
+            _autosaveFile = file;
+        }
+
         // ------------------------------------------------------------ leave / new / load
 
         /// <summary>Exit with unsaved changes: true on the second press within 4 s.</summary>
@@ -100,7 +154,9 @@ namespace MapEditor.Editor
                 return;
             }
             if (InitLevelPatch.IsHostLevel(level.name, LiveScene.LevelDef())) return;
-            var reason = Menu.EditorLauncher.Relaunch(MapFileRules.WithHost(s.Doc, level.name), _ctrl.SessionFile, true, level);
+            Autosave(); // the new session takes the autosave over
+            var reason = Menu.EditorLauncher.Relaunch(MapFileRules.WithHost(s.Doc, level.name), _ctrl.SessionFile, true, level,
+                OwnedAutosave(s));
             if (reason != null) Toast.Show($"Can't change the scenery: {reason}", 5);
         }
 
@@ -173,6 +229,8 @@ namespace MapEditor.Editor
             doc.GameBuild = gameBuild;
             s.MarkSaved();
             _ctrl.SessionFile = target;
+            try { Autosaves.Delete(OwnedAutosave(s)); Adopt(s, null); }
+            catch (Exception e) { Plugin.Log.LogWarning($"[Editor] deleting the autosave after saving failed: {e.Message}"); }
             Plugin.Log.LogInfo($"[Editor] saved '{doc.Id}' ({doc.Pieces.Count} pieces) to {target}");
 
             // Rescan (the Load list and level select follow) and refresh the host's announce.

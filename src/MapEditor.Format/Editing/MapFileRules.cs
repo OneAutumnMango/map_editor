@@ -35,6 +35,18 @@ namespace MapEditor.Format.Editing
         /// <summary>The user-folder file for <paramref name="id"/>.</summary>
         public static string TargetPath(string userDir, string id) => Path.Combine(userDir, FileNameFor(id));
 
+        /// <summary>
+        /// The autosave file for <paramref name="id"/>, in a subfolder the map scan never reads. An id that cannot
+        /// name a file (the document may hold one) is autosaved as "untitled".
+        /// </summary>
+        public static string AutosavePath(string userDir, string id) =>
+            Path.Combine(userDir, "autosave", FileNameFor(MapValidator.IsValidId(id) && !IsReservedName(id) ? id : "untitled"));
+
+        public const double AutosaveSeconds = 60.0;
+
+        /// <summary>True when unsaved changes have waited <see cref="AutosaveSeconds"/> since <paramref name="last"/>.</summary>
+        public static bool AutosaveDue(double now, double last, bool dirty) => dirty && now - last >= AutosaveSeconds;
+
         /// <summary>Same file (full paths, ignoring case as Windows does). Nulls never match.</summary>
         public static bool SamePath(string a, string b)
         {

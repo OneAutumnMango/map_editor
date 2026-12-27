@@ -104,8 +104,11 @@ namespace MapEditor.Editor
             if (Scene == null || !Scene.Root || Scene.Root.gameObject.scene.handle == scene.handle) DropSession();
         }
 
+        private void OnApplicationQuit() => Files?.Autosave();
+
         private void DropSession()
         {
+            Files?.Autosave();
             // The editor's build override belongs to the session: without one the level select decides again.
             InitLevelPatch.ClearEditorMap();
             Drive?.ForgetTrail();
@@ -138,6 +141,7 @@ namespace MapEditor.Editor
                     else Drive.Stop();
                 }
                 if (Mode == EditorMode.Off) return;
+                Files.AutosaveTick();
 
                 if (ShouldLeave(out var why))
                 {
@@ -548,6 +552,7 @@ namespace MapEditor.Editor
             var placement = Placement;
             Placement = null;
             Step("placement", () => placement?.Dispose());
+            Files.Autosave(); // the changes being discarded stay recoverable
             Scene?.Detach();
             if (Scene == null) Scene = new LiveScene(PieceCatalog.Instance);
             Session = new EditSession(doc);
@@ -695,6 +700,7 @@ namespace MapEditor.Editor
             if (Mode == EditorMode.Off && !_entered) return;
             GhostRecords.CancelValidation();
             Step("drag", () => Placement?.FinishDrag()); // commit a sphere drag before the dirty check below
+            Files?.Autosave();
             // A clean session gives the level back to the level select (the next rebuild then drops the session);
             // unsaved edits keep the editor's build until saved, discarded or the level reloads.
             if (Session != null && !Session.Dirty && InitLevelPatch.EditorOverride)
