@@ -351,6 +351,52 @@ namespace MapEditor.Editor.UI
         public const float ArrowRight = 0, ArrowUp = 90, ArrowDown = -90;
         private static Sprite _triangle;
 
+        private static Sprite _star;
+
+        /// <summary>A five-pointed star centred in <paramref name="parent"/>; drawn here like the arrows.</summary>
+        public static Image Star(Transform parent, float size)
+        {
+            var img = Panel(parent, "Star", TextColor);
+            img.raycastTarget = false;
+            img.sprite = StarSprite();
+            img.type = Image.Type.Simple;
+            Anchor(img.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size, size));
+            return img;
+        }
+
+        private static Sprite StarSprite()
+        {
+            if (_star) return _star;
+            const int n = 32;
+            var points = new Vector2[10]; // outer and inner corners, from the top
+            for (int i = 0; i < 10; i++)
+            {
+                float a = (90 + i * 36) * Mathf.Deg2Rad, r = i % 2 == 0 ? 15.5f : 6.5f;
+                points[i] = new Vector2(n / 2f + r * Mathf.Cos(a), n / 2f - 1 + r * Mathf.Sin(a));
+            }
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    int inside = 0; // of 4x4 samples, for a smooth edge
+                    for (int s = 0; s < 16; s++)
+                    {
+                        float sx = x + (s % 4 + 0.5f) / 4f, sy = y + (s / 4 + 0.5f) / 4f;
+                        bool hit = false;
+                        for (int i = 0, j = 9; i < 10; j = i++)
+                            if (points[i].y > sy != points[j].y > sy && sx < points[i].x + (sy - points[i].y) / (points[j].y - points[i].y) * (points[j].x - points[i].x)) hit = !hit;
+                        if (hit) inside++;
+                    }
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(inside * 255 / 16));
+                }
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(px);
+            tex.Apply();
+            _star = Sprite.Create(tex, new UnityEngine.Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+            _star.hideFlags = HideFlags.HideAndDontSave;
+            return _star;
+        }
+
         // Drawn here: the game's font has no triangle glyphs (they showed as boxes).
         private static Sprite Triangle()
         {

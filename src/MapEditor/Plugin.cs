@@ -25,6 +25,8 @@ namespace MapEditor
         public static ConfigEntry<int> PaletteColumns;
         public static ConfigEntry<int> PaletteScrollSpeed;
         public static ConfigEntry<bool> PaletteExpanded;
+        public static ConfigEntry<string> PaletteFavourites;
+        public static ConfigEntry<string> PaletteRecent;
         public static ConfigEntry<float> SnapRange;
         public static ConfigEntry<bool> TestDriveInfiniteJumps;
         public static ConfigEntry<bool> TestDriveInfiniteDashes;
@@ -53,6 +55,10 @@ namespace MapEditor
                 new ConfigDescription("Mouse wheel speed in the piece palette.", new AcceptableValueRange<int>(1, 5)));
             PaletteExpanded = Config.Bind("Palette", "Expanded", false,
                 "Double-width piece palette: the tree on the left, the cards on the right.");
+            PaletteFavourites = Config.Bind("Palette", "Favourites", "",
+                "Pieces starred in the piece palette (ids separated by |).");
+            PaletteRecent = Config.Bind("Palette", "Recent", "",
+                "The last pieces picked in the editor, newest first (ids separated by |).");
             TestDriveInfiniteJumps = Config.Bind("TestDrive", "InfiniteJumps", false,
                 "While test driving in the editor: jump any number of times, also in the air (I toggles it). Real races are unaffected.");
             TestDriveInfiniteDashes = Config.Bind("TestDrive", "InfiniteDashes", false,

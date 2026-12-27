@@ -4,6 +4,7 @@ using System.Linq;
 using BepInEx.Configuration;
 using MapEditor.Catalog;
 using MapEditor.Format.Catalog;
+using MapEditor.Format.Editing;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -19,6 +20,7 @@ namespace MapEditor.Editor.UI
     /// styled as the game's obstacle cards when the prefab is loaded. Card thumbnails are rendered lazily, as cards
     /// scroll into view, by <see cref="PieceThumbnails"/>; a family icon stands in when that is not possible.
     /// Clicking a card sets <see cref="PlacementCursor.CurrentPieceId"/> and Place mode. Tab collapses the panel.
+    /// A card's star marks it as a favourite; Favourites and Recent are extra branches above the catalog's.
     /// </summary>
     public sealed class PalettePanel
     {
@@ -44,7 +46,8 @@ namespace MapEditor.Editor.UI
         private readonly HashSet<PieceTreeNode> _expanded = new HashSet<PieceTreeNode>();
         private readonly List<Card> _cards = new List<Card>();
         private readonly Dictionary<PieceTreeNode, int> _matchCount = new Dictionary<PieceTreeNode, int>();
-        private PieceTreeNode _tree, _selectedNode;
+        private PieceTreeNode _tree, _selectedNode, _favourites, _recent;
+        private string _favouritesCsv, _recentCsv; // the config values the two branches were built from
         private string _query = "", _pendingQuery;
         private float _pendingAt;
         private bool _collapsed, _dirtyTree = true, _dirtyGrid = true;
@@ -57,6 +60,7 @@ namespace MapEditor.Editor.UI
             public RectTransform Rect, Name, Detail;
             public RawImage Preview;
             public GameObject Highlight;
+            public Image Star;
             public TextMeshProUGUI FamilyIcon;
             public bool HasThumb, Failed;
         }
@@ -225,6 +229,8 @@ namespace MapEditor.Editor.UI
                 _dirtyTree = _dirtyGrid = true;
             }
             _shownPiece = null;
+            _favouritesCsv = _recentCsv = null; // rebuilt for this catalog
+            RefreshShortlists();
             ApplyOptions(); // the config file may have been reloaded
         }
 
@@ -249,6 +255,7 @@ namespace MapEditor.Editor.UI
             _ctrl = ctrl;
             if (!_collapsed) _panel.offsetMin = new Vector2(8, HintsRow.CurrentHeight + 16); // the hints row grows and shrinks
             if (_tree == null) return;
+            RefreshShortlists(); // the eyedropper adds to Recent too
             if (_pendingQuery != null && Time.unscaledTime - _pendingAt >= SearchDebounce)
             {
                 var q = _pendingQuery;
@@ -279,8 +286,48 @@ namespace MapEditor.Editor.UI
             if (q == _query) return;
             _query = q;
             _matchCount.Clear();
-            if (_query.Length > 0) CountMatches(_tree);
+            if (_query.Length > 0)
+            {
+                CountMatches(_tree);
+                CountMatches(_favourites);
+                CountMatches(_recent);
+            }
             _dirtyTree = _dirtyGrid = true;
+        }
+
+        // ------------------------------------------------------------ favourites and recents
+
+        private void RefreshShortlists()
+        {
+            if (_favouritesCsv != Plugin.PaletteFavourites.Value)
+            {
+                _favouritesCsv = Plugin.PaletteFavourites.Value;
+                Replace(ref _favourites, "Favourites", _favouritesCsv);
+                var starred = new HashSet<string>(_favourites.PieceIds);
+                foreach (var c in _cards) SetStar(c, starred.Contains(c.Id));
+                if (ReferenceEquals(_selectedNode, _favourites)) _dirtyGrid = true;
+            }
+            if (_recentCsv != Plugin.PaletteRecent.Value)
+            {
+                _recentCsv = Plugin.PaletteRecent.Value;
+                Replace(ref _recent, "Recent", _recentCsv);
+                // Picking a card in Recent must not reshuffle the cards under the mouse: rebuild only for a new one.
+                if (ReferenceEquals(_selectedNode, _recent) && _recent.PieceIds.Any(id => _cards.All(c => c.Id != id))) _dirtyGrid = true;
+            }
+        }
+
+        private void Replace(ref PieceTreeNode branch, string name, string csv)
+        {
+            var old = branch;
+            branch = PieceShortlists.Branch(name, csv, id => PieceCatalog.Instance.TryGet(id, out _));
+            if (old != null && ReferenceEquals(_selectedNode, old)) _selectedNode = branch;
+            if (_query.Length > 0) CountMatches(branch);
+            _dirtyTree = true;
+        }
+
+        private static void SetStar(Card c, bool on)
+        {
+            if (c.Star) c.Star.color = on ? UiKit.Accent : new Color(1, 1, 1, 0.3f);
         }
 
         private bool Matches(string id)
@@ -327,6 +374,8 @@ namespace MapEditor.Editor.UI
                 rows++;
                 if (open) foreach (var c in n.Children) Add(c, depth + 1);
             }
+            Add(_favourites, 0); // empty branches are left out
+            Add(_recent, 0);
             foreach (var c in _tree.Children) Add(c, 0);
             if (rows >= MaxRows) UiKit.Text(_treeContent, "... refine the search to see more", 14, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
             if (rows == 0) UiKit.Text(_treeContent, searching ? "No piece matches." : "The catalog is empty.", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
@@ -425,6 +474,13 @@ namespace MapEditor.Editor.UI
             card.Detail = d.rectTransform;
             LayoutCard(card);
 
+            // Its own button above the card: a click on the star does not pick the piece.
+            var star = UiKit.Button(holder.transform, "", () => Plugin.PaletteFavourites.Value = PieceShortlists.Toggle(Plugin.PaletteFavourites.Value, id), -1, 22);
+            UiKit.Anchor((RectTransform)star.transform, Vector2.one, Vector2.one, Vector2.one, new Vector2(-4, -4), new Vector2(22, 22));
+            ((Image)star.targetGraphic).color = new Color(0, 0, 0, 0.45f);
+            card.Star = UiKit.Star(star.transform, 16);
+            SetStar(card, _favourites.PieceIds.Contains(id));
+
             var b = holder.gameObject.AddComponent<Button>();
             b.targetGraphic = holder;
             b.transition = Selectable.Transition.None;
@@ -471,6 +527,7 @@ namespace MapEditor.Editor.UI
             if (c == null) return;
             c.CurrentPieceId = id;
             c.Mode = CursorMode.Place;
+            Plugin.PaletteRecent.Value = PieceShortlists.PushRecent(Plugin.PaletteRecent.Value, id);
         }
 
         // Cards in (or near) the viewport ask for their thumbnail; the renderer makes one per frame.

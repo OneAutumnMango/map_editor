@@ -587,6 +587,7 @@ namespace MapEditor.Editor
             Mode = CursorMode.Place;
             _s.Selection.Clear();
             CurrentPieceId = p.Piece;
+            Plugin.PaletteRecent.Value = PieceShortlists.PushRecent(Plugin.PaletteRecent.Value, p.Piece);
             _heldScale = ScaleOf(p);
             _heldSurface = p.Surface;
             _rawRot = HostLevelAdapter.ToQuat(p.Rot);

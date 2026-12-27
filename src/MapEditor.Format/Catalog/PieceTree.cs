@@ -18,7 +18,7 @@ namespace MapEditor.Format.Catalog
         /// <summary>Pieces attached directly to this node (not to its children).</summary>
         public IReadOnlyList<string> PieceIds => _pieceIds;
         /// <summary>Number of pieces in this node and all its descendants.</summary>
-        public int Count { get; private set; }
+        public int Count { get; internal set; }
 
         internal readonly List<PieceTreeNode> _children = new List<PieceTreeNode>();
         internal readonly List<string> _pieceIds = new List<string>();
