@@ -33,7 +33,7 @@ namespace MapEditor.Editor.UI
 
     /// <summary>
     /// Top panel: name, id (auto from the name via <see cref="MapIds"/> until edited by hand), author, version and
-    /// death depth (each committed as one <see cref="SetMeta"/>), a dirty marker; New, Load (maps for this host),
+    /// death depth, laps (each committed as one <see cref="SetMeta"/>), a dirty marker; New, Load (maps for this host),
     /// Scenery (the host level), Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive, Validate.
     /// </summary>
     public sealed class MapPanel
@@ -41,7 +41,7 @@ namespace MapEditor.Editor.UI
         public const float Height = 96;
 
         private readonly TMP_InputField _name, _id, _author, _version, _depth;
-        private readonly TextMeshProUGUI _dirty, _gridSize, _angleStep;
+        private readonly TextMeshProUGUI _dirty, _gridSize, _angleStep, _laps;
         private readonly TMP_Dropdown _load, _scenery;
         private Level[] _sceneryLevels;
         private string _sceneryHost; // the host the dropdown shows; null: set it again
@@ -71,6 +71,11 @@ namespace MapEditor.Editor.UI
             _version = UiKit.Input(r1, "1.0.0", s => Meta(m => m.Version = s.Trim()), 90);
             Label(r1, "Depth");
             _depth = UiKit.Input(r1, "-50", OnDepth, 80, 30, TMP_InputField.ContentType.DecimalNumber);
+            Label(r1, "Laps");
+            UiKit.Button(r1, "-", () => StepLaps(-1), 30);
+            _laps = UiKit.Text(r1, "1", 17, TextAlignmentOptions.Midline);
+            UiKit.Size(_laps.gameObject, 24, -1);
+            UiKit.Button(r1, "+", () => StepLaps(1), 30);
             _dirty = UiKit.Text(r1, "", 17, TextAlignmentOptions.MidlineRight);
             UiKit.Size(_dirty.gameObject, 110, -1);
 
@@ -141,6 +146,7 @@ namespace MapEditor.Editor.UI
                 UiKit.SetField(_author, doc.Author);
                 UiKit.SetField(_version, doc.Version);
                 UiKit.SetField(_depth, doc.DeathDepth.ToString("0.##", CultureInfo.InvariantCulture));
+                _laps.text = doc.Laps.ToString(CultureInfo.InvariantCulture);
                 bool dirty = _ctrl.Session.Dirty;
                 _dirty.text = dirty ? "* unsaved" : "saved";
                 _dirty.color = dirty ? UiKit.Accent : UiKit.DimText;
@@ -190,6 +196,8 @@ namespace MapEditor.Editor.UI
                 before.Description == after.Description && before.Laps == after.Laps) return;
             s.Execute(new SetMeta(before, after));
         }
+
+        private void StepLaps(int by) => Meta(m => m.Laps = Mathf.Clamp(m.Laps + by, 1, MapValidator.MaxLaps));
 
         private void OnName(string name)
         {

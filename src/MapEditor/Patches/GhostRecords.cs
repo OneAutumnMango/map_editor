@@ -61,7 +61,7 @@ namespace MapEditor.Patches
         }
 
         /// <summary>The document being driven, or null when no map is built (stock behaviour).</summary>
-        private static MapDocument Driven()
+        internal static MapDocument Driven()
         {
             var built = InitLevelPatch.BuiltDoc;
             if (built == null) return null;
