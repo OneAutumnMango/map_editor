@@ -1,6 +1,6 @@
-# MapEditor 0.4.0
+# MapEditor 0.5.0
 
-An in-game map editor and custom map loader for Slip & Skid. A map is a `.ssmap.json` file that places stock road pieces (tiles and props) onto one of the game's existing levels, which acts as the "host" level. When you race that map, the host's own road tiles are replaced by the map's pieces, and the start line, finish line and podium are moved to the map's start, finish and podium markers. Checkpoints are not supported yet (see Limitations).
+An in-game map editor and custom map loader for Slip & Skid. A map is a `.ssmap.json` file that places stock road pieces (tiles and props), checkpoints and traps onto one of the game's existing levels, which acts as the "host" level. When you race that map, the host's own road tiles are replaced by the map's pieces, and the start line, finish line and podium are moved to the map's start, finish and podium markers. A custom map keeps its own personal best, can have an author time with medals, and can run several laps.
 
 Press **Map Editor** on the main menu to build maps with the in-game editor (see [Map editor](#map-editor)). Maps are plain JSON, so they can also be written by hand or by tools.
 
@@ -67,6 +67,9 @@ Editor keys (mouse and keyboard):
 | Restart the test drive at the start, dashes and jumps refilled (while test driving) | R |
 | Infinite jumps / infinite dashes on or off (while test driving) | I / O |
 | Clear the test drive replay | Backspace |
+| Repeat step: place one more piece, continuing from the last two | Ctrl+R |
+| Eyedropper: take the piece under the mouse | P |
+| Box select (Select tool) | drag with LMB from empty space; Ctrl adds |
 
 The camera also orbits with the gamepad right stick or numpad 4, 6, 8, 2, and zooms with the d-pad.
 
@@ -75,6 +78,10 @@ Every rotation (sphere, yaw / pitch, quarter turn, angle snap and the Selection 
 The camera orbits the middle of the piece you are working on (the ghost in Place, the selected piece in Select and Scale). Selecting a piece, undo and redo leave the camera where it is. As soon as you act on the piece (move it, turn it, snap it, scale it), the camera glides to its centre in about 0.4 s and from then on follows and orbits that centre, so the piece stays in the middle of the screen. The selected piece glows yellow.
 
 There are two tools for pieces. In **Place** a click (or Enter) places the held piece and selects nothing. In **Select** a click selects a piece, so W A S D, E / Q, R and the snaps act on it at once; clicking it again deselects it, Ctrl+click adds or removes a piece, and Ctrl+A selects every piece. Several selected pieces move and turn together. Clicking empty space or pressing Escape clears the selection and stays in Select, as does Delete.
+
+**Box select:** in Select, drag from empty space to draw a rectangle. The pieces and markers whose centre is inside are selected; with Ctrl held on release they are added to the selection. A drag of less than 6 px counts as a click.
+
+**Repeat step (Ctrl+R)** applies the step between the last two placed or duplicated copies of the same piece once more, so straights and curves chain; the new copy takes the last one's scale and surface. The steps are not saved with the map: after loading one, place two pieces first. **Eyedropper (P)** switches to Place holding the piece under the mouse, with its rotation, scale and surface.
 
 **Scale tool (B, or Mode: Scale):** three arrows with square tips are drawn on top of everything at the selected piece's centre, along its own axes (red, green, blue for its X, Y, Z, coloured by the direction they point in), with a square in the middle for uniform scale. They stay the same size on screen (about 110 px at 1080p) and light up under the mouse. Drag an arrow to stretch or shrink the piece along that axis, or drag the middle square to scale it evenly. The piece's centre stays where it is. Hold Shift to snap the scale to steps of 0.25. Each drag is one undo step; Escape during a drag cancels it. The scale is kept between 0.05 and 100 (negative scales keep their sign). W A S D and the other move keys still move the piece in this mode.
 
@@ -86,10 +93,18 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 
 ### Panels
 
-- **Map panel (top):** name, id (follows the name until you type your own), author, version and death depth; New, Load, Scenery, Save, Save As, Exit; the mode (**Place** pieces, **Select** and move them, **Scale** one, **Start**, **Finish**); grid and angle snap with their step sizes; Clear replay; Test drive.
-- **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece. The options row sets **Columns** (2 to 6, default 3) and **Scroll** speed (1 to 5), and **Expand** widens the palette, with the tree full height on the left and the cards beside it. All three are remembered.
+- **Map panel (top):** name, id (follows the name until you type your own), author, version, death depth and laps; New, Load, Scenery, Save, Save As, Exit; the mode (**Place** pieces, **Select** and move them, **Scale** one, **Start**, **Finish**, **Podium**); grid and angle snap with their step sizes; Test drive, Validate; description (up to 200 characters, shown on Edit Map), **Death plane** (draws a translucent red plane at the height where cars die), Clear replay and Export.
+- **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece. The star on a card adds it to **Favourites**; **Favourites** and **Recent** (the last 12 pieces picked, by card or eyedropper) are branches at the top of the tree, shown when not empty and remembered. The options row sets **Columns** (2 to 6, default 3) and **Scroll** speed (1 to 5), and **Expand** widens the palette, with the tree full height on the left and the cards beside it. All three are remembered.
 - **Selection (right):** position, rotation, scale and surface of the selected piece, and Delete. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
 - **Tree arrows:** branches in the piece tree (and other sections that fold, such as PIECES) show an arrow pointing right when folded and down when open.
+
+### Checkpoints and traps
+
+The palette's **Traps** branch holds the game's obstacles, grouped by type, including the checkpoint. Surface swap, delete, scatter and game modifier obstacles are left out. In the editor they are still ghosts; in a race or test drive they are the real, working obstacles. A car cannot finish until it has passed every checkpoint. In a test drive, R also puts broken and pushed traps back.
+
+### Podium
+
+**Mode: Podium** places the marker for the end-of-race podium, with the same controls as Finish. It is optional.
 
 ### Saving and loading
 
@@ -98,6 +113,8 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 - **Load** lists the maps made for the scenery you are on and rebuilds the level with the one you pick.
 - **Scenery** picks the stock level whose environment surrounds the map (the map's host). Changing it reloads the editor on that level, keeping the pieces and markers; it counts as an unsaved change, and Save writes the same file. Move the start marker if the new scenery needs it. It is refused during a test drive.
 - **New** starts an empty map: just the scenery, with the level's own track hidden.
+- **Autosave:** unsaved changes are written every 60 seconds to `BepInEx/config/MapEditor/maps/autosave/`, and also when you leave them behind (exit, New, Load, scenery change, quitting the game). If any are left over, **Edit Map** lists them first, tagged `(autosave)`: open one and save it to keep the changes. A successful save removes it.
+- **Edit Map** has **Delete** and **Duplicate** buttons beside the selected map. Delete needs a second press within 4 seconds and moves the map (and its author ghost) to `maps/deleted/`; move the files back to restore it. Duplicate makes `<id>-copy`. Maps from plugin packages cannot be deleted.
 - With unsaved changes, New and Load ask you to press or pick a second time within 4 seconds.
 - A saved map appears in the level select (see Playing your maps) and in the **Edit Map** list. Saving a map loaded from the list overwrites its file.
 
@@ -105,9 +122,26 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 
 **Test drive** builds the map and starts you at the Start marker; **F5** starts you at the cursor instead. F5 returns to the editor. Back in the editor, the game's own race recap shows your run: the line in your car's colours and a ghost car that keeps driving it. Press X (the game's restart ghosts key) to restart the ghost from the point of the run nearest the cursor. The replay is always on while you edit: it stays until you clear it (Backspace or Clear replay), start another test drive, load or start a map, or exit the editor, and the game's round resets no longer hide it. A run that did not reach the finish is replayed as far as it went. If the car died or you restarted, the replay is the last stretch in which the car really moved (not the car waiting at the start after the reset). X with no run yet says "Test drive first". A test drive run is marked as not counting (the timer shows it). A test drive is refused while the results of a finished run are still up.
 
-### Records
+### Records and medals
 
-Runs on a custom map (including a stock level carrying pieces you placed but have not built) **never save personal bests or ghosts**, and do not send the "beat the game ghost" event. The results screen may still show the stock level's author and personal best times, and the game's unlock and achievement checks are not blocked.
+A custom map has its own records, and a run on it never reads or writes the stock level's ghosts or sends the "beat the game ghost" event. In Time Trial your best run is saved in `BepInEx/config/MapEditor/records/` and its ghost races you. A record belongs to one layout: changing the pieces, Start, Finish, scenery or laps starts a new one, and undoing the change brings the old one back. Name, author and description do not count. A stock level carrying pieces you placed but have not built saves nothing. The game's unlock and achievement checks are not blocked.
+
+**Validate** sets the map's author time. Save the map in your own maps folder (with Start and Finish), then press Validate in the Map panel: the round restarts with a full countdown, without infinite jumps or dashes. Finish to save the time and the author ghost, or press F5 to cancel. The ghost file sits next to the map file, so share both. Edit Map shows the author time and medal times, and a Time Trial finish on a validated map shows the medal earned:
+
+| Medal | Time to beat or equal |
+|---|---|
+| Author | the author time |
+| Gold | the next whole second above author x 1.06 |
+| Silver | the next whole second above author x 1.2 |
+| Bronze | the next whole second above author x 1.5 |
+
+### Laps
+
+Set **Laps** (1 to 10) in the Map panel and, for a loop, put Finish where Start is. More than 1 lap needs at least one checkpoint. Each finish crossing with all checkpoints passed, before the last lap, shows `Lap n/N` and brings that player's checkpoints back; the last one finishes, with the time of all laps.
+
+### Export
+
+**Export** in the Map panel writes a saved, finished map to `BepInEx/config/MapEditor/export/<Name>-<version>.zip`, a Thunderstore package with the manifest, a 256x256 icon drawn from the track, a README, the map and its author ghost if it has one. The map's Version must look like `1.0.0`. MapEditor does not upload anything. Set `ModDependency` in the `[Export]` section of the config file to MapEditor's dependency string (`Author-Name-1.2.3`) to list it in the manifest; otherwise add it to `manifest.json` yourself before uploading.
 
 ## Putting map files in place
 
@@ -136,7 +170,7 @@ Online play works when everyone in the session has MapEditor installed.
 - Transfers are paced (about 160 KB per second in total, shared between friends) so they never flood the connection; lost pieces are re-requested automatically. Maps up to a few hundred KB arrive in seconds, but multi-MB maps take longer (a 5 MB map takes about half a minute). Pick big maps in the lobby, before starting the race: if a download is still running after the 10 second wait, that friend plays the stock level for one round.
 - The `received/` folder keeps the 20 most recently used maps; older ones are deleted automatically. A map that a friend's game rejects as invalid is not downloaded again until the next session.
 - A player who joins in the middle of a round gets the map from the next round.
-- Players without the mod get no map and play the stock level. Mixing players with and without the mod, or different MapEditor versions, is not supported (a version mismatch is logged and that player plays stock).
+- Players without the mod get no map and play the stock level. Mixing players with and without the mod, or different MapEditor versions, is not supported (a version mismatch is logged and that player plays stock, but the host's checkpoints and traps still appear for them).
 
 Every step is logged with a `[MapSync]` prefix (announce sent/received, local copy found or requested, chunk progress, verified, saved, built), so both players' `LogOutput.log` files show what happened.
 
@@ -147,12 +181,14 @@ MapEditor ships no game assets. The piece catalog is built automatically from th
 ## Limitations
 
 - Online play needs the mod on every player's machine (see Playing online). Spectators are not handled.
-- Checkpoints are not supported yet. No stock level has `CheckPoint` objects to clone, so a map's checkpoint markers are ignored with a warning in the log.
+- Checkpoints are obstacle pieces from the palette's Traps branch. The older `markers.checkpoints` field of the map format is ignored, with a warning in the log.
+- Records and medals are Time Trial only. There are no online leaderboards.
 - In an online client's level select, the host's map entry is not highlighted (clients do not list maps). The map is still sent and built.
-- The editor is solo only, and places stock pieces and the Start and Finish markers. It has no podium or checkpoint markers and no publishing UI.
+- The editor is solo only. Export writes a zip; uploading it is up to you.
+- Maps with checkpoints or traps opened in an older MapEditor load without them.
 - Only stock pieces from the game's own levels: no custom meshes or spline roads.
 - Map format version 1 only. Files with a higher `formatVersion` are rejected; unknown fields are ignored. JSON parsing is lenient: trailing commas and content after the root object are accepted. If a map's `gameBuild` differs from the running game build, a warning is logged and the map is still built.
 
 ## Troubleshooting
 
-Check `BepInEx/LogOutput.log` for lines from `MapEditor`. A successful start logs `MapEditor 0.3.0 loaded`. Editor messages are prefixed `[Editor]`, main menu messages `[Menu]`, and messages about opening the editor `[Launcher]`.
+Check `BepInEx/LogOutput.log` for lines from `MapEditor`. A successful start logs `MapEditor 0.5.0 loaded`. Editor messages are prefixed `[Editor]`, main menu messages `[Menu]`, and messages about opening the editor `[Launcher]`.

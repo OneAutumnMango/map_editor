@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+- Checkpoints and traps: the game's obstacles are pieces in the palette's Traps branch. A race needs every checkpoint before the finish.
+- Custom maps keep their own personal best and ghost per layout. Validate sets an author time and ghost, with Gold, Silver and Bronze medal times shown on Edit Map and a medal toast after a Time Trial run.
+- Laps: 1 to 10 (more than 1 needs a checkpoint).
+- Box select: drag from empty space in the Select tool, Ctrl adds.
+- Ctrl+R repeats the step between the last two copies of a piece; P takes the piece under the mouse.
+- Favourites and Recent branches in the piece palette.
+- Autosave every 60 s, with leftovers listed in Edit Map. Delete and Duplicate maps from Edit Map.
+- Podium marker, map description and a death plane view.
+- Export writes a map as a Thunderstore zip.
+- Online: the sync protocol changed, so a 0.4.0 player stays on the stock level. Everyone should update.
+
 ## 0.4.0
 
 - Save a map without a finish: it is marked unfinished, shows greyed out as "Unfinished" in the level select and can't be played until it has a finish. Edit Map tags it " · unfinished".
