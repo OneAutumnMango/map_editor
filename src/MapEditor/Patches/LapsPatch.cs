@@ -10,7 +10,8 @@ namespace MapEditor.Patches
     /// <summary>
     /// Laps on a custom map: a finish crossing before the last lap, with every checkpoint passed, does not finish.
     /// It rearms that player's checkpoints and toasts the lap. The timer, the run's ghost and a validation run are
-    /// untouched, so the finish time is that of all laps. Counted by each car's owner; reset with the checkpoints.
+    /// untouched, so the finish time is that of all laps. Counted by each car's owner; reset with the checkpoints
+    /// and whenever the level is initialised.
     /// </summary>
     internal static class LapsPatch
     {
@@ -62,18 +63,25 @@ namespace MapEditor.Patches
             try
             {
                 player.ClearCheckpoints();
-                foreach (var cp in LevelManager.instance.levelDefinition.checkpoints)
-                {
-                    if (!cp) continue;
-                    ((System.Collections.Generic.List<PlayerData>)Passed.GetValue(cp)).Remove(player);
-                    if (cp.splitScreenGates) cp.splitScreenGates.Activate(player, activate: true);
-                }
+                var checkpoints = LevelManager.instance.levelDefinition.checkpoints;
+                // Every list before any gate: a gate that fails must not leave a checkpoint unpassable.
+                foreach (var cp in checkpoints)
+                    if (cp) ((System.Collections.Generic.List<PlayerData>)Passed.GetValue(cp)).Remove(player);
+                foreach (var cp in checkpoints)
+                    if (cp && cp.splitScreenGates) cp.splitScreenGates.Activate(player, activate: true);
             }
             catch (Exception e) { LogOnce($"[Laps] rearming the checkpoints failed (logged once): {e}"); }
         }
 
         [HarmonyPatch(typeof(LevelDefinition), nameof(LevelDefinition.ResetCheckPoints))]
         private static class ResetPatch
+        {
+            private static void Postfix() => Counter.Reset();
+        }
+
+        // Leaving a race, or a fresh race's first round, does not reset the checkpoints: every level init does too.
+        [HarmonyPatch(typeof(LevelManager), nameof(LevelManager.InitLevel))]
+        private static class InitPatch
         {
             private static void Postfix() => Counter.Reset();
         }
