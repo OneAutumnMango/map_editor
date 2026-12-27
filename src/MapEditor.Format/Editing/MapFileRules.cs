@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
+using MapEditor.Format.Records;
 
 namespace MapEditor.Format.Editing
 {
@@ -82,6 +84,106 @@ namespace MapEditor.Format.Editing
                 return $"a file named {FileNameFor(id)} already exists in the maps folder; change the id or use Save As";
             targetPath = target;
             return null;
+        }
+
+        /// <summary>
+        /// Where a deleted map goes: <c>deleted/&lt;id&gt;.ssmap.json</c>, then <c>-2</c>, <c>-3</c>. The scan never
+        /// reads that folder. An id that cannot name a file becomes "untitled".
+        /// </summary>
+        public static string DeletedPath(string userDir, string id, Func<string, bool> exists)
+        {
+            if (!MapValidator.IsValidId(id) || IsReservedName(id)) id = "untitled";
+            string dir = Path.Combine(userDir, "deleted");
+            string path = Path.Combine(dir, FileNameFor(id));
+            for (int n = 2; exists(path); n++) path = Path.Combine(dir, FileNameFor(id + "-" + n));
+            return path;
+        }
+
+        /// <summary>
+        /// True only for a map file directly in the user folder or its autosave folder: never a package map, and
+        /// never anything reached through <c>..</c>.
+        /// </summary>
+        public static bool CanDelete(string file, string userDir)
+        {
+            if (string.IsNullOrEmpty(file) || string.IsNullOrEmpty(userDir)) return false;
+            try
+            {
+                string full = Path.GetFullPath(file);
+                string name = Path.GetFileName(full);
+                if (name.Length <= Extension.Length || !name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)) return false;
+                string dir = Path.GetDirectoryName(full);
+                string root = Path.GetFullPath(userDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                return SamePath(dir, root) || SamePath(dir, Path.Combine(root, "autosave"));
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>
+        /// Moves the map file (and its author ghosts, or an autosave's <c>.origin</c>) out of the way; nothing is
+        /// overwritten and no other file is touched. Returns where the map went.
+        /// </summary>
+        public static string Delete(string file, string userDir, string id)
+        {
+            if (!CanDelete(file, userDir)) throw new InvalidOperationException($"'{file}' is not one of your own maps.");
+            string target = DeletedPath(userDir, id, p => File.Exists(p) || Directory.Exists(p) || AuthorGhosts(p).Any());
+            var ghosts = AuthorGhosts(file);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            File.Move(file, target);
+            foreach (var ghost in ghosts) // "-<hash>.author.ghost" follows the new name
+                File.Move(ghost, Stem(target) + ghost.Substring(ghost.Length - GhostTail));
+            File.Delete(file + Autosaves.OriginSuffix);
+            return target;
+        }
+
+        private const string GhostSuffix = ".author.ghost";
+        private static readonly int GhostTail = "-01234567".Length + GhostSuffix.Length;
+
+        private static string Stem(string mapFile) => mapFile.Substring(0, mapFile.Length - Extension.Length);
+
+        // Exactly "<stem>-<8 hex>.author.ghost": a longer stem's ghosts belong to another map.
+        private static string[] AuthorGhosts(string mapFile)
+        {
+            string stem = Path.GetFileName(Stem(mapFile));
+            string dir = Path.GetDirectoryName(Path.GetFullPath(mapFile));
+            if (!Directory.Exists(dir)) return Array.Empty<string>();
+            var pattern = new Regex(@"\A" + Regex.Escape(stem) + @"-[0-9a-f]{8}\.author\.ghost\z", RegexOptions.IgnoreCase);
+            return Directory.GetFiles(dir).Where(f => pattern.IsMatch(Path.GetFileName(f))).ToArray();
+        }
+
+        /// <summary><c>&lt;id&gt;-copy</c>, then <c>-copy-2</c>, ..., at most 64 characters.</summary>
+        public static string DuplicateId(string id, Func<string, bool> taken)
+        {
+            if (!MapValidator.IsValidId(id) || IsReservedName(id)) id = "map";
+            for (int n = 1; n <= 1000; n++)
+            {
+                string suffix = n == 1 ? "-copy" : "-copy-" + n;
+                string candidate = (id.Length + suffix.Length <= 64 ? id : id.Substring(0, 64 - suffix.Length)) + suffix;
+                if (!taken(candidate)) return candidate;
+            }
+            throw new InvalidOperationException("no free id for the copy");
+        }
+
+        /// <summary>
+        /// Writes a copy of <paramref name="doc"/>, named "... copy", into the user folder with the author ghost that
+        /// lies next to <paramref name="mapFile"/>. Never overwrites. Returns the new map file.
+        /// </summary>
+        /// <param name="idUsed">Whether another listed map has this id.</param>
+        public static string Duplicate(MapDocument doc, string mapFile, string userDir, Func<string, bool> idUsed)
+        {
+            var copy = Snapshot(doc);
+            copy.Id = DuplicateId(doc.Id, id => idUsed(id) || File.Exists(TargetPath(userDir, id)) ||
+                                                 File.Exists(RecordPaths.Author(TargetPath(userDir, id), doc)));
+            copy.Name = doc.Name + " copy";
+            var errors = SaveBlockingErrors(MapValidator.Validate(copy), false);
+            if (errors.Count > 0) throw new InvalidOperationException(errors[0].Path + ": " + errors[0].Message);
+
+            string target = TargetPath(userDir, copy.Id);
+            string json = MapSerializer.Save(copy);
+            Directory.CreateDirectory(userDir);
+            string ghost = RecordPaths.Author(mapFile, doc);
+            if (File.Exists(ghost)) File.Copy(ghost, RecordPaths.Author(target, copy));
+            WriteAtomic(target, json);
+            return target;
         }
 
         /// <summary>True when the map has no finish marker: it can be saved and edited, but not played.</summary>
@@ -203,13 +305,15 @@ namespace MapEditor.Format.Editing
 
         private readonly Func<double> _clock;
         private readonly double _window;
+        private readonly double _minDelay;
         private string _armedKey;
         private double _armedAt;
 
-        public ConfirmGate(Func<double> clock, double window = DefaultWindow)
+        public ConfirmGate(Func<double> clock, double window = DefaultWindow, double minDelay = 0)
         {
             _clock = clock ?? throw new ArgumentNullException(nameof(clock));
             _window = window;
+            _minDelay = minDelay;
         }
 
         /// <summary>True on the confirming (second) request; false when this request only armed the gate.</summary>
@@ -218,6 +322,7 @@ namespace MapEditor.Format.Editing
             double now = _clock();
             if (_armedKey != null && string.Equals(_armedKey, key, StringComparison.Ordinal) && now - _armedAt <= _window)
             {
+                if (now - _armedAt < _minDelay) return false; // a double click is not a confirmation
                 _armedKey = null;
                 return true;
             }

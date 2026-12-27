@@ -40,9 +40,22 @@ namespace MapEditor.Menu
         private static bool _hooked;
         private static bool _selectingHovered;
 
+        // Delete and Duplicate act on the selected map and sit beside its row, so the pointer reaches them without
+        // crossing (and so selecting) another row.
+        private static MapEntry _target;
+        private static CustomButton _targetRow;
+        private static CustomButton _delete;
+        private static CustomButton _duplicate;
+        // 0.5 s minimum: a double click must not delete.
+        private static readonly ConfirmGate _confirm = new ConfirmGate(() => Time.unscaledTime, minDelay: 0.5);
+        private static float _armedUntil;
+
         public static bool IsOpen => _root;
 
-        public static void Open()
+        public static void Open() => Open(null, 0);
+
+        // selectFile / selectIndex: the row to select (by file, else by position).
+        private static void Open(string selectFile, int selectIndex)
         {
             try
             {
@@ -54,7 +67,7 @@ namespace MapEditor.Menu
                     Plugin.Log.LogError("[Menu] Edit Map: the main menu or its Classic button is missing");
                     return;
                 }
-                Build(menu);
+                Build(menu, selectFile, selectIndex);
                 if (!_hooked) { SceneManager.activeSceneChanged += OnSceneChanged; _hooked = true; }
             }
             catch (Exception e)
@@ -92,9 +105,11 @@ namespace MapEditor.Menu
             if (_texture) { _texture.Release(); Object.Destroy(_texture); }
             _root = null; _cameraGo = null; _camera = null; _texture = null; _drawer = null;
             _title = null; _subtitle = null; _description = null; _noPreview = null; _scroll = null;
+            _target = null; _targetRow = null; _delete = null; _duplicate = null; _armedUntil = 0f;
+            _confirm.Reset();
         }
 
-        private static void Build(MainMenu menu)
+        private static void Build(MainMenu menu, string selectFile, int selectIndex)
         {
             var parent = menu.ui ? menu.ui.transform : menu.gameModesPanel ? menu.gameModesPanel.transform.parent : null;
             if (!parent) throw new InvalidOperationException("no main menu canvas");
@@ -125,12 +140,12 @@ namespace MapEditor.Menu
 
             // Top-left: the selected map's name and details.
             _title = MakeText("Title", _root.transform, textStyle, baseSize * 1.4f, TextAlignmentOptions.BottomLeft);
-            Stretch(_title.rectTransform, new Vector2(0.04f, 0.82f), new Vector2(0.55f, 0.93f));
+            Stretch(_title.rectTransform, new Vector2(0.04f, 0.82f), new Vector2(0.37f, 0.93f));
             _subtitle = MakeText("Subtitle", _root.transform, textStyle, baseSize * 0.8f, TextAlignmentOptions.TopLeft);
-            Stretch(_subtitle.rectTransform, new Vector2(0.04f, 0.75f), new Vector2(0.55f, 0.82f));
+            Stretch(_subtitle.rectTransform, new Vector2(0.04f, 0.75f), new Vector2(0.37f, 0.82f));
 
             _description = MakeText("Description", _root.transform, textStyle, baseSize * 0.65f, TextAlignmentOptions.TopLeft);
-            Stretch(_description.rectTransform, new Vector2(0.04f, 0.65f), new Vector2(0.55f, 0.745f));
+            Stretch(_description.rectTransform, new Vector2(0.04f, 0.65f), new Vector2(0.37f, 0.745f));
 
             // Centre-left: the turning track, rendered into a square texture.
             // Behind it, a copy of the game-mode panel's description box (dark, rounded), so the turning track reads
@@ -143,12 +158,12 @@ namespace MapEditor.Menu
                 foreach (Transform child in backdrop.transform.Cast<Transform>().ToList()) Object.DestroyImmediate(child.gameObject);
                 foreach (var c in backdrop.GetComponents<Component>())
                     if (c is LayoutElement || c is AspectRatioFitter) Object.DestroyImmediate(c);
-                Stretch((RectTransform)backdrop.transform, new Vector2(0.04f, 0.08f), new Vector2(0.55f, 0.64f));
+                Stretch((RectTransform)backdrop.transform, new Vector2(0.04f, 0.08f), new Vector2(0.37f, 0.64f));
                 backdrop.SetActive(true);
             }
             var frame = new GameObject("Preview", typeof(RectTransform));
             frame.transform.SetParent(_root.transform, false);
-            Stretch((RectTransform)frame.transform, new Vector2(0.04f, 0.08f), new Vector2(0.55f, 0.64f));
+            Stretch((RectTransform)frame.transform, new Vector2(0.04f, 0.08f), new Vector2(0.37f, 0.64f));
             var imageGo = new GameObject("Image", typeof(RectTransform));
             imageGo.transform.SetParent(frame.transform, false);
             Stretch((RectTransform)imageGo.transform, Vector2.zero, Vector2.one);
@@ -249,6 +264,9 @@ namespace MapEditor.Menu
             var rows = new List<CustomButton>();
             for (int i = 0; i < maps.Count; i++)
                 rows.Add(MakeRow(proto, content.transform, maps[i], i));
+            _delete = MakeAction(proto, "Delete", 0.385f, 0.47f, Delete);
+            _duplicate = MakeAction(proto, "Duplicate", 0.48f, 0.567f, Duplicate);
+            _root.AddComponent<ActionFollower>();
             Object.Destroy(proto);
 
             // Explicit up/down through the rows and Back, no wrapping.
@@ -260,14 +278,16 @@ namespace MapEditor.Menu
                 n.mode = Navigation.Mode.Explicit;
                 n.selectOnUp = i > 0 ? chain[i - 1] : null;
                 n.selectOnDown = i < chain.Count - 1 ? chain[i + 1] : null;
-                n.selectOnLeft = null;
+                n.selectOnLeft = i < rows.Count ? _duplicate : null;
                 n.selectOnRight = null;
                 chain[i].navigation = n;
             }
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(crt);
             if (menu.eventSystem) menu.eventSystem.SetSelectedGameObject(null);
-            MainMenuEntry.Select(rows[0]); // fires onEnter: title, subtitle, preview
+            int pick = maps.FindIndex(m => MapFileRules.SamePath(m.FilePath, selectFile));
+            if (pick < 0) pick = Mathf.Clamp(selectIndex, 0, rows.Count - 1);
+            MainMenuEntry.Select(rows[pick]); // fires onEnter: title, subtitle, preview
             Plugin.Log.LogInfo($"[Menu] Edit Map screen opened: {rows.Count} maps");
         }
 
@@ -314,6 +334,7 @@ namespace MapEditor.Menu
         private static void Selected(CustomButton row, MapEntry entry)
         {
             if (!IsOpen) return;
+            Target(row, entry);
             var doc = entry.Doc;
             if (_title) _title.text = NameOf(entry);
             if (_subtitle) _subtitle.text = $"{doc.Pieces?.Count ?? 0} pieces · scenery {doc.Host}" + (entry.IsAutosave ? " · autosave" : "") + (entry.Unfinished ? " · unfinished" : "") + MedalTimes(doc);
@@ -334,6 +355,110 @@ namespace MapEditor.Menu
                 return;
             }
             ScrollIntoView((RectTransform)row.transform); // keyboard or gamepad navigation
+        }
+
+        private static void Target(CustomButton row, MapEntry entry)
+        {
+            if (!ReferenceEquals(_target, entry)) Disarm();
+            _target = entry;
+            _targetRow = row;
+            if (!_delete || !_duplicate) return;
+            bool own = MapFileRules.CanDelete(entry.FilePath, MapRepository.UserMapsDir); // not a package map
+            _delete.gameObject.SetActive(own);
+            _duplicate.gameObject.SetActive(true);
+            SetSides(_duplicate, own ? _delete : null, row);
+            SetSides(_delete, null, _duplicate);
+        }
+
+        // Up and down go back to the selected row.
+        private static void SetSides(CustomButton button, Selectable left, Selectable right)
+        {
+            var n = button.navigation;
+            n.mode = Navigation.Mode.Explicit;
+            n.selectOnLeft = left;
+            n.selectOnRight = right;
+            n.selectOnUp = n.selectOnDown = _targetRow;
+            button.navigation = n;
+        }
+
+        private static CustomButton MakeAction(GameObject proto, string name, float xMin, float xMax, Action<MapEntry> action)
+        {
+            var go = Object.Instantiate(proto, _root.transform);
+            go.name = name;
+            var rt = (RectTransform)go.transform;
+            float height = rt.sizeDelta.y > 1f ? rt.sizeDelta.y : 80f; // the rows' height
+            rt.anchorMin = new Vector2(xMin, 0.5f);
+            rt.anchorMax = new Vector2(xMax, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(0f, height);
+            rt.anchoredPosition = Vector2.zero;
+            var b = go.GetComponent<CustomButton>();
+            MainMenuEntry.SetLabel(b, name);
+            var label = MainMenuEntry.LabelOf(b);
+            if (label)
+            {
+                label.fontSizeMax = label.fontSize;
+                label.fontSizeMin = 10f;
+                label.enableAutoSizing = true;
+            }
+            b.onSubmit = new UnityEvent();
+            b.onSubmit.AddListener(() =>
+            {
+                try { if (IsOpen && !EditorLauncher.Busy && _target != null) action(_target); }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogError($"[Menu] {name} of map '{_target?.Doc?.Id}' failed: {e}");
+                    Toast.Show($"{name} failed: {e.Message}", 6);
+                }
+            });
+            go.SetActive(true);
+            return b;
+        }
+
+        private static void Delete(MapEntry entry)
+        {
+            if (!_confirm.Confirm("delete:" + entry.FilePath))
+            {
+                _armedUntil = Time.unscaledTime + (float)ConfirmGate.DefaultWindow;
+                MainMenuEntry.SetLabel(_delete, "Confirm?");
+                Toast.Show($"Press Delete again within 4 s to delete '{NameOf(entry)}'" + (entry.IsAutosave ? " (the autosave only)" : ""), 4);
+                return;
+            }
+            int index = _targetRow ? _targetRow.transform.GetSiblingIndex() : 0;
+            string moved = MapFileRules.Delete(entry.FilePath, MapRepository.UserMapsDir, entry.Doc.Id);
+            Plugin.Log.LogInfo($"[Menu] deleted {entry.FilePath}: moved to {moved}");
+            Toast.Show($"Deleted '{NameOf(entry)}': moved to maps/deleted/{System.IO.Path.GetFileName(moved)}", 5);
+            Reload("map deleted", null, index);
+        }
+
+        private static void Duplicate(MapEntry entry)
+        {
+            var repo = MapRepository.Instance;
+            // An autosave's author ghost lies next to the map it came from.
+            string path = MapFileRules.Duplicate(entry.Doc, entry.OriginPath ?? entry.FilePath, MapRepository.UserMapsDir,
+                id => repo != null && repo.TryGet(id, out _));
+            Plugin.Log.LogInfo($"[Menu] duplicated {entry.FilePath} to {path}");
+            Toast.Show($"Duplicated as '{NameOf(entry)} copy'", 4);
+            Reload("map duplicated", path, 0);
+        }
+
+        // Rebuilds the screen from a fresh scan.
+        private static void Reload(string why, string selectFile, int selectIndex)
+        {
+            Teardown(); // first: the rescan destroys the preview meshes
+            try { Plugin.Instance.Rescan(why); }
+            catch (Exception e) { Plugin.Log.LogError($"[Menu] rescan ({why}) failed: {e}"); }
+            var es = MainMenuEntry.Menu ? MainMenuEntry.Menu.eventSystem : null;
+            if (es) es.SetSelectedGameObject(null);
+            Open(selectFile, selectIndex);
+            if (!IsOpen) MainMenuEntry.ShowPanel(1);
+        }
+
+        private static void Disarm()
+        {
+            _confirm.Reset();
+            _armedUntil = 0f;
+            if (_delete) MainMenuEntry.SetLabel(_delete, "Delete");
         }
 
         private static string MedalTimes(MapDocument doc)
@@ -512,6 +637,35 @@ namespace MapEditor.Menu
             rt.anchorMax = max;
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
+        }
+
+        /// <summary>Keeps Delete and Duplicate level with the selected row, and drops an expired confirmation.</summary>
+        private sealed class ActionFollower : MonoBehaviour
+        {
+            private void LateUpdate()
+            {
+                try
+                {
+                    if (_armedUntil > 0f && Time.unscaledTime > _armedUntil) Disarm();
+                    if (!_targetRow || !_scroll || !_scroll.viewport) return;
+                    var row = (RectTransform)_targetRow.transform;
+                    var corners = new Vector3[4];
+                    _scroll.viewport.GetWorldCorners(corners); // bottom-left, top-left, ...
+                    float y = Mathf.Clamp(row.TransformPoint(row.rect.center).y, corners[0].y, corners[1].y);
+                    foreach (var b in new[] { _delete, _duplicate })
+                    {
+                        if (!b) continue;
+                        var p = b.transform.position;
+                        p.y = y;
+                        b.transform.position = p;
+                    }
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogError($"[Menu] placing the Delete and Duplicate buttons failed: {e}");
+                    enabled = false;
+                }
+            }
         }
 
         /// <summary>Draws the preview meshes for the screen's camera only, turning like the level select's.</summary>

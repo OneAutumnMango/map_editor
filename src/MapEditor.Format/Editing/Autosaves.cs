@@ -13,7 +13,7 @@ namespace MapEditor.Format.Editing
     /// </summary>
     public static class Autosaves
     {
-        private const string OriginSuffix = ".origin";
+        internal const string OriginSuffix = ".origin";
 
         /// <summary>Writes <paramref name="doc"/>; throws when it could not, leaving earlier autosaves in place.</summary>
         /// <param name="originPath">The map file the document may be saved over; null for none.</param>
