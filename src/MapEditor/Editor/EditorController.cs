@@ -234,7 +234,7 @@ namespace MapEditor.Editor
             var bd = InitLevelPatch.BuiltDoc;
             if (builtRoot && bd != null)
             {
-                Session = new EditSession(CloneDoc(bd));
+                Session = new EditSession(MapFileRules.Snapshot(bd));
                 var repo = MapEditor.Discovery.MapRepository.Instance;
                 SessionFile = repo != null && repo.TryGet(bd.Id, out var entry) ? entry.FilePath : null;
                 Scene.Attach(Session, builtRoot);
@@ -634,7 +634,8 @@ namespace MapEditor.Editor
             Transform root = null;
             if (builtDoc != null && built)
             {
-                doc = CloneDoc(builtDoc);
+                // A copy: the built document stays untouched (InitLevelPatch compares it by reference).
+                doc = MapFileRules.Snapshot(builtDoc);
                 EnsureStart(doc, player); // an editor build may lack one; set before the session, so not a dirty edit
                 root = built.transform;
                 // The map's own file, so Save may overwrite it.
@@ -669,25 +670,6 @@ namespace MapEditor.Editor
             var rot = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
             var p = rb.position;
             doc.Markers.Start = new Pose { Pos = new[] { p.x, p.y, p.z }, Rot = new[] { rot.x, rot.y, rot.z, rot.w } };
-        }
-
-        // The built document stays untouched (InitLevelPatch compares it by reference); the editor edits a copy.
-        private static MapDocument CloneDoc(MapDocument d)
-        {
-            float[] A(float[] a) => (float[])a?.Clone();
-            Pose P(Pose x) => x == null ? null : new Pose { Pos = A(x.Pos), Rot = A(x.Rot) };
-            return new MapDocument
-            {
-                FormatVersion = d.FormatVersion, Id = d.Id, Name = d.Name, Author = d.Author, Version = d.Version,
-                Host = d.Host, GameBuild = d.GameBuild, Difficulty = d.Difficulty, IsReversible = d.IsReversible,
-                DeathDepth = d.DeathDepth,
-                Pieces = d.Pieces.Select(x => new PieceRef { Piece = x.Piece, Pos = A(x.Pos), Rot = A(x.Rot), Scale = A(x.Scale), Surface = x.Surface }).ToList(),
-                Markers = d.Markers == null ? new Markers() : new Markers
-                {
-                    Start = P(d.Markers.Start), Finish = P(d.Markers.Finish), Podium = P(d.Markers.Podium),
-                    Checkpoints = d.Markers.Checkpoints?.Select(P).ToList() ?? new System.Collections.Generic.List<Pose>(),
-                },
-            };
         }
 
         /// <summary>

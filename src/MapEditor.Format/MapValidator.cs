@@ -116,7 +116,7 @@ namespace MapEditor.Format
                 return;
             }
             if (string.IsNullOrEmpty(piece.Piece) || !PieceRegex.IsMatch(piece.Piece))
-                Add(r, path + ".piece", "Piece id must look like tile/<mesh>/<scale>/<usage>/<level>, biome/<prefab>/<path> or (legacy) <level>/(tile|prop)/<key>, at most 256 characters, no control characters.", true);
+                Add(r, path + ".piece", "Piece id must look like tile/<mesh>/<scale>/<usage>/<level>, biome/<prefab>/<path>, obstacle/<name> or (legacy) <level>/(tile|prop)/<key>, at most 256 characters, no control characters.", true);
 
             CheckPos(r, piece.Pos, path + ".pos");
             CheckRot(r, piece.Rot, path + ".rot");

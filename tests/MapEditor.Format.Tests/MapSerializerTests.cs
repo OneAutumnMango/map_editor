@@ -316,6 +316,20 @@ namespace MapEditor.Format.Tests
             Assert.Equal(("", 1, 0, ""), (doc.Description, doc.Laps, doc.AuthorTimeMs, doc.AuthorLayout));
         }
 
+        [Theory]
+        [InlineData("2026-12-27T10:00:00Z")]
+        [InlineData("2026-12-27T10:00:00+02:00")]
+        public void RoundTrip_DateLikeStrings_Unchanged(string text)
+        {
+            var doc = MapSerializer.Load(Minimal);
+            doc.Description = text;
+            doc.Name = text;
+
+            var copy = MapSerializer.Load(MapSerializer.Save(doc));
+
+            Assert.Equal((text, text), (copy.Description, copy.Name));
+        }
+
         private static void AssertPose(Pose expected, Pose actual)
         {
             if (expected == null) { Assert.Null(actual); return; }

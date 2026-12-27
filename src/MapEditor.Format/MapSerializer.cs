@@ -36,7 +36,7 @@ namespace MapEditor.Format
             try
             {
                 JObject root;
-                using (var reader = new JsonTextReader(new StringReader(json)) { MaxDepth = MaxJsonDepth })
+                using (var reader = new JsonTextReader(new StringReader(json)) { MaxDepth = MaxJsonDepth, DateParseHandling = DateParseHandling.None })
                 {
                     JToken token = JToken.ReadFrom(reader);
                     root = token as JObject;

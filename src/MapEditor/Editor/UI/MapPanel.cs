@@ -185,7 +185,8 @@ namespace MapEditor.Editor.UI
             var after = MapMeta.From(s.Doc);
             change(after);
             if (before.Name == after.Name && before.Id == after.Id && before.Author == after.Author &&
-                before.Version == after.Version && before.DeathDepth.Equals(after.DeathDepth)) return;
+                before.Version == after.Version && before.DeathDepth.Equals(after.DeathDepth) &&
+                before.Description == after.Description && before.Laps == after.Laps) return;
             s.Execute(new SetMeta(before, after));
         }
 

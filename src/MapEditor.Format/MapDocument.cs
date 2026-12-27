@@ -33,7 +33,7 @@ namespace MapEditor.Format
         public string AuthorLayout { get; set; } = "";
     }
 
-    /// <summary>One placed piece. Piece id is <c>&lt;sourceLevel&gt;/&lt;kind&gt;/&lt;stableKey&gt;</c>.</summary>
+    /// <summary>One placed piece. Piece id is <c>tile/...</c>, <c>biome/...</c>, <c>obstacle/&lt;name&gt;</c> or (legacy) <c>&lt;level&gt;/(tile|prop)/&lt;key&gt;</c>.</summary>
     public class PieceRef
     {
         public string Piece { get; set; }
