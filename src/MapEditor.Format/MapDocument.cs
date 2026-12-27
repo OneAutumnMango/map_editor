@@ -23,6 +23,14 @@ namespace MapEditor.Format
         /// piece bounds are known.
         /// </summary>
         public float DeathDepth { get; set; } = -50f;
+        /// <summary>Free text, at most <see cref="MapValidator.MaxDescriptionLength"/> characters.</summary>
+        public string Description { get; set; } = "";
+        /// <summary>1 to <see cref="MapValidator.MaxLaps"/>; more than 1 needs a checkpoint piece.</summary>
+        public int Laps { get; set; } = 1;
+        /// <summary>Validated author time in milliseconds; 0 = none.</summary>
+        public int AuthorTimeMs { get; set; }
+        /// <summary>Layout hash the author time was set on.</summary>
+        public string AuthorLayout { get; set; } = "";
     }
 
     /// <summary>One placed piece. Piece id is <c>&lt;sourceLevel&gt;/&lt;kind&gt;/&lt;stableKey&gt;</c>.</summary>

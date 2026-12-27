@@ -181,6 +181,18 @@ namespace MapEditor.Format.Tests.Editing
         }
 
         [Fact]
+        public void Snapshot_KeepsNewFields()
+        {
+            var doc = Doc();
+            doc.Description = "d";
+            doc.Laps = 3;
+            doc.AuthorTimeMs = 61234;
+            doc.AuthorLayout = "a1b2c3d4";
+            var a = MapFileRules.Snapshot(doc);
+            Assert.Equal(("d", 3, 61234, "a1b2c3d4"), (a.Description, a.Laps, a.AuthorTimeMs, a.AuthorLayout));
+        }
+
+        [Fact]
         public void Snapshot_PassesValidator()
         {
             Assert.True(MapValidator.Validate(MapFileRules.Snapshot(Doc())).IsValid);

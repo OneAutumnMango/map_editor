@@ -313,14 +313,18 @@ namespace MapEditor.Format.Tests.Editing
             after.Author = "Me";
             after.Version = "2.0.0";
             after.DeathDepth = -20f;
+            after.Description = "d";
+            after.Laps = 3;
             s.Execute(new SetMeta(before, after));
             Assert.Equal(("New", "me.new", "Me", "2.0.0", -20f),
                 (s.Doc.Name, s.Doc.Id, s.Doc.Author, s.Doc.Version, s.Doc.DeathDepth));
+            Assert.Equal(("d", 3), (s.Doc.Description, s.Doc.Laps));
             AssertLast(EditChangeKind.MetaChanged);
 
             s.Undo();
             Assert.Equal(("Map", "author.map", "Author", "1.0.0", -50f),
                 (s.Doc.Name, s.Doc.Id, s.Doc.Author, s.Doc.Version, s.Doc.DeathDepth));
+            Assert.Equal(("", 1), (s.Doc.Description, s.Doc.Laps));
         }
 
         [Fact]

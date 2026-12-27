@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using MapEditor.Format.Catalog;
 using Xunit;
 
 namespace MapEditor.Format.Tests
@@ -262,6 +263,67 @@ namespace MapEditor.Format.Tests
             Assert.True(Has(r, "markers.finish.rot", true));
             Assert.True(Has(r, "markers.podium.pos", true));
             Assert.True(Has(r, "markers.checkpoints[2].rot", true));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(11)]
+        public void Laps_OutOfRange_Errors(int laps)
+        {
+            var d = Good(); d.Laps = laps;
+            d.Pieces.Add(new PieceRef { Piece = "obstacle/Checkpoint" });
+            Assert.True(Has(MapValidator.Validate(d), "laps", true));
+        }
+
+        [Fact]
+        public void Laps_WithoutCheckpoint_Errors()
+        {
+            var d = Good(); d.Laps = 2;
+            Assert.True(Has(MapValidator.Validate(d), "laps", true));
+
+            d.Pieces.Add(new PieceRef { Piece = ObstacleIds.For("BigCheckPoint") });
+            var r = MapValidator.Validate(d);
+            Assert.DoesNotContain(r.Issues, i => i.Path == "laps");
+            Assert.True(r.IsValid);
+        }
+
+        [Fact]
+        public void Laps_CheckpointInNonObstacleIdDoesNotCount()
+        {
+            var d = Good(); d.Laps = 2;
+            d.Pieces[0].Piece = "biome/Sand/Checkpoint";
+            Assert.True(Has(MapValidator.Validate(d), "laps", true));
+        }
+
+        [Fact]
+        public void Description_TooLong_Errors()
+        {
+            var d = Good(); d.Description = new string('a', 200);
+            Assert.True(MapValidator.Validate(d).IsValid);
+            d.Description += "a";
+            Assert.True(Has(MapValidator.Validate(d), "description", true));
+        }
+
+        [Theory]
+        [InlineData("obstacle/")]
+        [InlineData("obstacle/a/b")]
+        [InlineData("obstacle/a\n")]
+        public void MalformedObstacleIds_Error(string piece)
+        {
+            var d = Good(); d.Pieces[0].Piece = piece;
+            Assert.True(Has(MapValidator.Validate(d), "pieces[0].piece", true));
+        }
+
+        [Fact]
+        public void ObstacleIds_Helpers()
+        {
+            Assert.Equal("obstacle/a_b", ObstacleIds.For("a/b"));
+            Assert.True(ObstacleIds.IsObstacle("obstacle/x"));
+            Assert.False(ObstacleIds.IsObstacle("biome/obstacle/x"));
+            Assert.False(ObstacleIds.IsObstacle(null));
+            Assert.True(ObstacleIds.IsCheckpoint("obstacle/CHECKPOINT"));
+            Assert.False(ObstacleIds.IsCheckpoint("obstacle/Saw"));
+            Assert.False(ObstacleIds.IsCheckpoint(null));
         }
 
         [Fact]

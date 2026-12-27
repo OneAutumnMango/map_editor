@@ -291,6 +291,31 @@ namespace MapEditor.Format.Tests
             Assert.Throws<MapFormatException>(() => MapSerializer.Load("{\"formatVersion\":1,\"difficulty\":99999999999999999999}"));
         }
 
+        [Fact]
+        public void RoundTrip_NewFields()
+        {
+            var doc = MapSerializer.Load(Minimal);
+            doc.Description = "d";
+            doc.Laps = 3;
+            doc.AuthorTimeMs = 61234;
+            doc.AuthorLayout = "a1b2c3d4";
+
+            var copy = MapSerializer.Load(MapSerializer.Save(doc));
+
+            Assert.Equal(("d", 3, 61234, "a1b2c3d4"),
+                (copy.Description, copy.Laps, copy.AuthorTimeMs, copy.AuthorLayout));
+        }
+
+        [Theory]
+        [InlineData("{\"formatVersion\":1}")]
+        [InlineData("{\"formatVersion\":1,\"description\":null,\"laps\":null,\"authorTimeMs\":null,\"authorLayout\":null}")]
+        public void Missing_NewFields_Default(string json)
+        {
+            var doc = MapSerializer.Load(json);
+
+            Assert.Equal(("", 1, 0, ""), (doc.Description, doc.Laps, doc.AuthorTimeMs, doc.AuthorLayout));
+        }
+
         private static void AssertPose(Pose expected, Pose actual)
         {
             if (expected == null) { Assert.Null(actual); return; }

@@ -355,6 +355,8 @@ namespace MapEditor.Format.Editing
         public string Author { get; set; }
         public string Version { get; set; }
         public float DeathDepth { get; set; }
+        public string Description { get; set; }
+        public int Laps { get; set; }
 
         public static MapMeta From(MapDocument d) => new MapMeta
         {
@@ -363,6 +365,8 @@ namespace MapEditor.Format.Editing
             Author = d.Author,
             Version = d.Version,
             DeathDepth = d.DeathDepth,
+            Description = d.Description,
+            Laps = d.Laps,
         };
 
         internal MapMeta Copy() => (MapMeta)MemberwiseClone();
@@ -388,6 +392,8 @@ namespace MapEditor.Format.Editing
             d.Author = m.Author;
             d.Version = m.Version;
             d.DeathDepth = m.DeathDepth;
+            d.Description = m.Description;
+            d.Laps = m.Laps;
             ch.Add(new EditChange(EditChangeKind.MetaChanged));
         }
     }
