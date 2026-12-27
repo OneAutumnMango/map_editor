@@ -268,6 +268,9 @@ namespace MapEditor.Editor
                 s.Execute(new SetMeta(before, after)); // one undo step
             }
             doc.GameBuild = gameBuild;
+            // Save As or a new id: authorTimeMs is in the file, its ghost has to follow.
+            try { MapFileRules.CopyAuthorGhost(_ctrl.SessionFile, target, doc); }
+            catch (Exception e) { Plugin.Log.LogWarning($"[Editor] copying the author ghost to '{id}' failed: {e.Message}"); }
             s.MarkSaved();
             _ctrl.SessionFile = target;
             try { Autosaves.Delete(OwnedAutosave(s)); Adopt(s, null); }

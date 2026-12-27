@@ -11,7 +11,7 @@
 - Autosave every 60 s, with leftovers listed in Edit Map. Delete and Duplicate maps from Edit Map.
 - Podium marker, map description and a death plane view.
 - Export writes a map as a Thunderstore zip.
-- Online: the sync protocol changed, so a 0.4.0 player stays on the stock level. Everyone should update.
+- Online: the sync protocol changed, so a 0.4.0 player stays on the stock level. They still receive the host's checkpoints and may be unable to finish, as may a player whose map download outlasts the 10 second wait. Everyone should update.
 
 ## 0.4.0
 

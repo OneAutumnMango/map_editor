@@ -180,10 +180,20 @@ namespace MapEditor.Format.Editing
             string target = TargetPath(userDir, copy.Id);
             string json = MapSerializer.Save(copy);
             Directory.CreateDirectory(userDir);
-            string ghost = RecordPaths.Author(mapFile, doc);
-            if (File.Exists(ghost)) File.Copy(ghost, RecordPaths.Author(target, copy));
+            CopyAuthorGhost(mapFile, target, doc);
             WriteAtomic(target, json);
             return target;
+        }
+
+        /// <summary>
+        /// Copies the author ghost of <paramref name="doc"/>'s layout from next to <paramref name="fromMapFile"/> to
+        /// <paramref name="toMapFile"/>'s name. Nothing to do when there is none or both are the same file.
+        /// </summary>
+        public static void CopyAuthorGhost(string fromMapFile, string toMapFile, MapDocument doc)
+        {
+            if (string.IsNullOrEmpty(fromMapFile) || SamePath(fromMapFile, toMapFile)) return;
+            string ghost = RecordPaths.Author(fromMapFile, doc);
+            if (File.Exists(ghost)) File.Copy(ghost, RecordPaths.Author(toMapFile, doc), true);
         }
 
         /// <summary>True when the map has no finish marker: it can be saved and edited, but not played.</summary>

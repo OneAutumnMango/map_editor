@@ -196,7 +196,7 @@ namespace MapEditor.Patches
                 {
                     LogOnce("load", $"[Records] loading the map's ghosts failed (logged once): {e}");
                     // Without the fields the time trial would wait forever on a skipped load.
-                    return !custom || GameReady == null || PlayerReady == null;
+                    return !custom || GameGhost == null || PlayerGhost == null || GameReady == null || PlayerReady == null;
                 }
             }
         }

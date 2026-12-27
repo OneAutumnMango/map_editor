@@ -40,6 +40,23 @@ namespace MapEditor.Format.Tests.Editing
             .Select(f => f.Substring(_root.Length + 1).Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal).ToArray();
 
         [Fact]
+        public void CopyAuthorGhost_FollowsTheMapToItsNewName()
+        {
+            var doc = Doc();
+            var from = Write("my-map", doc);
+            var to = Path.Combine(_dir, "other.ssmap.json");
+            MapFileRules.CopyAuthorGhost(from, to, doc); // no ghost: nothing happens
+            Assert.False(File.Exists(RecordPaths.Author(to, doc)));
+
+            File.WriteAllText(RecordPaths.Author(from, doc), "ghost");
+            MapFileRules.CopyAuthorGhost(null, to, doc);
+            MapFileRules.CopyAuthorGhost(from, from, doc);
+            MapFileRules.CopyAuthorGhost(from, to, doc);
+            Assert.Equal("ghost", File.ReadAllText(RecordPaths.Author(to, doc)));
+            Assert.True(File.Exists(RecordPaths.Author(from, doc)));
+        }
+
+        [Fact]
         public void DeletedPath_CountsUpFromTwo()
         {
             string At(string name) => Path.Combine(_dir, "deleted", name);

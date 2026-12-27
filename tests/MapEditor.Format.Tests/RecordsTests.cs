@@ -23,6 +23,10 @@ namespace MapEditor.Format.Tests
         [Fact]
         public void Hash_IsEightLowercaseHex() => Assert.Matches("^[0-9a-f]{8}$", LayoutHash.Of(Doc()));
 
+        // Records and author times on players' disks are named by this: a change to the hash orphans them.
+        [Fact]
+        public void Hash_IsPinned() => Assert.Equal("c1597d92", LayoutHash.Of(Doc()));
+
         [Fact]
         public void Hash_IgnoresMetadata()
         {
