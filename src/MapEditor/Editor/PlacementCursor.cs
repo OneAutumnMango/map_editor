@@ -33,7 +33,7 @@ namespace MapEditor.Editor
     /// <list type="bullet">
     /// <item><b>Place</b>: a ghost of <see cref="CurrentPieceId"/>; LMB or a press of place (Enter) runs <see cref="AddPiece"/>. Never picks.</item>
     /// <item><b>Select</b>: LMB selects a piece (Ctrl+LMB toggles one, a re-click deselects it, empty space clears);
-    /// Ctrl+A selects all. The cursor drives the selection: one piece as merged <see cref="SetPose"/>s, several as
+    /// a drag from empty space box-selects what has its centre inside (Ctrl adds); Ctrl+A selects all. The cursor drives the selection: one piece as merged <see cref="SetPose"/>s, several as
     /// merged <see cref="Batch"/>es of them, about the pivot at the centre of their world bounds.</item>
     /// <item><b>Scale</b> (B, E8): as Select with one piece, plus the <see cref="ScaleGizmo"/> handles; dragging one scales the
     /// piece along that local axis about its centre (one <see cref="SetTransform"/> per drag).</item>
@@ -233,6 +233,7 @@ namespace MapEditor.Editor
                     return;
                 }
                 CancelScaleDrag();
+                CancelBox();
                 EndSphere();
                 ReleaseDriven();
                 if (value == CursorMode.Scale && _s.Selection.Total > 1) KeepPrimaryOnly();
@@ -313,7 +314,8 @@ namespace MapEditor.Editor
             if (_in.ScaleTogglePressed) Mode = _mode == CursorMode.Scale ? CursorMode.Select : CursorMode.Scale;
             if (_in.EscapePressed)
             {
-                if (_scaleHandle != ScaleGizmo.None) CancelScaleDrag();
+                if (_boxing) CancelBox(); // the selection stays
+                else if (_scaleHandle != ScaleGizmo.None) CancelScaleDrag();
                 else Deselect();
             }
             bool clickPlace = false;
@@ -324,6 +326,8 @@ namespace MapEditor.Editor
                 else if (_mode == CursorMode.Scale && _gizmo.HitTest(_in.MousePos, ViewCamera) is int h && h != ScaleGizmo.None) BeginScaleDrag(h);
                 else Pick();
             }
+
+            if (_boxing) BoxDrag();
 
             if (SelectTool) FollowSelection();
 
@@ -587,6 +591,8 @@ namespace MapEditor.Editor
             if (i < 0)
             {
                 if (_mode == CursorMode.Scale) { Deselect(); return; }
+                // Select: a drag from empty space is a box; the click (deselect) waits for the release.
+                if (_mode == CursorMode.Select) { _boxing = true; _boxStart = _in.MousePos; return; }
                 if (!ctrl) Deselect();
                 return;
             }
@@ -597,6 +603,64 @@ namespace MapEditor.Editor
             Plugin.Log.LogInfo($"[Editor] {(now ? "selected" : "deselected")} [{i}] {_s.Doc.Pieces[i].Piece}" +
                                (_s.Selection.Count > 1 ? $" ({_s.Selection.Count} pieces selected)" : ""));
             if (!SelectTool) Mode = CursorMode.Select;
+        }
+
+        private bool _boxing;
+        private Vector2 _boxStart;
+
+        // While LMB is held the rectangle is drawn; on release it selects, or (under 6 px) it was a click on empty space.
+        private void BoxDrag()
+        {
+            if (_in.RotateHeld) { CancelBox(); return; } // LMB is now the rotation sphere's Grab
+            var a = _boxStart;
+            var b = _in.MousePos;
+            bool drag = BoxSelect.IsDrag(a.x, a.y, b.x, b.y);
+            var ui = UI.EditorCanvas.Instance;
+            if (_in.ClickHeld)
+            {
+                if (ui) { if (drag) ui.ShowSelectBox(a, b); else ui.HideSelectBox(); }
+                return;
+            }
+            CancelBox();
+            if (drag) SelectBox(a, b);
+            else if (!_in.CtrlHeld) Deselect();
+        }
+
+        private void CancelBox()
+        {
+            if (!_boxing) return;
+            _boxing = false;
+            var ui = UI.EditorCanvas.Instance;
+            if (ui) ui.HideSelectBox();
+        }
+
+        // Every piece and marker whose centre is inside the screen rectangle; points behind the camera are left out.
+        private void SelectBox(Vector2 a, Vector2 b)
+        {
+            var cam = ViewCamera;
+            if (!cam) return;
+            bool Inside(Vector3 world)
+            {
+                var p = cam.WorldToScreenPoint(world);
+                return p.z > 0f && BoxSelect.Contains(a.x, a.y, b.x, b.y, p.x, p.y);
+            }
+            var pieces = new List<int>();
+            for (int i = 0; i < _s.Doc.Pieces.Count; i++)
+            {
+                var piece = _s.Doc.Pieces[i];
+                var bounds = LiveScene.WorldBounds(_scene.Get(i));
+                if (Inside(bounds.HasValue ? bounds.Value.center : HostLevelAdapter.ToVec(piece.Pos))) pieces.Add(i);
+            }
+            var markers = new List<MarkerKind>(2);
+            foreach (var kind in new[] { MarkerKind.Start, MarkerKind.Finish })
+            {
+                var g = kind == MarkerKind.Start ? _startGizmo : _finishGizmo;
+                if (!g || !g.activeSelf) continue;
+                var bounds = LiveScene.WorldBounds(g);
+                if (Inside(bounds.HasValue ? bounds.Value.center : g.transform.position)) markers.Add(kind);
+            }
+            _s.Selection.SetMany(pieces, markers, _in.CtrlHeld);
+            Plugin.Log.LogInfo($"[Editor] box select: {pieces.Count} piece(s) and {markers.Count} marker(s) inside, {_s.Selection.Total} selected");
         }
 
         // Escape and clicks on empty space: the tool stays (Scale, which needs a piece, goes to Select).
@@ -1486,6 +1550,7 @@ namespace MapEditor.Editor
         /// <summary>Ends a sphere or scale-handle drag now, committing it (before a test drive or closing the editor).</summary>
         public void FinishDrag()
         {
+            CancelBox();
             if (_scaleHandle != ScaleGizmo.None) CommitScaleDrag();
             EndSphere();
         }
@@ -1905,6 +1970,7 @@ namespace MapEditor.Editor
             ReleaseDriven();
             _scene.Synced -= OnSynced;
             CancelScaleDrag();
+            CancelBox();
             _sphere.Dispose();
             _highlight.Dispose();
             _gizmo.Dispose();

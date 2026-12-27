@@ -159,6 +159,48 @@ namespace MapEditor.Editor.UI
             Plugin.Log.LogInfo($"[Editor] UI built (font '{(UiKit.Font ? UiKit.Font.name : "none")}', {PieceCatalog.Instance.Count} pieces in the palette)");
         }
 
+        // ------------------------------------------------------------ box select
+
+        private RectTransform _box;
+
+        /// <summary>Draws the box-select rectangle between two screen points (pixels, any order).</summary>
+        public void ShowSelectBox(Vector2 a, Vector2 b)
+        {
+            if (!_built) return;
+            if (!_box) _box = BuildSelectBox();
+            float scale = _root.GetComponent<Canvas>().scaleFactor;
+            if (scale <= 0f) return;
+            _box.anchoredPosition = Vector2.Min(a, b) / scale;
+            _box.sizeDelta = (Vector2.Max(a, b) - Vector2.Min(a, b)) / scale;
+            _box.gameObject.SetActive(true);
+        }
+
+        public void HideSelectBox()
+        {
+            if (_box) _box.gameObject.SetActive(false);
+        }
+
+        // A faint fill with a 2 px border; no raycast targets, so it never counts as "pointer over UI".
+        private RectTransform BuildSelectBox()
+        {
+            var accent = UiKit.Accent;
+            var fill = UiKit.Panel(_rootRect, "SelectBox", new Color(accent.r, accent.g, accent.b, 0.12f));
+            fill.raycastTarget = false;
+            var rt = fill.rectTransform;
+            UiKit.Anchor(rt, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
+            void Edge(Vector2 min, Vector2 max, Vector2 size)
+            {
+                var edge = UiKit.Panel(rt, "Edge", accent);
+                edge.raycastTarget = false;
+                UiKit.Anchor(edge.rectTransform, min, max, (min + max) / 2f, Vector2.zero, size);
+            }
+            Edge(Vector2.zero, Vector2.right, new Vector2(0f, 2f));   // bottom
+            Edge(Vector2.up, Vector2.one, new Vector2(0f, 2f));       // top
+            Edge(Vector2.zero, Vector2.up, new Vector2(2f, 0f));      // left
+            Edge(Vector2.right, Vector2.one, new Vector2(2f, 0f));    // right
+            return rt;
+        }
+
         // ------------------------------------------------------------ EventSystem
 
         private void EnsureEventSystem()

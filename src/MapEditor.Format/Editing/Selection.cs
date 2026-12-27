@@ -126,6 +126,24 @@ namespace MapEditor.Format.Editing
             Notify();
         }
 
+        /// <summary>
+        /// Selects these pieces and markers at once (<paramref name="add"/>: on top of the current selection), with one
+        /// <see cref="Changed"/>. The last piece added is the primary.
+        /// </summary>
+        public void SetMany(IEnumerable<int> pieces, IEnumerable<MarkerKind> markers, bool add)
+        {
+            var want = add ? new List<int>(_order) : new List<int>();
+            var have = new HashSet<int>(want);
+            foreach (var m in markers)
+                if (_hasMarker(m) && have.Add(Entry(m))) want.Add(Entry(m));
+            foreach (int i in pieces)
+                if (InRange(i) && have.Add(i)) want.Add(i);
+            if (want.SequenceEqual(_order)) return;
+            _order.Clear();
+            _order.AddRange(want);
+            Notify();
+        }
+
         public void Clear()
         {
             if (_order.Count == 0) return;
