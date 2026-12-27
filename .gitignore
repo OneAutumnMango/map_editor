@@ -6,3 +6,6 @@ Directory.Build.props.user
 .vs/
 *.suo
 TestResults/
+
+# Local testing notes
+/ONLINE_TESTING.md
