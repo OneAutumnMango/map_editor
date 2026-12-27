@@ -21,7 +21,8 @@ namespace MapEditor.Patches
                 if (!__instance.IsServer || !__instance.networkVariables ||
                     __instance.networkVariables.state.Value != GameManager.GameState.ScoreBoard) return;
                 if (newState != GameManager.GameState.SelectingObstacles && newState != GameManager.GameState.ResetPlayers) return;
-                ObstacleSpawner.RespawnMissing(InitLevelPatch.BuiltDoc, MapBuilder.LastRoot);
+                var editor = Editor.EditorController.Instance;
+                ObstacleSpawner.RespawnMissing(editor ? editor.ShownDoc : InitLevelPatch.BuiltDoc, MapBuilder.LastRoot);
             }
             catch (Exception e) { Plugin.Log.LogError($"[Traps] respawn at the round reset failed: {e}"); }
         }

@@ -24,6 +24,9 @@ namespace MapEditor.Format.Tests
         }
 
         [Fact]
+        public void Protocol_VersionBumped() => Assert.Equal(2, SyncLimits.ProtocolVersion); // 0.5: obstacle pieces
+
+        [Fact]
         public void AnnounceRoundTrips()
         {
             var a = new AnnounceMessage { MapId = "my-map", MapVersion = "1.2.0", Sha256 = ShaA, Length = 12345, HostLevel = "Level1" };

@@ -5,6 +5,7 @@ using System.Linq;
 using Game;
 using Game.Levels;
 using MapEditor.Catalog;
+using MapEditor.Editor;
 using MapEditor.Format;
 using Obstacles;
 using Unity.Netcode;
@@ -16,7 +17,8 @@ namespace MapEditor.Building
     /// <summary>
     /// The real obstacles of a built map. The server spawns them on top of the proxies (the game's in-scene obstacle
     /// path, <c>ObstacleDescription.Spawn(..., inScene: true)</c>) and Netcode replicates them; every peer hides the
-    /// proxies. Log lines are prefixed <c>[Traps]</c>.
+    /// proxies. While the editor is Editing there are no real obstacles, only proxies. Log lines are prefixed
+    /// <c>[Traps]</c>.
     /// </summary>
     public static class ObstacleSpawner
     {
@@ -27,6 +29,8 @@ namespace MapEditor.Building
         private static Transform _root;
         private static Coroutine _pending; // server: waiting for the clients to load; client: waiting to report
 
+        private static bool Editing => EditorController.Instance && EditorController.Instance.Mode == EditorMode.Editing;
+
         /// <summary>
         /// After a successful <c>LevelManager.InitLevel</c> with a built map. The server spawns once every player has
         /// loaded the level: an obstacle spawned earlier would arrive in a remote client's old scene and be destroyed
@@ -35,7 +39,7 @@ namespace MapEditor.Building
         public static void OnLevelReady(MapDocument doc, Transform root, Action<int> onSpawned)
         {
             StopPending();
-            if (doc == null || !root || !doc.Pieces.Any(p => ObstacleCatalog.TryGetDescription(p.Piece, out _))) return;
+            if (Editing || doc == null || !root || !doc.Pieces.Any(p => ObstacleCatalog.TryGetDescription(p.Piece, out _))) return;
             var nm = NetworkManager.Singleton;
             if (nm == null) return;
             ShowProxies(false);
@@ -50,7 +54,7 @@ namespace MapEditor.Building
         /// </summary>
         public static void RespawnMissing(MapDocument doc, GameObject root)
         {
-            if (doc == null || !root || !doc.Pieces.Any(p => ObstacleCatalog.TryGetDescription(p.Piece, out _))) return;
+            if (Editing || doc == null || !root || !doc.Pieces.Any(p => ObstacleCatalog.TryGetDescription(p.Piece, out _))) return;
             if (_pending != null)
             {
                 Plugin.Log.LogInfo(Tag + "round reset while the spawn is still waiting: nothing to respawn yet");

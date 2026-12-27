@@ -251,6 +251,20 @@ namespace MapEditor.Editor
             UI.Toast.Show($"The level was rebuilt with {(bd != null ? $"'{bd.Name ?? bd.Id}'" : "the stock level")}: the editor now edits it", 5);
         }
 
+        /// <summary>
+        /// The document whose pieces are the children of the built map root: the session's while the live scene has
+        /// adopted that root (unsaved edits change it), else the built one.
+        /// </summary>
+        public MapDocument ShownDoc
+        {
+            get
+            {
+                var built = MapBuilder.LastRoot;
+                return built && Scene != null && Scene.Adopted && Scene.Root == built.transform && Scene.Session != null
+                    ? Scene.Session.Doc : InitLevelPatch.BuiltDoc;
+            }
+        }
+
         /// <summary>True when the editor's live session shows pieces on the loaded level (the level differs from stock).</summary>
         public bool HasLiveEdits => Session != null && Session.Doc.Pieces.Count > 0 && Scene != null && Scene.Root;
 
@@ -688,6 +702,7 @@ namespace MapEditor.Editor
                 Plugin.Log.LogInfo("[Editor] closed with no unsaved changes: the level select decides the next build again");
             }
             var was = Mode;
+            var shown = ShownDoc;
             Mode = EditorMode.Off;
             _entered = false;
 
@@ -713,6 +728,10 @@ namespace MapEditor.Editor
 
             Target = null;
             Player = null;
+            // The built map stays on the level: give it its traps back (they are already there after a test drive).
+            // SpawnAll does nothing off the server or once the root went with its scene.
+            if (was == EditorMode.Editing && NetworkActive())
+                Step("traps", () => { var root = MapBuilder.LastRoot; if (root) ObstacleSpawner.SpawnAll(shown, root.transform); });
             if (was != EditorMode.Off)
             {
                 Plugin.Log.LogInfo($"[Editor] closed (was {was})");
@@ -767,6 +786,9 @@ namespace MapEditor.Editor
         {
             if (Mode == m) return;
             Mode = m;
+            // Editing shows the pickable proxies; a rebuild while editing spawns nothing (ObstacleSpawner).
+            if (m == EditorMode.Editing)
+                Step("traps", () => { ObstacleSpawner.DespawnAll(); ObstacleSpawner.ShowProxies(true); });
             try { ModeChanged?.Invoke(m); }
             catch (Exception e) { Plugin.Log.LogError($"[Editor] ModeChanged handler failed: {e}"); }
         }

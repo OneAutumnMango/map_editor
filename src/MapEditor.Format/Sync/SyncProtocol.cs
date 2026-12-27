@@ -7,8 +7,11 @@ namespace MapEditor.Format.Sync
     /// <summary>Limits and constants of the online map sync protocol (see docs/specs/2026-12-24-online-sync-addendum.md).</summary>
     public static class SyncLimits
     {
-        /// <summary>Bumped when a message layout changes. A mismatch leaves the client on stock.</summary>
-        public const int ProtocolVersion = 1;
+        /// <summary>
+        /// Bumped when a message layout or what a map can hold changes. A mismatch leaves the client on stock.
+        /// 2: obstacle pieces (0.5).
+        /// </summary>
+        public const int ProtocolVersion = 2;
 
         /// <summary>Bytes of map data per <c>chunk</c> message (the last chunk holds the remainder).</summary>
         public const int ChunkSize = 32 * 1024;

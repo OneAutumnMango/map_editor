@@ -134,7 +134,8 @@ namespace MapEditor.Patches
         private static void SpawnObstacles()
         {
             var root = MapBuilder.LastRoot;
-            var doc = _builtDoc;
+            var editor = MapEditor.Editor.EditorController.Instance;
+            var doc = editor ? editor.ShownDoc : _builtDoc;
             if (!root || doc == null || !_builtDef || _builtDef != LevelManager.instance.levelDefinition) return;
             var report = LastReport;
             ObstacleSpawner.OnLevelReady(doc, root.transform, failed =>
