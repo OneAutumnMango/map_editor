@@ -182,6 +182,12 @@ namespace MapEditor.Catalog
             if (_dumpCatalog != null && _dumpCatalog.Value) WriteDump(into);
             try { Completed?.Invoke(); }
             catch (Exception e) { Plugin.Log.LogError($"Harvest Completed handler threw: {e}"); }
+            StartCoroutine(AddObstacles(into)); // its own coroutine: adds at once when ObstacleManager is already there
+        }
+
+        private static IEnumerator AddObstacles(PieceCatalog into)
+        {
+            while (into.IsReady && !ObstacleCatalog.TryAdd(into)) yield return new WaitForSecondsRealtime(1f);
         }
 
         private static void ClearHarvestState()

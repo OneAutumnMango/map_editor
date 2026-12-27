@@ -151,7 +151,7 @@ namespace MapEditor.Editor
         private static bool HasPickableCollider(GameObject go)
         {
             foreach (var c in go.GetComponentsInChildren<Collider>())
-                if (c.enabled && ((1 << c.gameObject.layer) & PickMask) != 0) return true;
+                if (c.enabled && !c.isTrigger && ((1 << c.gameObject.layer) & PickMask) != 0) return true;
             return false;
         }
     }

@@ -14,6 +14,21 @@ namespace MapEditor.Format.Tests.Catalog
             };
 
         [Fact]
+        public void Tree_PutsObstaclesUnderTraps()
+        {
+            var root = PieceTreeLayout.Build(new[]
+            {
+                new PieceTreeItem { Id = "obstacle/Spikes", Family = "Traps", ShapeCode = "Static", ShapeLabel = "Static" },
+                Tile("Snake", "R001", "Flat", PieceFamilies.Straight),
+                new PieceTreeItem { Id = "biome/Sand/Cactus", Family = PieceFamilies.Scenery, ShapeCode = "Sand", ShapeLabel = "Cactus", IsScenery = true },
+            });
+            Assert.Equal(new[] { PieceFamilies.Straight, "Traps", PieceFamilies.Scenery }, root.Children.Select(c => c.Name));
+            var group = root.Children[1].Children.Single();
+            Assert.Equal("Traps > Static", group.Path);
+            Assert.Equal("obstacle/Spikes", group.PieceIds.Single());
+        }
+
+        [Fact]
         public void Layout_FamilyCodeVariantTrack_WithCounts()
         {
             var root = PieceTreeLayout.Build(new[]

@@ -451,6 +451,7 @@ namespace MapEditor.Editor.UI
         private static string Label(PieceInfo info, string id)
         {
             if (info == null) return id.Substring(id.LastIndexOf('/') + 1);
+            if (info.Family == PieceFamilies.Traps) return info.DisplayName; // ShapeLabel is the whole group's
             if (!string.IsNullOrEmpty(info.ShapeLabel)) return info.ShapeLabel;
             if (!string.IsNullOrEmpty(info.DisplayName)) return info.DisplayName;
             return id.Substring(id.LastIndexOf('/') + 1);
@@ -538,6 +539,8 @@ namespace MapEditor.Editor.UI
         /// <summary>The cached texture, or null (queued). <paramref name="failed"/>: no thumbnail will come.</summary>
         public Texture Get(string id, out bool failed)
         {
+            // Obstacles come with the game's own card picture; nothing to render.
+            if (ObstacleCatalog.TryGetDescription(id, out var d) && d.thumbnail) { failed = false; return d.thumbnail; }
             failed = _broken || _failed.Contains(id);
             if (_cache.TryGetValue(id, out var node))
             {

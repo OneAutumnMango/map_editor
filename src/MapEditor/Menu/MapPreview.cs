@@ -89,17 +89,16 @@ namespace MapEditor.Menu
                         Vector3.Scale(HostLevelAdapter.ToVec(piece.Scale), info.NativeScale));
                     var root = template.Prototype.transform;
 
-                    foreach (var filter in template.Prototype.GetComponentsInChildren<MeshFilter>(true))
+                    foreach (var renderer in template.Prototype.GetComponentsInChildren<Renderer>(true))
                     {
-                        var source = filter.sharedMesh;
-                        var renderer = filter.GetComponent<MeshRenderer>();
-                        if (source == null || renderer == null || !renderer.enabled || !Shown(filter.transform, root)) continue;
+                        var source = Editor.CentrePivot.MeshOf(renderer);
+                        if (source == null || !renderer.enabled || !Shown(renderer.transform, root)) continue;
 
                         vertices += source.vertexCount;
                         if (vertices > MaxVertices) return NoPreview(doc, $"more than {MaxVertices} vertices");
 
                         var matrix = Matrix4x4.identity;
-                        for (var t = filter.transform; t != root; t = t.parent)
+                        for (var t = renderer.transform; t != root; t = t.parent)
                             matrix = Matrix4x4.TRS(t.localPosition, t.localRotation, t.localScale) * matrix;
                         matrix = pose * matrix;
 

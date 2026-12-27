@@ -90,6 +90,7 @@ namespace MapEditor.Catalog
             _all.Clear();
             _aliases.Clear();
             _aliasTemplates.Clear();
+            ObstacleCatalog.Clear();
             Tree = PieceTreeNode.Empty();
             IsReady = false;
         }

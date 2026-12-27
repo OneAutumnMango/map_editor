@@ -17,9 +17,11 @@ namespace MapEditor.Format.Catalog
         public const string Obstacle = "Obstacle";
         public const string Special = "Special";
         public const string Scenery = "Scenery";
+        /// <summary>Game obstacles (checkpoints and traps), see <see cref="ObstacleIds"/>.</summary>
+        public const string Traps = "Traps";
 
         public static readonly IReadOnlyList<string> Ordered = new[]
-            { Straight, Curve, Slope, Bank, Junction, Pipe, Structure, Obstacle, Special, Scenery };
+            { Straight, Curve, Slope, Bank, Junction, Pipe, Structure, Obstacle, Special, Traps, Scenery };
 
         /// <summary>Sort rank of a family name (unknown names sort last).</summary>
         public static int Rank(string family)

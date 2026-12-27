@@ -34,7 +34,8 @@ namespace MapEditor.Catalog
         /// The builder must give each of them a unique tile id too.</summary>
         public int NestedTileCount;
 
-        /// <summary>Family (tree top level), see <see cref="MapEditor.Format.Catalog.PieceFamilies"/>.</summary>
+        /// <summary>Family (tree top level), see <see cref="MapEditor.Format.Catalog.PieceFamilies"/>. "Traps": a game
+        /// obstacle proxy (<see cref="ObstacleCatalog"/>), with its ObstacleType in ShapeCode and ShapeLabel.</summary>
         public string Family;
         /// <summary>Tiles: R### / Border### code. Scenery: biome name.</summary>
         public string ShapeCode;

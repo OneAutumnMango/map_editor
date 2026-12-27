@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using MapEditor.Catalog;
 using MapEditor.Format.Editing;
 using UnityEngine;
@@ -84,11 +85,13 @@ namespace MapEditor.Editor
             var min = Vector3.positiveInfinity;
             var max = Vector3.negativeInfinity;
             bool any = false;
-            foreach (var mf in proto.GetComponentsInChildren<MeshFilter>(true))
+            var meshes = proto.GetComponentsInChildren<MeshFilter>(true).Select(f => (t: f.transform, mesh: f.sharedMesh))
+                .Concat(proto.GetComponentsInChildren<SkinnedMeshRenderer>(true).Select(s => (t: s.transform, mesh: s.sharedMesh)));
+            foreach (var (t, mesh) in meshes)
             {
-                if (mf.sharedMesh == null) continue;
-                var mb = mf.sharedMesh.bounds;
-                var m = toLocal * mf.transform.localToWorldMatrix;
+                if (mesh == null) continue;
+                var mb = mesh.bounds;
+                var m = toLocal * t.localToWorldMatrix;
                 for (int i = 0; i < 8; i++)
                 {
                     var corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
@@ -103,6 +106,11 @@ namespace MapEditor.Editor
             LocalCache[proto] = c;
             return c;
         }
+
+        /// <summary>The mesh a mesh or skinned mesh renderer draws, or null.</summary>
+        public static Mesh MeshOf(Renderer r) =>
+            r is SkinnedMeshRenderer s ? s.sharedMesh :
+            r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null;
 
         private static Vector3 ObjectLocalCentre(GameObject proto) => ObjectLocalBounds(proto).center;
 

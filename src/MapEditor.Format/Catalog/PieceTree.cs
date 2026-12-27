@@ -130,7 +130,8 @@ namespace MapEditor.Format.Catalog
     /// <summary>
     /// The catalog's tree layout:
     /// tiles <c>Family &gt; "code · label" &gt; "usage · border · scale[ · label]" &gt; source track[ ~n]</c>;
-    /// scenery <c>Scenery &gt; biome &gt; group</c> (ids on the group node).
+    /// scenery <c>Scenery &gt; biome &gt; group</c> (ids on the group node);
+    /// obstacles <c>Traps &gt; type</c> (their <see cref="PieceTreeItem.ShapeLabel"/>; ids on the type node).
     /// Tiles placed vertical, upside-down or tilted are stage structures (bridge supports, walls, arches): they are
     /// filed under Structure unless their shape family is already Obstacle or Structure. Ids are unaffected.
     /// </summary>
@@ -144,7 +145,7 @@ namespace MapEditor.Format.Catalog
         {
             var list = items.Where(i => i != null && !string.IsNullOrEmpty(i.Id)).ToList();
             // Code label per (tree family, code): the label with the most instances; ties -> ordinal smallest.
-            var codeLabel = list.Where(i => !i.IsScenery)
+            var codeLabel = list.Where(i => !i.IsScenery && i.Family != PieceFamilies.Traps)
                 .GroupBy(i => (TreeFamily(i), i.ShapeCode))
                 .ToDictionary(g => g.Key, g => g.GroupBy(i => i.ShapeLabel ?? "")
                     .Select(lg => (label: lg.Key, n: lg.Sum(i => i.Instances)))
@@ -155,6 +156,11 @@ namespace MapEditor.Format.Catalog
             {
                 string fam = TreeFamily(i);
                 string famKey = PieceFamilies.Rank(fam).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
+                if (fam == PieceFamilies.Traps)
+                {
+                    entries.Add(new PieceTreeEntry { PieceId = i.Id, Path = new[] { fam, i.ShapeLabel ?? "?" }, SortKeys = new[] { famKey, null } });
+                    continue;
+                }
                 if (i.IsScenery)
                 {
                     entries.Add(new PieceTreeEntry
@@ -187,7 +193,7 @@ namespace MapEditor.Format.Catalog
         public static string TreeFamily(PieceTreeItem i)
         {
             string fam = string.IsNullOrEmpty(i.Family) ? PieceFamilies.Special : i.Family;
-            if (i.IsScenery || fam == PieceFamilies.Obstacle || fam == PieceFamilies.Structure) return fam;
+            if (i.IsScenery || fam == PieceFamilies.Traps || fam == PieceFamilies.Obstacle || fam == PieceFamilies.Structure) return fam;
             bool structural = i.Usage == PieceUsage.Vertical || i.Usage == PieceUsage.UpsideDown || i.Usage == PieceUsage.Other;
             return structural ? PieceFamilies.Structure : fam;
         }
