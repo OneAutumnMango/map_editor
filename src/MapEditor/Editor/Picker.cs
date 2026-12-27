@@ -1,3 +1,4 @@
+using MapEditor.Format.Catalog;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -15,6 +16,7 @@ namespace MapEditor.Editor
     public sealed class Picker
     {
         public const int PickMask = 1 << 0;
+        private const float FlatTrapHeight = 1.5f;
         public const float MaxDistance = 2000f;
 
         private readonly LiveScene _scene;
@@ -118,15 +120,18 @@ namespace MapEditor.Editor
                     if (index >= 0) return index;
                 }
 
-                // Collider-less pieces (some scenery): nearest renderer bounds along the ray, in front of that hit.
+                // Collider-less pieces (some scenery) and flat traps (a pad's middle has no collider, so the road
+                // under it would win): nearest renderer bounds along the ray, in front of that hit.
                 int best = -1;
                 float bestDist = nearest;
                 for (int i = 0; i < _scene.Count; i++)
                 {
                     var go = _scene.Get(i);
-                    if (!go || HasPickableCollider(go)) continue;
+                    if (!go) continue;
+                    bool hasCollider = HasPickableCollider(go);
+                    if (hasCollider && !ObstacleIds.IsObstacle(_scene.Session?.Doc.Pieces[i].Piece)) continue;
                     var b = LiveScene.WorldBounds(go);
-                    if (b.HasValue && b.Value.IntersectRay(ray, out float d) && d < bestDist)
+                    if (b.HasValue && (!hasCollider || b.Value.size.y <= FlatTrapHeight) && b.Value.IntersectRay(ray, out float d) && d < bestDist)
                     {
                         best = i;
                         bestDist = d;
