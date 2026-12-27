@@ -37,6 +37,7 @@ namespace MapEditor.Editor
             EditorUiActions.TestDrive = () => _ctrl.Defer("Test drive", () => _ctrl.Drive.Start(fromCursor: false));
             EditorUiActions.Validate = () => _ctrl.Defer("Validate", Validate);
             EditorUiActions.ClearTrail = () => _ctrl.Drive.ClearTrail();
+            EditorUiActions.ResetAuthorTime = () => _ctrl.Defer("Reset author time", ResetAuthorTime);
             EditorUiActions.Export = () => _ctrl.Defer("Export", Export);
             EditorUiActions.Exit = () => _ctrl.Defer("Exit", () => _ctrl.ExitToMainMenu());
             EditorUiActions.ChangeScenery = level => _ctrl.Defer("Scenery", () => ChangeScenery(level));
@@ -171,6 +172,37 @@ namespace MapEditor.Editor
             if (!_ctrl.Drive.Validate(out var refusal)) Toast.Show($"Can't validate: {refusal}", 5);
         }
 
+        /// <summary>Deletes the saved map's author time and ghosts, on the second press within 4 s.</summary>
+        private void ResetAuthorTime()
+        {
+            var s = _ctrl.Session;
+            if (_ctrl.Mode != EditorMode.Editing || s == null) return;
+            var doc = s.Doc;
+            string file = _ctrl.SessionFile;
+            if (doc.AuthorTimeMs <= 0) { Toast.Show("This map has no author time", 4); return; }
+            if (s.Dirty || file == null) { Toast.Show("Can't reset the author time: save first", 5); return; }
+            if (!_confirm.Confirm("resetAuthorTime:" + file))
+            {
+                Toast.Show("Press Reset time again within 4 s to delete the author time and its ghost", 4);
+                return;
+            }
+            int ms = doc.AuthorTimeMs;
+            string layout = doc.AuthorLayout;
+            doc.AuthorTimeMs = 0;
+            doc.AuthorLayout = "";
+            if (!Save(saveAs: false)) // e.g. a package map: nothing changes
+            {
+                doc.AuthorTimeMs = ms;
+                doc.AuthorLayout = layout;
+                return;
+            }
+            try { MapFileRules.DeleteAuthorGhosts(_ctrl.SessionFile); }
+            catch (Exception e) { Plugin.Log.LogWarning($"[Editor] deleting the author ghosts of '{doc.Id}' failed: {e.Message}"); }
+            GhostRecords.Reload();
+            Plugin.Log.LogInfo($"[Editor] author time of '{doc.Id}' reset (was {ms} ms)");
+            Toast.Show("Author time reset: Validate sets a new one", 5);
+        }
+
         private bool _exporting;
 
         /// <summary>Writes the saved map as a Thunderstore zip. The icon takes a frame to render.</summary>
@@ -248,7 +280,6 @@ namespace MapEditor.Editor
             string gameBuild = string.IsNullOrEmpty(doc.GameBuild) ? Application.buildGUID : doc.GameBuild;
             try
             {
-                AuthorRun.KeepBest(doc, _ctrl.SessionFile); // a race may have set a faster one
                 var copy = MapFileRules.Snapshot(doc);
                 copy.Id = id;
                 copy.GameBuild = gameBuild;

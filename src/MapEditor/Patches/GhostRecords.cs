@@ -47,6 +47,9 @@ namespace MapEditor.Patches
         // The author ghost is written but its run is still on screen (results panel).
         private static bool _authorRunOnScreen;
 
+        /// <summary>The ghost files changed: the next countdown reads them again.</summary>
+        internal static void Reload() => _loaded = null;
+
         /// <summary>The next finished run is the author run.</summary>
         internal static bool AwaitingAuthorRun => _onFinished != null;
 
@@ -137,7 +140,6 @@ namespace MapEditor.Patches
                     _authorRunOnScreen = true;
                     Finish(onFinished, ms);
                 }
-                else Promote(doc, ghost);
                 return (true, ghost, path);
             }
             catch (Exception e)
@@ -152,37 +154,6 @@ namespace MapEditor.Patches
         {
             try { onFinished(ms); }
             catch (Exception e) { Plugin.Log.LogError($"[Records] handling the validation run failed: {e}"); }
-        }
-
-        /// <summary>
-        /// A run faster than the author run of an own map becomes the author run. Package maps keep their author's.
-        /// </summary>
-        private static void Promote(MapDocument doc, PlayerGhostUtils.PlayerGhost ghost)
-        {
-            try
-            {
-                var ms = (int)Math.Min(ghost.finishTime, int.MaxValue);
-                var repo = MapRepository.Instance;
-                if (ms <= 0 || repo == null || !repo.TryGet(doc.Id, out var entry) || !entry.FromUserFolder || entry.IsAutosave) return;
-                if (!AuthorRun.Promote(entry.FilePath, doc, ms, JsonUtility.ToJson(ghost))) return;
-                doc.AuthorTimeMs = ms;
-                doc.AuthorLayout = LayoutHash.Of(doc);
-                _loaded = null; // the next countdown races the new ghost
-                Plugin.Log.LogInfo($"[Records] new author time of '{doc.Id}': {ms} ms");
-                MapEditor.Editor.UI.Toast.Show($"New author time {Medals.Format(ms)}", 6);
-                Plugin.Instance.StartCoroutine(RescanNextFrame()); // the caller is inside a game state change
-            }
-            catch (Exception e)
-            {
-                Plugin.Log.LogError($"[Records] setting the author time of '{doc?.Id}' failed: {e}");
-            }
-        }
-
-        private static System.Collections.IEnumerator RescanNextFrame()
-        {
-            yield return null;
-            try { Plugin.Instance.Rescan("new author time"); }
-            catch (Exception e) { Plugin.Log.LogError($"[Records] rescan after the new author time failed: {e}"); }
         }
 
         private static PlayerGhostUtils.PlayerGhost Read(string path)
@@ -229,16 +200,13 @@ namespace MapEditor.Patches
                     PlayerReady.SetValue(__instance, true);
 
                     var doc = Driven();
-                    var record = Read(RecordFile(doc));
-                    // A record from before it was faster than the author run.
-                    if (_onFinished == null && record.ghostContents != null) Promote(doc, record);
                     _loaded = Key(doc);
                     var author = Read(AuthorFile(doc));
                     // Recorded under the host's name, which would dress the car in the stock level's unlock reward.
                     author.levelName = doc.Id;
                     GameGhost.SetValue(__instance, author);
                     // Validating: no personal best, or a slower run than it would never reach Save.
-                    if (_onFinished == null) PlayerGhost.SetValue(__instance, record);
+                    if (_onFinished == null) PlayerGhost.SetValue(__instance, Read(RecordFile(doc)));
                     return false;
                 }
                 catch (Exception e)

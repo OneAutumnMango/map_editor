@@ -135,6 +135,12 @@ namespace MapEditor.Format.Editing
             return target;
         }
 
+        /// <summary>Deletes the author ghosts of every layout next to <paramref name="mapFile"/>.</summary>
+        public static void DeleteAuthorGhosts(string mapFile)
+        {
+            foreach (var ghost in AuthorGhosts(mapFile)) File.Delete(ghost);
+        }
+
         private const string GhostSuffix = ".author.ghost";
         private static readonly int GhostTail = "-01234567".Length + GhostSuffix.Length;
 

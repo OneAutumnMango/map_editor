@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using MapEditor.Format.Editing;
 using MapEditor.Format.Records;
 using Xunit;
 
@@ -26,10 +28,6 @@ namespace MapEditor.Format.Tests
             return d;
         }
 
-        private MapDocument OnDisk() => MapSerializer.Load(File.ReadAllText(File_));
-        private void Put(MapDocument d) => File.WriteAllText(File_, MapSerializer.Save(d));
-        private string Ghost() => File.ReadAllText(RecordPaths.Author(File_, Doc()));
-
         [Theory]
         [InlineData(0, 5000, true)]     // no author time yet
         [InlineData(6000, 5000, true)]
@@ -47,64 +45,13 @@ namespace MapEditor.Format.Tests
         }
 
         [Fact]
-        public void Promote_WritesTimeAndGhost()
+        public void DeleteAuthorGhosts_RemovesEveryLayoutOfThisMapOnly()
         {
-            Put(Doc(6000));
-            Assert.True(AuthorRun.Promote(File_, Doc(), 5000, "ghost"));
-            Assert.Equal(5000, OnDisk().AuthorTimeMs);
-            Assert.Equal(LayoutHash.Of(Doc()), OnDisk().AuthorLayout);
-            Assert.Equal("ghost", Ghost());
-        }
-
-        [Fact]
-        public void Promote_KeepsAFasterAuthorRun()
-        {
-            Put(Doc(4000));
-            Assert.False(AuthorRun.Promote(File_, Doc(), 5000, "ghost"));
-            Assert.Equal(4000, OnDisk().AuthorTimeMs);
-            Assert.False(File.Exists(RecordPaths.Author(File_, Doc())));
-        }
-
-        [Fact]
-        public void Promote_IgnoresARunOfAnotherLayout()
-        {
-            Put(Doc());
-            var driven = Doc();
-            driven.Pieces[0].Pos[0] = 9f;
-            Assert.False(AuthorRun.Promote(File_, driven, 5000, "ghost"));
-            Assert.Equal(0, OnDisk().AuthorTimeMs);
-        }
-
-        [Fact]
-        public void KeepBest_TakesTheFasterTimeFromTheFile()
-        {
-            Put(Doc(4000));
-            var session = Doc(6000);
-            AuthorRun.KeepBest(session, File_);
-            Assert.Equal(4000, session.AuthorTimeMs);
-        }
-
-        [Fact]
-        public void KeepBest_LeavesAFasterDocumentAndAnEditedLayoutAlone()
-        {
-            Put(Doc(6000));
-            var faster = Doc(4000);
-            AuthorRun.KeepBest(faster, File_);
-            Assert.Equal(4000, faster.AuthorTimeMs);
-
-            var edited = Doc();
-            edited.Pieces[0].Pos[0] = 9f;
-            AuthorRun.KeepBest(edited, File_);
-            Assert.Equal(0, edited.AuthorTimeMs);
-        }
-
-        [Fact]
-        public void KeepBest_WithoutAFileDoesNothing()
-        {
-            var d = Doc(4000);
-            AuthorRun.KeepBest(d, null);
-            AuthorRun.KeepBest(d, File_);
-            Assert.Equal(4000, d.AuthorTimeMs);
+            var mine = new[] { "a.b-01234567.author.ghost", "a.b-89abcdef.author.ghost" };
+            var others = new[] { "a.b-copy-01234567.author.ghost", "a.b.ssmap.json" };
+            foreach (var n in mine.Concat(others)) File.WriteAllText(Path.Combine(_dir, n), "x");
+            MapFileRules.DeleteAuthorGhosts(File_);
+            Assert.Equal(others.OrderBy(n => n), Directory.GetFiles(_dir).Select(Path.GetFileName).OrderBy(n => n));
         }
     }
 }

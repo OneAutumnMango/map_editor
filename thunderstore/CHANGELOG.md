@@ -3,7 +3,7 @@
 ## 0.5.0
 
 - Checkpoints and traps: the game's obstacles are pieces in the palette's Traps branch. A race needs every checkpoint before the finish.
-- Custom maps keep their own personal best and ghost per layout. The author time and ghost are the best run of the layout: set them with Validate or by beating them in Time Trial on your own map, with Gold, Silver and Bronze medal times shown on Edit Map and a medal toast after a Time Trial run.
+- Custom maps keep their own personal best and ghost per layout. Validate sets an author time and ghost (Reset time clears them), with Gold, Silver and Bronze medal times shown on Edit Map and a medal toast after a Time Trial run.
 - Laps: 1 to 10 (more than 1 needs a checkpoint).
 - Box select: drag from empty space in the Select tool, Ctrl adds.
 - Ctrl+R repeats the step between the last two copies of a piece; P takes the piece under the mouse.

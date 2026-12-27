@@ -20,7 +20,7 @@ namespace MapEditor.Editor.UI
     /// </summary>
     public static class EditorUiActions
     {
-        public static Action New, Save, SaveAs, TestDrive, Validate, ClearTrail, Export, Exit;
+        public static Action New, Save, SaveAs, TestDrive, Validate, ResetAuthorTime, ClearTrail, Export, Exit;
         public static Action<MapEntry> Load;
         public static Action<Level> ChangeScenery;
 
@@ -34,7 +34,7 @@ namespace MapEditor.Editor.UI
     /// <summary>
     /// Top panel: name, id (auto from the name via <see cref="MapIds"/> until edited by hand), author, version and
     /// death depth, laps, description (each committed as one <see cref="SetMeta"/>), a dirty marker; New, Load (maps for this host),
-    /// Scenery (the host level), Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive, Validate; death plane view, Clear replay, Export.
+    /// Scenery (the host level), Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive, Validate; death plane view, Reset time, Clear replay, Export.
     /// </summary>
     public sealed class MapPanel
     {
@@ -116,6 +116,7 @@ namespace MapEditor.Editor.UI
             _description = UiKit.Input(r3, "Shown on Edit Map", OnDescription);
             _description.characterLimit = MapValidator.MaxDescriptionLength;
             _deathPlane = UiKit.Button(r3, "Death plane", () => WithCursor(c => c.DeathPlaneShown = !c.DeathPlaneShown), 120);
+            UiKit.Button(r3, "Reset time", () => EditorUiActions.Run(EditorUiActions.ResetAuthorTime, "Reset time"), 110);
             UiKit.Button(r3, "Clear replay", () => EditorUiActions.Run(EditorUiActions.ClearTrail, "Clear replay"), 120);
             UiKit.Button(r3, "Export", () => EditorUiActions.Run(EditorUiActions.Export, "Export"), 90);
         }
