@@ -52,7 +52,7 @@ namespace MapEditor.Editor
         /// EnableAnchorSnap action from a gamepad (its keyboard binding, Ctrl, is ignored: see Attach).
         /// </summary>
         public bool AnchorSnapHeld => !Blocked && (_anchorSnap || Key(k => k.gKey.isPressed && !Ctrl(k)));
-        public bool QuarterTurnPressed => !Blocked && _quarterFrame == Time.frameCount;
+        public bool QuarterTurnPressed => !Blocked && _quarterFrame == Time.frameCount && !Key(Ctrl); // Ctrl+R repeats, not turns
         /// <summary>EnableRotation held (RMB / Alt / RT), unless <see cref="SuppressRotateHold"/> was called during this hold.</summary>
         public bool RotateHeld => !Blocked && _rotate && !_rotateSuppressed;
         /// <summary>Alt+R (roll) used the Alt hold: the rotation sphere stays off until EnableRotation is released (E8).</summary>
@@ -82,6 +82,10 @@ namespace MapEditor.Editor
         public bool Paste => Key(k => Ctrl(k) && k.vKey.wasPressedThisFrame);
         public bool Duplicate => Key(k => Ctrl(k) && k.dKey.wasPressedThisFrame);
         public bool Delete => Key(k => k.deleteKey.wasPressedThisFrame);
+        /// <summary>Ctrl+R: repeat the step between the last two copies.</summary>
+        public bool Repeat => Key(k => Ctrl(k) && k.rKey.wasPressedThisFrame);
+        /// <summary>P: eyedropper. Not with Ctrl.</summary>
+        public bool Eyedropper => Key(k => k.pKey.wasPressedThisFrame && !Ctrl(k));
         /// <summary>Ctrl+A this frame: select every piece. Never while a text field has focus.</summary>
         public bool SelectAll => Key(k => Ctrl(k) && k.aKey.wasPressedThisFrame);
         /// <summary>Ctrl held (keyboard): a click toggles a piece in or out of the selection.</summary>

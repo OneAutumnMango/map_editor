@@ -223,6 +223,8 @@ namespace MapEditor.Editor.UI
                 Placement("Replay from here", "ResetGhosts");
                 Fixed("Clear replay", K(kb?.backspaceKey, "Bksp"));
                 Fixed("Copy / paste / duplicate", K(kb?.ctrlKey, "Ctrl"), K(kb?.cKey, "C"), K(kb?.vKey, "V"), K(kb?.dKey, "D"));
+                Fixed("Repeat step", K(kb?.ctrlKey, "Ctrl"), K(kb?.rKey, "R"));
+                Fixed("Eyedropper", K(kb?.pKey, "P"));
                 Fixed("Save", K(kb?.ctrlKey, "Ctrl"), K(kb?.sKey, "S"));
                 Fixed("Grid size", K(kb?.leftBracketKey, "["), K(kb?.rightBracketKey, "]"));
                 Fixed("Palette", K(kb?.tabKey, "Tab"));

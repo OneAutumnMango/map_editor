@@ -40,7 +40,7 @@ namespace MapEditor.Editor
     /// <item><b>MarkerStart / MarkerFinish</b>: the cursor drives that marker's gizmo; a press of place commits <see cref="SetMarkers"/>.</item>
     /// </list>
     /// R / Shift+R / Alt+R: 90° yaw / pitch / roll. H / J / K: mirror X / Y / Z (the held piece, one selected piece in
-    /// its local axes, or several across a world plane through their centre). G (hold): anchor snap. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+Z / Ctrl+Y go through the session.
+    /// its local axes, or several across a world plane through their centre). G (hold): anchor snap. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+R (repeat step) / Ctrl+Z / Ctrl+Y go through the session. P: eyedropper.
     /// The editor <see cref="EditorController.Target"/> (what the camera orbits) follows the shown position.
     /// </summary>
     public sealed class PlacementCursor
@@ -71,6 +71,7 @@ namespace MapEditor.Editor
 
         private string _pieceId;
         private Vector3 _heldScale = Vector3.one; // Place: the map scale the next place uses (H/J/K mirror it); reset per piece
+        private string _heldSurface;           // Place: the surface the eyedropper took; reset per piece
         private CursorMode _mode = CursorMode.Place;
         private Vector3 _rawPos;               // the invisible target
         private Quaternion _rawRot = Quaternion.identity; // map rotation (native rotation excluded)
@@ -204,7 +205,7 @@ namespace MapEditor.Editor
             set
             {
                 if (_pieceId == value && _ghost) return;
-                if (_pieceId != value) _heldScale = Vector3.one; // a mirror is per piece (its scale is in that piece's native frame)
+                if (_pieceId != value) { _heldScale = Vector3.one; _heldSurface = null; } // a mirror is per piece (its scale is in that piece's native frame)
                 _pieceId = value;
                 RebuildGhost();
                 int i = _roadPieces.IndexOf(value);
@@ -413,6 +414,8 @@ namespace MapEditor.Editor
             if (_in.Copy) { EndDrags(); if (_s.Copy()) Plugin.Log.LogInfo($"[Editor] copied {_s.Clipboard.Count} piece(s): [{string.Join(", ", _s.Selection.Indexes)}]"); return; }
             if (_in.Paste) { EndDrags(); PasteAt(_outPos); return; }
             if (_in.Duplicate) { EndDrags(); Duplicate(); return; }
+            if (_in.Repeat) { EndDrags(); Repeat(); return; }
+            if (_in.Eyedropper) { EndDrags(); Eyedrop(); return; }
             if (_in.SelectAll)
             {
                 EndDrags();
@@ -545,7 +548,52 @@ namespace MapEditor.Editor
             var off = right * step;
             int before = _s.Doc.Pieces.Count;
             _s.Execute(new Paste(pieces, new Vec3(off.x, off.y, off.z)));
+            // A single duplicate pairs with its source for Ctrl+R.
+            if (pieces.Count == 1 && _s.Doc.Pieces.Count > before) _s.Repeats.Add(_s.Doc.Pieces[before], _s.Doc.Pieces, pieces[0]);
             AfterAdd(before, "duplicated");
+        }
+
+        public const string NoRepeatToast = "Place two of the same piece first";
+
+        // Ctrl+R: one more copy, the same step on from the last one; scale and surface are the last one's.
+        private void Repeat()
+        {
+            if (_s.Selection.Count > 1 || !_s.Repeats.TryStep(_s.Doc.Pieces, out var previous, out var last))
+            {
+                UI.Toast.Show(NoRepeatToast, 2);
+                return;
+            }
+            var next = RepeatStep.Next(new Pose { Pos = previous.Pos, Rot = previous.Rot }, new Pose { Pos = last.Pos, Rot = last.Rot });
+            var pos = HostLevelAdapter.ToVec(next.Pos);
+            var bounds = PieceBounds(last.Piece, pos, HostLevelAdapter.ToQuat(next.Rot), ScaleOf(last));
+            if (DeathPlaneY() is float deathY && (bounds.HasValue ? bounds.Value.min.y : pos.y) < deathY)
+            {
+                Plugin.Log.LogWarning("[Editor] repeat refused: below the death plane");
+                return;
+            }
+            int before = _s.Doc.Pieces.Count;
+            _s.Execute(new AddPiece(new PieceRef { Piece = last.Piece, Pos = next.Pos, Rot = next.Rot, Scale = last.Scale, Surface = last.Surface }, null));
+            if (_s.Doc.Pieces.Count > before) _s.Repeats.Add(_s.Doc.Pieces[before], _s.Doc.Pieces, last);
+            AfterAdd(before, $"repeated {last.Piece} at {HostLevelAdapter.V(pos)}:", select: SelectTool);
+        }
+
+        // P: the piece under the mouse becomes the held one (id, rotation, scale, surface), in the Place tool.
+        private void Eyedrop()
+        {
+            int i = _picker.PickPieceIndex();
+            if (i < 0 || i >= _s.Doc.Pieces.Count) return;
+            var p = _s.Doc.Pieces[i];
+            if (!_cat.TryGet(p.Piece, out _)) return;
+            Mode = CursorMode.Place;
+            _s.Selection.Clear();
+            CurrentPieceId = p.Piece;
+            _heldScale = ScaleOf(p);
+            _heldSurface = p.Surface;
+            _rawRot = HostLevelAdapter.ToQuat(p.Rot);
+            _tweenT = -1f;
+            _anchored = false;
+            _camRebase = true; // the camera stays
+            Plugin.Log.LogInfo($"[Editor] eyedropper: [{i}] {p.Piece}");
         }
 
         // The added pieces become the selection (the last one is the primary).
@@ -835,11 +883,11 @@ namespace MapEditor.Editor
             bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
             bool shift = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
             bool letterHeld = kb != null && (kb.zKey.isPressed || kb.yKey.isPressed || kb.cKey.isPressed || kb.vKey.isPressed ||
-                                             kb.dKey.isPressed || kb.sKey.isPressed || kb.aKey.isPressed);
+                                             kb.dKey.isPressed || kb.sKey.isPressed || kb.aKey.isPressed || kb.rKey.isPressed);
             bool letterPressed = kb != null && (kb.zKey.wasPressedThisFrame || kb.yKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame ||
                                                 kb.vKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame ||
-                                                kb.aKey.wasPressedThisFrame);
-            // Ctrl+Z/Y/C/V/D/S/A: S, D and A are also movement. Latch only when the letter goes down while Ctrl is
+                                                kb.aKey.wasPressedThisFrame || kb.rKey.wasPressedThisFrame);
+            // Ctrl+Z/Y/C/V/D/S/A/R: S, D and A are also movement. Latch only when the letter goes down while Ctrl is
             // already held (D then Ctrl is movement), release when both are up. With Ctrl held nothing snaps.
             if (ctrl && letterPressed) _shortcutLatch = true;
             else if (!ctrl && !letterHeld) _shortcutLatch = false;
@@ -1569,7 +1617,9 @@ namespace MapEditor.Editor
                     Pos = ToArr(_outPos),
                     Rot = ToArr(_outRot),
                     Scale = ToArr(_heldScale),
+                    Surface = _heldSurface,
                 }, null));
+                if (_s.Doc.Pieces.Count > before) _s.Repeats.Add(_s.Doc.Pieces[before], _s.Doc.Pieces);
                 AfterAdd(before, $"placed {_pieceId} at {HostLevelAdapter.V(_outPos)}:", select: false);
                 return;
             }

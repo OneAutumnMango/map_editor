@@ -40,6 +40,9 @@ namespace MapEditor.Format.Editing
 
         public IReadOnlyList<PieceRef> Clipboard => _clipboard;
 
+        /// <summary>The copies the repeat step (Ctrl+R) continues from.</summary>
+        public RepeatTrail Repeats { get; } = new RepeatTrail();
+
         /// <summary>True once anything has changed since construction or <see cref="MarkSaved"/>.</summary>
         public bool Dirty { get; private set; }
 

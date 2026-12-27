@@ -148,6 +148,7 @@ namespace MapEditor.Format.Editing
     {
         private readonly PieceRef _piece;
         private readonly int? _at;
+        private PieceRef _added; // the same object again on redo (RepeatTrail knows pieces by identity)
         private int _index;
 
         public AddPiece(PieceRef p, int? at)
@@ -160,7 +161,7 @@ namespace MapEditor.Format.Editing
         {
             if (d.Pieces.Count >= MapSerializer.MaxPieces) return;
             _index = _at ?? d.Pieces.Count;
-            d.Pieces.Insert(_index, Copies.Of(_piece));
+            d.Pieces.Insert(_index, _added ?? (_added = Copies.Of(_piece)));
             ch.Add(new EditChange(EditChangeKind.Added, _index));
         }
 
@@ -402,6 +403,7 @@ namespace MapEditor.Format.Editing
     public sealed class Paste : IEditCommand
     {
         private readonly List<PieceRef> _pieces;
+        private List<PieceRef> _added; // as AddPiece._added
         private int _start;
 
         public Paste(IEnumerable<PieceRef> pieces, Vec3 offset)
@@ -419,7 +421,7 @@ namespace MapEditor.Format.Editing
         {
             if (_pieces.Count == 0 || d.Pieces.Count + _pieces.Count > MapSerializer.MaxPieces) return;
             _start = d.Pieces.Count;
-            d.Pieces.AddRange(_pieces.Select(Copies.Of));
+            d.Pieces.AddRange(_added ?? (_added = _pieces.Select(Copies.Of).ToList()));
             ch.Add(new EditChange(EditChangeKind.Added, Range()));
         }
 
