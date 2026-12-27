@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using MapEditor.Format.Records;
 using Xunit;
 
@@ -107,6 +108,64 @@ namespace MapEditor.Format.Tests
             Assert.True(Medals.HasAuthorTime(d));
             d.Laps = 2;
             Assert.False(Medals.HasAuthorTime(d));
+        }
+
+        [Fact]
+        public void PersonalPath_IsIdAndLayoutHashInTheRecordsFolder()
+        {
+            var d = Doc();
+            Assert.Equal(Path.Combine("records", "a.b-" + LayoutHash.Of(d) + ".ghost.json"), RecordPaths.Personal("records", d));
+        }
+
+        [Theory]
+        [InlineData("m.ssmap.json", "m")]
+        [InlineData("a.b.SSMAP.JSON", "a.b")]
+        public void AuthorPath_SitsNextToTheMapFile(string file, string stem)
+        {
+            var d = Doc();
+            Assert.Equal(Path.Combine("maps", stem + "-" + LayoutHash.Of(d) + ".author.ghost"),
+                RecordPaths.Author(Path.Combine("maps", file), d));
+        }
+
+        [Fact]
+        public void AuthorPath_RejectsAFileThatIsNotAMap() =>
+            Assert.Throws<ArgumentException>(() => RecordPaths.Author("notes.txt", Doc()));
+
+        [Theory]
+        [InlineData("..\\evil")]
+        [InlineData("../evil")]
+        [InlineData("a/b/c")]
+        [InlineData("C:\\evil")]
+        [InlineData("abc\n")]
+        [InlineData("con.map")]
+        [InlineData("")]
+        [InlineData(null)]
+        public void PersonalPath_RejectsUnsafeIds(string id)
+        {
+            var d = Doc();
+            d.Id = id;
+            Assert.Throws<ArgumentException>(() => RecordPaths.Personal("records", d));
+        }
+
+        [Fact]
+        public void Scanner_IgnoresRecordAndAuthorGhosts()
+        {
+            var root = Directory.CreateTempSubdirectory("records-scan").FullName;
+            try
+            {
+                var maps = Directory.CreateDirectory(Path.Combine(root, "pkg", "maps")).FullName;
+                var d = Doc();
+                var map = Path.Combine(maps, "a.b.ssmap.json");
+                File.WriteAllText(map, "{}");
+                File.WriteAllText(RecordPaths.Personal(maps, d), "{}");
+                File.WriteAllText(RecordPaths.Author(map, d), "{}");
+
+                var list = MapFileScanner.EnumerateMapFiles(maps, root);
+
+                Assert.Equal(new[] { map }, list.UserFiles);
+                Assert.Equal(new[] { map }, list.PluginFiles);
+            }
+            finally { Directory.Delete(root, true); }
         }
     }
 }
