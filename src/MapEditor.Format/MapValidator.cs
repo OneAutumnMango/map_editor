@@ -94,8 +94,7 @@ namespace MapEditor.Format
             if (m.Finish == null) Add(r, "markers.finish", "Finish marker is required.", true);
             else ValidatePose(r, m.Finish, "markers.finish");
 
-            if (m.Podium == null) Add(r, "markers.podium", "Podium marker is missing.", false);
-            else ValidatePose(r, m.Podium, "markers.podium");
+            if (m.Podium != null) ValidatePose(r, m.Podium, "markers.podium"); // optional
 
             if (m.Checkpoints != null)
                 for (int i = 0; i < m.Checkpoints.Count; i++)

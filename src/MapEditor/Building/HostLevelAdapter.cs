@@ -260,6 +260,24 @@ namespace MapEditor.Building
             if ((t.position - pos).sqrMagnitude > 1e-8f || Quaternion.Angle(t.rotation, r) > 0.01f) { t.SetPositionAndRotation(pos, r); _markersApplied = true; }
         }
 
+        /// <summary>Takes back <see cref="PreviewFinish"/> for a map without a finish marker: hidden at the host's pose, as built.</summary>
+        public void UnpreviewFinish()
+        {
+            if (!_captured || !_finish.HasValue || !_finish.Value.T) return;
+            var t = _finish.Value.T;
+            if (!t.gameObject.activeSelf && !_finishDisarmed) return;
+            _finish.Value.Restore();
+            t.gameObject.SetActive(false);
+            ArmFinish();
+            _markersApplied = true;
+        }
+
+        /// <summary>Takes back <see cref="PreviewPodium"/> for a map without a podium marker.</summary>
+        public void UnpreviewPodium()
+        {
+            if (_captured) _end?.Restore();
+        }
+
         private void ArmFinish()
         {
             if (_finishDisarmed && _def && _def.finishLine) _def.finishLine.enabled = true;

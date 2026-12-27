@@ -114,8 +114,6 @@ namespace MapEditor.Editor.UI
             Label(r3, "Description");
             _description = UiKit.Input(r3, "Shown on Edit Map", OnDescription);
             _description.characterLimit = MapValidator.MaxDescriptionLength;
-            _description.richText = false; // untrusted text from shared maps
-            _description.textComponent.richText = false;
             _deathPlane = UiKit.Button(r3, "Death plane", () => WithCursor(c => c.DeathPlaneShown = !c.DeathPlaneShown), 120);
             UiKit.Button(r3, "Clear replay", () => EditorUiActions.Run(EditorUiActions.ClearTrail, "Clear replay"), 120);
         }

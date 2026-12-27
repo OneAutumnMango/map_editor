@@ -363,7 +363,9 @@ namespace MapEditor.Editor
             PreviewHostMarkers();
         }
 
-        // The level's start gate and finish structure follow the marker gizmos while editing (not only after a
+        private MapEditor.Building.HostLevelAdapter _previewed; // the build whose objects were last moved
+
+        // The level's start gate, finish structure and podium follow the marker gizmos while editing (not only after a
         // rebuild). The next build applies the document markers properly (spawns, checkpoints, death plane).
         private void PreviewHostMarkers()
         {
@@ -371,11 +373,26 @@ namespace MapEditor.Editor
             {
                 var a = MapEditor.Building.MapBuilder.LastAdapter;
                 if (a == null) return;
+                _previewed = a;
                 if (_startGizmo && _startGizmo.activeSelf) a.PreviewStart(_startGizmo.transform.position, _startGizmo.transform.rotation);
                 if (_finishGizmo && _finishGizmo.activeSelf) a.PreviewFinish(_finishGizmo.transform.position, _finishGizmo.transform.rotation);
+                else if (_finishGizmo) a.UnpreviewFinish();
                 if (_podiumGizmo && _podiumGizmo.activeSelf) a.PreviewPodium(_podiumGizmo.transform.position, _podiumGizmo.transform.rotation);
+                else if (_podiumGizmo) a.UnpreviewPodium();
             }
             catch (Exception e) { UI.UiKit.LogOnce("previewMarkers", $"[Editor] moving the start gate / finish with the markers failed (logged once): {e}"); }
+        }
+
+        // Closing (test drive, exit, another session) with a marker that was previewed but never placed.
+        private void Unpreview()
+        {
+            try
+            {
+                if (_previewed == null || _previewed != MapEditor.Building.MapBuilder.LastAdapter) return;
+                if (MarkerAt((int)MarkerKind.Finish) == null) _previewed.UnpreviewFinish();
+                if (MarkerAt((int)MarkerKind.Podium) == null) _previewed.UnpreviewPodium();
+            }
+            catch (Exception e) { UI.UiKit.LogOnce("unpreviewMarkers", $"[Editor] putting the finish / podium back failed (logged once): {e}"); }
         }
 
         private void UpdateHighlight()
@@ -2073,6 +2090,7 @@ namespace MapEditor.Editor
             try { EndSphere(); }
             catch (Exception e) { Plugin.Log.LogError($"[Editor] committing the sphere drag on dispose failed: {e}"); _sphereOn = false; }
             ReleaseDriven();
+            Unpreview();
             _scene.Synced -= OnSynced;
             CancelScaleDrag();
             CancelBox();

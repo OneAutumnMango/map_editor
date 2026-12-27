@@ -157,6 +157,7 @@ namespace MapEditor.Editor.UI
             var t = rt.gameObject.AddComponent<TextMeshProUGUI>();
             var f = Font;
             if (f) t.font = f;
+            t.richText = false; // names from shared maps end up in labels and toasts; markup is opt-in
             t.text = text;
             t.fontSize = size;
             t.alignment = align;
@@ -216,6 +217,7 @@ namespace MapEditor.Editor.UI
             f.textComponent = txt;
             f.placeholder = ph;
             f.targetGraphic = bg;
+            f.richText = false;
             f.contentType = type;
             f.caretColor = Accent;
             f.customCaretColor = true;
@@ -254,6 +256,7 @@ namespace MapEditor.Editor.UI
             foreach (var t in go.GetComponentsInChildren<TMP_Text>(true))
             {
                 if (f) t.font = f;
+                t.richText = false; // the item template too: options hold map names
                 t.color = TextColor;
                 t.fontSize = 16;
             }

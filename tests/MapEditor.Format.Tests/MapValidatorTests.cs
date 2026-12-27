@@ -54,12 +54,12 @@ namespace MapEditor.Format.Tests
         }
 
         [Fact]
-        public void MissingPodium_Warning()
+        public void MissingPodium_NoIssue()
         {
             var d = Good(); d.Markers.Podium = null;
             var r = MapValidator.Validate(d);
             Assert.True(r.IsValid);
-            Assert.True(Has(r, "markers.podium", false));
+            Assert.False(Has(r, "markers.podium", false));
         }
 
         [Fact]
