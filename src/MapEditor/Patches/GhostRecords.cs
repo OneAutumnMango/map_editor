@@ -41,6 +41,7 @@ namespace MapEditor.Patches
             _authorFile = RecordPaths.Author(mapFile, d);
             _authorLayout = LayoutHash.Of(d);
             _onFinished = onFinished ?? (_ => { });
+            _loaded = null; // the next countdown reloads, also for a second validation of the same layout
         }
 
         public static void CancelValidation()
@@ -96,10 +97,19 @@ namespace MapEditor.Patches
                     }
                     path = _authorFile;
                 }
+                else if (Key(doc) != _loaded)
+                {
+                    // The run was not raced against this map's record (the level was rebuilt mid-run).
+                    Plugin.Log.LogInfo("[Records] the map changed during the run: not saved");
+                    return notSaved;
+                }
                 else path = RecordFile(doc);
                 if (path == null) return notSaved;
 
                 var ghost = PlayerGhostUtils.CreateGhost(player, contents);
+                // The game compared with the ghost in memory: never replace a faster record on disk.
+                var best = onFinished == null ? Read(path).finishTime : 0;
+                if (best != 0 && best <= ghost.finishTime) return notSaved;
                 MapFileRules.WriteAtomic(path, JsonUtility.ToJson(ghost));
                 Plugin.Log.LogInfo($"[Records] saved {path} ({ghost.finishTime} ms)");
                 if (onFinished != null)
@@ -149,29 +159,45 @@ namespace MapEditor.Patches
         {
             private static bool Prefix(GameModeStateMachineTimeTrial __instance)
             {
+                var custom = false;
                 try
                 {
+                    _loaded = null;
+                    custom = InitLevelPatch.BuiltDoc != null;
+                    if (!custom) return true;
+                    // No ghost until the map's files are read: a failure must not leave the stock ones.
+                    GameGhost.SetValue(__instance, default(PlayerGhostUtils.PlayerGhost));
+                    PlayerGhost.SetValue(__instance, default(PlayerGhostUtils.PlayerGhost));
+                    GameReady.SetValue(__instance, true);
+                    PlayerReady.SetValue(__instance, true);
+
                     var doc = Driven();
                     _loaded = Key(doc);
-                    if (doc == null) return true;
-
                     var author = Read(AuthorFile(doc));
                     // Recorded under the host's name, which would dress the car in the stock level's unlock reward.
                     author.levelName = doc.Id;
-                    // Validating: no personal best, or a slower run than it would never reach Save.
-                    var personal = _onFinished != null ? default : Read(RecordFile(doc));
-
                     GameGhost.SetValue(__instance, author);
-                    PlayerGhost.SetValue(__instance, personal);
-                    GameReady.SetValue(__instance, true);
-                    PlayerReady.SetValue(__instance, true);
+                    // Validating: no personal best, or a slower run than it would never reach Save.
+                    if (_onFinished == null) PlayerGhost.SetValue(__instance, Read(RecordFile(doc)));
                     return false;
                 }
                 catch (Exception e)
                 {
                     LogOnce("load", $"[Records] loading the map's ghosts failed (logged once): {e}");
-                    return true;
+                    // Without the fields the time trial would wait forever on a skipped load.
+                    return !custom || GameReady == null || PlayerReady == null;
                 }
+            }
+        }
+
+        // Leaving the race ends a validation: a later run must not be taken as the author run.
+        [HarmonyPatch(typeof(GameModeStateMachineTimeTrial), nameof(GameModeStateMachineTimeTrial.CleanUp))]
+        private static class CleanUpPatch
+        {
+            private static void Postfix()
+            {
+                CancelValidation();
+                _loaded = null;
             }
         }
 
