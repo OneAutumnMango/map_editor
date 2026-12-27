@@ -693,6 +693,7 @@ namespace MapEditor.Editor
         public void Exit()
         {
             if (Mode == EditorMode.Off && !_entered) return;
+            GhostRecords.CancelValidation();
             Step("drag", () => Placement?.FinishDrag()); // commit a sphere drag before the dirty check below
             // A clean session gives the level back to the level select (the next rebuild then drops the session);
             // unsaved edits keep the editor's build until saved, discarded or the level reloads.

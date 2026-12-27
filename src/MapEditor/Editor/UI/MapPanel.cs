@@ -20,7 +20,7 @@ namespace MapEditor.Editor.UI
     /// </summary>
     public static class EditorUiActions
     {
-        public static Action New, Save, SaveAs, TestDrive, ClearTrail, Exit;
+        public static Action New, Save, SaveAs, TestDrive, Validate, ClearTrail, Exit;
         public static Action<MapEntry> Load;
         public static Action<Level> ChangeScenery;
 
@@ -34,7 +34,7 @@ namespace MapEditor.Editor.UI
     /// <summary>
     /// Top panel: name, id (auto from the name via <see cref="MapIds"/> until edited by hand), author, version and
     /// death depth (each committed as one <see cref="SetMeta"/>), a dirty marker; New, Load (maps for this host),
-    /// Scenery (the host level), Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive.
+    /// Scenery (the host level), Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive, Validate.
     /// </summary>
     public sealed class MapPanel
     {
@@ -102,6 +102,7 @@ namespace MapEditor.Editor.UI
             UiKit.Button(r2, "Clear replay", () => EditorUiActions.Run(EditorUiActions.ClearTrail, "Clear replay"), 120);
             var test = UiKit.Button(r2, "Test drive", () => EditorUiActions.Run(EditorUiActions.TestDrive, "Test drive"), 120);
             ((Image)test.targetGraphic).color = new Color(0.16f, 0.45f, 0.25f, 1f);
+            UiKit.Button(r2, "Validate", () => EditorUiActions.Run(EditorUiActions.Validate, "Validate"), 90);
         }
 
         private static void Label(Transform row, string text)

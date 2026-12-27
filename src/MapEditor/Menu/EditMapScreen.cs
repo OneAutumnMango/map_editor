@@ -5,6 +5,7 @@ using Game.Levels;
 using MapEditor.Discovery;
 using MapEditor.Editor.UI;
 using MapEditor.Format;
+using MapEditor.Format.Records;
 using Menus;
 using TMPro;
 using UI;
@@ -290,7 +291,7 @@ namespace MapEditor.Menu
             if (!IsOpen) return;
             var doc = entry.Doc;
             if (_title) _title.text = NameOf(entry);
-            if (_subtitle) _subtitle.text = $"{doc.Pieces?.Count ?? 0} pieces · scenery {doc.Host}" + (entry.Unfinished ? " · unfinished" : "");
+            if (_subtitle) _subtitle.text = $"{doc.Pieces?.Count ?? 0} pieces · scenery {doc.Host}" + (entry.Unfinished ? " · unfinished" : "") + MedalTimes(doc);
             SetPreview(MapPreview.Get(entry));
             if (_selectingHovered) return;
 
@@ -307,6 +308,13 @@ namespace MapEditor.Menu
                 return;
             }
             ScrollIntoView((RectTransform)row.transform); // keyboard or gamepad navigation
+        }
+
+        private static string MedalTimes(MapDocument doc)
+        {
+            if (!Medals.HasAuthorTime(doc)) return "";
+            var (gold, silver, bronze) = Medals.For(doc.AuthorTimeMs);
+            return $"\nAuthor {Medals.Format(doc.AuthorTimeMs)} · Gold {Medals.Format(gold)} · Silver {Medals.Format(silver)} · Bronze {Medals.Format(bronze)}";
         }
 
         /// <summary>Scrolls the least needed to show <paramref name="row"/> whole.</summary>

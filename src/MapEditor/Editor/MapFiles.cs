@@ -32,6 +32,7 @@ namespace MapEditor.Editor
             EditorUiActions.Save = () => Save(saveAs: false);
             EditorUiActions.SaveAs = () => Save(saveAs: true);
             EditorUiActions.TestDrive = () => _ctrl.Defer("Test drive", () => _ctrl.Drive.Start(fromCursor: false));
+            EditorUiActions.Validate = () => _ctrl.Defer("Validate", Validate);
             EditorUiActions.ClearTrail = () => _ctrl.Drive.ClearTrail();
             EditorUiActions.Exit = () => _ctrl.Defer("Exit", () => _ctrl.ExitToMainMenu());
             EditorUiActions.ChangeScenery = level => _ctrl.Defer("Scenery", () => ChangeScenery(level));
@@ -105,10 +106,16 @@ namespace MapEditor.Editor
 
         // ------------------------------------------------------------ save
 
-        public void Save(bool saveAs)
+        private void Validate()
+        {
+            if (!_ctrl.Drive.Validate(out var refusal)) Toast.Show($"Can't validate: {refusal}", 5);
+        }
+
+        /// <summary>False when nothing was written. <paramref name="validated"/>: also during the test drive that validated the map.</summary>
+        public bool Save(bool saveAs, bool validated = false)
         {
             var s = _ctrl.Session;
-            if (_ctrl.Mode != EditorMode.Editing || s == null) return;
+            if (s == null || !(_ctrl.Mode == EditorMode.Editing || (validated && _ctrl.Mode == EditorMode.TestDrive))) return false;
             var repo = MapRepository.Instance;
             string userDir = MapRepository.UserMapsDir;
             Func<string, string> repoPath = id => repo != null && repo.TryGet(id, out var e) ? e.FilePath : null;
@@ -123,7 +130,7 @@ namespace MapEditor.Editor
                 origin = null; // a new file
             }
 
-            if (string.IsNullOrWhiteSpace(doc.Name)) { Toast.Show("Can't save: the map needs a name", 5); return; }
+            if (string.IsNullOrWhiteSpace(doc.Name)) { Toast.Show("Can't save: the map needs a name", 5); return false; }
 
             // Everything is checked before the document changes: Save As applies its new id only once accepted.
             var v = MapValidator.Validate(doc, HostExists());
@@ -132,11 +139,11 @@ namespace MapEditor.Editor
             {
                 Toast.Show("Can't save: " + string.Join("; ", errors.Take(2).Select(Friendly)) + (errors.Count > 2 ? $" (+{errors.Count - 2} more)" : ""), 6);
                 foreach (var e in errors) Plugin.Log.LogWarning($"[Editor] save refused: {e}");
-                return;
+                return false;
             }
 
             var refused = MapFileRules.CheckSaveTarget(id, userDir, origin, repoPath, File.Exists, out var target);
-            if (refused != null) { Toast.Show("Can't save: " + refused, 6); return; }
+            if (refused != null) { Toast.Show("Can't save: " + refused, 6); return false; }
 
             // Write a copy carrying the new id (and the build stamp); the edited document changes only after the
             // write succeeded, so a failed save leaves it exactly as it was.
@@ -154,7 +161,7 @@ namespace MapEditor.Editor
             {
                 Plugin.Log.LogError($"[Editor] saving '{id}' to {target} failed: {e}");
                 Toast.Show($"Can't save: {e.Message}", 6);
-                return;
+                return false;
             }
             if (id != doc.Id)
             {
@@ -180,6 +187,7 @@ namespace MapEditor.Editor
                 Toast.Show("Saved (unfinished: no finish marker, not playable yet)", 5);
             else
                 Toast.Show($"Saved '{doc.Name}' to {file}. Play it from the Time Trial or Classic level select", 6);
+            return true;
         }
 
         // ------------------------------------------------------------ helpers

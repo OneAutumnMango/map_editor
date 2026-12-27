@@ -15,7 +15,7 @@ namespace MapEditor.Patches
         private static void Prefix(SphereCarController __instance, out int? __state)
         {
             __state = null;
-            if (!TestDrive.Running || !Plugin.TestDriveInfiniteJumps.Value) return;
+            if (!TestDrive.Running || GhostRecords.Validating || !Plugin.TestDriveInfiniteJumps.Value) return;
             var player = EditorController.Instance.Player;
             if (!player || player.controller != __instance) return;
             __state = __instance.maxAirJumps;

@@ -4,8 +4,10 @@ using Game;
 using Game.Levels;
 using HarmonyLib;
 using MapEditor.Building;
+using MapEditor.Discovery;
 using MapEditor.Format;
 using MapEditor.Format.Editing;
+using MapEditor.Format.Records;
 using MapEditor.Patches;
 using Player;
 using UnityEngine;
@@ -46,25 +48,8 @@ namespace MapEditor.Editor
             if (c.Mode != EditorMode.Editing || c.Session == null || !c.Player) return;
             var doc = c.Session.Doc;
 
-            string refuse = FinishedRunReason(c.Player);
-            if (refuse == null && doc.Pieces.Count == 0) refuse = "place at least one piece first";
-            else if (refuse == null && (doc.Markers?.Start == null || doc.Markers.Finish == null))
-                refuse = "set the Start and Finish markers first (Mode: Start / Finish); the game needs both";
-            else if (refuse == null && !InitLevelPatch.IsHostLevel(doc.Host, LiveScene.LevelDef()))
-                refuse = $"the map is for level '{doc.Host}', not this one";
             MapDocument snap = null;
-            if (refuse == null)
-            {
-                c.Placement?.FinishDrag(); // a sphere drag in progress is committed before the snapshot
-                try
-                {
-                    snap = MapFileRules.Snapshot(doc);
-                    var v = MapValidator.Validate(snap);
-                    foreach (var issue in v.Issues)
-                        if (issue.IsError) { refuse = $"{issue.Path}: {issue.Message}"; break; }
-                }
-                catch (MapFormatException e) { refuse = e.Message; }
-            }
+            string refuse = FinishedRunReason(c.Player) ?? CheckMap(doc, out snap);
             if (refuse != null)
             {
                 UI.Toast.Show($"Can't test drive: {refuse}", 5);
@@ -90,20 +75,8 @@ namespace MapEditor.Editor
                 rot = HostLevelAdapter.ToQuat(snap.Markers.Start.Rot);
             }
 
-            c.SuspendForTestDrive();
-            InitLevelPatch.SetEditorMap(snap);
-            try
+            if (!Build(snap))
             {
-                LevelManager.InitLevel(); // prefix: UndoLast + Build(snap); then Init; postfix: live scene re-attach
-            }
-            catch (Exception e)
-            {
-                Plugin.Log.LogError($"[Editor] test drive rebuild failed: {e}");
-            }
-            if (!ReferenceEquals(InitLevelPatch.BuiltDoc, snap))
-            {
-                // The build failed (the log says why) and the level is stock again: keep it so, and go back.
-                InitLevelPatch.SetEditorMap(null);
                 UI.Toast.Show("Test drive: the map could not be built (see LogOutput.log); back to the editor", 6);
                 c.ResumeEditing();
                 return;
@@ -118,11 +91,133 @@ namespace MapEditor.Editor
         }
 
         /// <summary>
+        /// The author run (Map panel's Validate): builds as a test drive does, then restarts the round through the
+        /// game's death path for a fresh countdown. The run is not marked forbidden and has no cheats; finishing it
+        /// writes the author ghost, sets the map's author time and saves. The test-drive key cancels.
+        /// </summary>
+        public bool Validate(out string refusal)
+        {
+            var c = _ctrl;
+            MapDocument snap = null;
+            if (c.Mode != EditorMode.Editing || c.Session == null || !c.Player) refusal = "the editor is not editing";
+            else refusal = FinishedRunReason(c.Player) ?? RaceReason(c.Player) ?? CheckMap(c.Session.Doc, out snap) ?? UnsavedReason();
+            if (refusal != null) return false;
+
+            _recap.Clear();
+            var doc = c.Session.Doc;
+            if (!Build(snap))
+            {
+                c.ResumeEditing();
+                refusal = "the map could not be built (see LogOutput.log)";
+                return false;
+            }
+            try
+            {
+                ResetRaceObjects();
+                // A rewind spot set before would turn the game's reset into a rewind, which forbids the run.
+                TimeTrial()?.ToggleRewindSpot(c.Player, false);
+                PlaceCar(c.Player, HostLevelAdapter.ToVec(snap.Markers.Start.Pos), HostLevelAdapter.ToQuat(snap.Markers.Start.Rot));
+                GhostRecords.BeginValidation(doc, c.SessionFile, ms => Validated(doc, ms));
+                c.Player.Die(bypassLives: true);
+                if (!c.Player.isDead.Value) throw new InvalidOperationException("the round could not be restarted");
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Editor] starting validation failed: {e}");
+                GhostRecords.CancelValidation();
+                c.ResumeEditing();
+                refusal = e.Message;
+                return false;
+            }
+            _recap.BeginCapture(c.Player);
+            UI.Toast.Show($"Validating: drive from the start to the finish. {Plugin.EditorTestDriveKey.Value} cancels", 5);
+            Plugin.Log.LogInfo($"[Editor] validating '{doc.Id}'");
+            return true;
+        }
+
+        // Runs inside the game's ScoreBoard state: the save (with its rescan) waits for the next editor frame.
+        private void Validated(MapDocument doc, int ms)
+        {
+            doc.AuthorTimeMs = ms;
+            doc.AuthorLayout = LayoutHash.Of(doc);
+            _ctrl.Defer("Saving the author time", () =>
+            {
+                bool saved = _ctrl.Files.Save(saveAs: false, validated: true);
+                UI.Toast.Show(saved ? $"Validated: author time {Medals.Format(ms)}"
+                    : $"Author time {Medals.Format(ms)}, but the map was not saved: go back to the editor and press Save", 8);
+            });
+        }
+
+        /// <summary>Why the map cannot be driven, or null with the snapshot to build.</summary>
+        private string CheckMap(MapDocument doc, out MapDocument snap)
+        {
+            snap = null;
+            if (doc.Pieces.Count == 0) return "place at least one piece first";
+            if (doc.Markers?.Start == null || doc.Markers.Finish == null)
+                return "set the Start and Finish markers first (Mode: Start / Finish); the game needs both";
+            if (!InitLevelPatch.IsHostLevel(doc.Host, LiveScene.LevelDef())) return $"the map is for level '{doc.Host}', not this one";
+            _ctrl.Placement?.FinishDrag(); // a sphere drag in progress is committed before the snapshot
+            try
+            {
+                snap = MapFileRules.Snapshot(doc);
+                foreach (var issue in MapValidator.Validate(snap).Issues)
+                    if (issue.IsError) return $"{issue.Path}: {issue.Message}";
+            }
+            catch (MapFormatException e) { return e.Message; }
+            return null;
+        }
+
+        // The restart is a death in a time trial's Racing state (PlayerData.Die does nothing otherwise).
+        private static string RaceReason(Player.PlayerData player)
+        {
+            if (TimeTrial() == null) return "validating needs a Time Trial race";
+            if (GameManager.instance.networkVariables.state.Value != GameManager.GameState.Racing) return "wait for the countdown to finish";
+            return player.isDead.Value ? "the car is dead (wait for the respawn)" : null;
+        }
+
+        // The author time is saved into the map's own file, and the author ghost goes next to it.
+        private string UnsavedReason()
+        {
+            var s = _ctrl.Session;
+            var file = _ctrl.SessionFile;
+            if (s.Dirty || file == null || !System.IO.File.Exists(file)) return "save first";
+            var repo = MapRepository.Instance;
+            if (repo == null || !repo.TryGet(s.Doc.Id, out var entry) || !MapFileRules.SamePath(entry.FilePath, file)) return "save first";
+            return MapFileRules.CheckSaveTarget(s.Doc.Id, MapRepository.UserMapsDir, file, _ => file, System.IO.File.Exists, out var target) != null
+                || !MapFileRules.SamePath(target, file) ? "this map is not in your maps folder: use Save As first" : null;
+        }
+
+        private static Game.GameMode.GameModeStateMachineTimeTrial TimeTrial()
+        {
+            var gm = GameManager.instance;
+            return gm && gm.networkVariables && gm.currentGameMode ? gm.currentGameMode.stateMachine as Game.GameMode.GameModeStateMachineTimeTrial : null;
+        }
+
+        // Leaves Editing and rebuilds the level with the snapshot. False: the level is stock again (the log says why).
+        private bool Build(MapDocument snap)
+        {
+            _ctrl.SuspendForTestDrive();
+            InitLevelPatch.SetEditorMap(snap);
+            try
+            {
+                LevelManager.InitLevel(); // prefix: UndoLast + Build(snap); then Init; postfix: live scene re-attach
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Editor] test drive rebuild failed: {e}");
+            }
+            if (ReferenceEquals(InitLevelPatch.BuiltDoc, snap)) return true;
+            InitLevelPatch.SetEditorMap(null);
+            return false;
+        }
+
+        /// <summary>
         /// R while test driving: the car goes back to the Start marker with the race objects, checkpoints, timer and
         /// replay as a fresh test drive from the start has them. The level is not rebuilt.
         /// </summary>
         public void Restart()
         {
+            if (GhostRecords.Validating) return;
             var c = _ctrl;
             var start = c.Session?.Doc.Markers?.Start;
             string refuse = c.Mode != EditorMode.TestDrive || start == null || !c.Player ? "not test driving" : FinishedRunReason(c.Player);
@@ -145,6 +240,8 @@ namespace MapEditor.Editor
         public void Stop()
         {
             if (_ctrl.Mode != EditorMode.TestDrive) return;
+            bool cancelled = GhostRecords.Validating;
+            GhostRecords.CancelValidation();
             _recap.EndCapture(_ctrl.Player);
             _ctrl.ResumeEditing();
             if (_ctrl.Mode != EditorMode.Editing) return;
@@ -152,6 +249,7 @@ namespace MapEditor.Editor
                 UI.Toast.Show($"Replay of your run: the ghost car loops it. Press {ResetGhostsKey()} to restart it near the cursor, Backspace clears it", 6);
             else if (!_recap.HasRun)
                 UI.Toast.Show("No replay: the car did not record a run (drive after the countdown)", 4);
+            if (cancelled) UI.Toast.Show("Validation cancelled", 4);
         }
 
         /// <summary>
@@ -201,8 +299,9 @@ namespace MapEditor.Editor
                 if (kb.iKey.wasPressedThisFrame) ToggleInfiniteJumps();
                 if (kb.oKey.wasPressedThisFrame) ToggleInfiniteDashes();
             }
-            TopUpDashes();
             _recap.Tick(_ctrl.Player);
+            if (GhostRecords.Validating) return;
+            TopUpDashes();
             KeepRunForbidden();
         }
 
@@ -214,6 +313,7 @@ namespace MapEditor.Editor
 
         private static void Toggle(BepInEx.Configuration.ConfigEntry<bool> entry, string name)
         {
+            if (GhostRecords.Validating) return;
             entry.Value = !entry.Value;
             UI.Toast.Show($"{name} {(entry.Value ? "on" : "off")}", 2);
         }
@@ -233,6 +333,7 @@ namespace MapEditor.Editor
         /// </summary>
         public void LateTick()
         {
+            if (GhostRecords.Validating) return;
             try
             {
                 var gm = GameManager.instance;

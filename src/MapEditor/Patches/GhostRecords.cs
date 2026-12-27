@@ -44,6 +44,9 @@ namespace MapEditor.Patches
             _loaded = null; // the next countdown reloads, also for a second validation of the same layout
         }
 
+        /// <summary>The next finished run is an author run: no cheats, restarts or forbidding.</summary>
+        internal static bool Validating => _onFinished != null;
+
         public static void CancelValidation()
         {
             _authorFile = _authorLayout = null;
@@ -187,6 +190,32 @@ namespace MapEditor.Patches
                     // Without the fields the time trial would wait forever on a skipped load.
                     return !custom || GameReady == null || PlayerReady == null;
                 }
+            }
+        }
+
+        private static readonly System.Reflection.FieldInfo UsedRewindSpot = Field("_hasUsedRewindSpot");
+
+        // Every finish, not only the personal bests that reach Save. A rewound or test-driven run earns nothing.
+        [HarmonyPatch(typeof(PlayerData), nameof(PlayerData.FinishRace))]
+        private static class MedalPatch
+        {
+            private static void Prefix(PlayerData __instance, out bool __state) => __state = __instance.finishedRace.Value;
+
+            private static void Postfix(PlayerData __instance, bool __state)
+            {
+                try
+                {
+                    // Not finished by this call (a missed checkpoint returns early).
+                    if (__state || !__instance.finishedRace.Value || !__instance.IsOwner || Validating) return;
+                    var gm = GameManager.instance;
+                    var sm = gm && gm.currentGameMode ? gm.currentGameMode.stateMachine as GameModeStateMachineTimeTrial : null;
+                    var doc = Driven();
+                    if (sm == null || doc == null || (bool)UsedRewindSpot.GetValue(sm) || !Medals.HasAuthorTime(doc)) return;
+                    var ms = __instance.finishedRaceTime.Value - __instance.startedRaceTimeMs.Value;
+                    var text = Medals.Describe((int)Math.Min(ms, int.MaxValue), doc.AuthorTimeMs);
+                    if (text != null) MapEditor.Editor.UI.Toast.Show(text, 6);
+                }
+                catch (Exception e) { LogOnce("medal", $"[Records] the medal toast failed (logged once): {e}"); }
             }
         }
 

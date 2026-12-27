@@ -98,6 +98,14 @@ namespace MapEditor.Format.Tests
         [Fact]
         public void Earned_WithoutAuthorTime_IsNone() => Assert.Equal(Medal.None, Medals.Earned(1000, 0));
 
+        [Theory]
+        [InlineData(60000, "Author medal (1:00.000)")]
+        [InlineData(64000, "Gold medal (1:04.000)")]
+        [InlineData(70000, "Silver medal (1:13.000)")]
+        [InlineData(80000, "Bronze medal (1:31.000)")]
+        [InlineData(91001, null)]
+        public void Describe_NamesTheMedalAndItsTime(int runMs, string expected) => Assert.Equal(expected, Medals.Describe(runMs, 60000));
+
         [Fact]
         public void HasAuthorTime_NeedsTimeAndMatchingLayout()
         {
