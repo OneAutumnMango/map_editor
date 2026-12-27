@@ -5,17 +5,18 @@ using System.Linq;
 namespace MapEditor.Format.Editing
 {
     /// <summary>The map markers the selection can hold besides pieces.</summary>
-    public enum MarkerKind { Start, Finish }
+    public enum MarkerKind { Start, Finish, Podium }
 
     /// <summary>
-    /// The selected pieces of an <see cref="EditSession"/>, by index, and the selected Start / Finish markers. The
+    /// The selected pieces of an <see cref="EditSession"/>, by index, and the selected Start / Finish / Podium markers. The
     /// primary is the piece added last. Out-of-range indexes and markers the map does not have are ignored; inserts
     /// and removals keep the selection on its pieces.
     /// </summary>
     public sealed class Selection
     {
         // Reserved entries of _order for the markers; piece indexes are never negative.
-        private const int StartEntry = -1, FinishEntry = -2;
+        private const int StartEntry = -1, FinishEntry = -2, PodiumEntry = -3;
+        private static readonly MarkerKind[] AllMarkers = { MarkerKind.Start, MarkerKind.Finish, MarkerKind.Podium };
 
         private readonly Func<int> _pieceCount;
         private readonly Func<MarkerKind, bool> _hasMarker;
@@ -54,15 +55,12 @@ namespace MapEditor.Format.Editing
         /// <summary>Everything selected: pieces and markers.</summary>
         public int Total => _order.Count;
 
-        /// <summary>The selected markers, Start before Finish (a snapshot).</summary>
+        /// <summary>The selected markers: Start, Finish, Podium (a snapshot).</summary>
         public IReadOnlyList<MarkerKind> Markers
         {
             get
             {
-                var list = new List<MarkerKind>(2);
-                if (_order.Contains(StartEntry)) list.Add(MarkerKind.Start);
-                if (_order.Contains(FinishEntry)) list.Add(MarkerKind.Finish);
-                return list;
+                return AllMarkers.Where(Contains).ToList();
             }
         }
 
@@ -116,8 +114,7 @@ namespace MapEditor.Format.Editing
         public void SelectAll()
         {
             var want = new List<int>();
-            if (_hasMarker(MarkerKind.Start)) want.Add(StartEntry);
-            if (_hasMarker(MarkerKind.Finish)) want.Add(FinishEntry);
+            foreach (var m in AllMarkers) if (_hasMarker(m)) want.Add(Entry(m));
             int n = _pieceCount();
             for (int i = 0; i < n; i++) want.Add(i);
             if (want.SequenceEqual(_order)) return;
@@ -178,7 +175,7 @@ namespace MapEditor.Format.Editing
             }
             else if (change.Kind == EditChangeKind.MarkersChanged || change.Kind == EditChangeKind.Reset)
             {
-                foreach (var m in new[] { MarkerKind.Start, MarkerKind.Finish })
+                foreach (var m in AllMarkers)
                     if (!_hasMarker(m) && _order.Remove(Entry(m))) moved = true;
             }
             return moved;
@@ -198,8 +195,8 @@ namespace MapEditor.Format.Editing
             Notify();
         }
 
-        private static int Entry(MarkerKind m) => m == MarkerKind.Start ? StartEntry : FinishEntry;
-        private static MarkerKind KindOf(int e) => e == StartEntry ? MarkerKind.Start : MarkerKind.Finish;
+        private static int Entry(MarkerKind m) => m == MarkerKind.Start ? StartEntry : m == MarkerKind.Finish ? FinishEntry : PodiumEntry;
+        private static MarkerKind KindOf(int e) => e == StartEntry ? MarkerKind.Start : e == FinishEntry ? MarkerKind.Finish : MarkerKind.Podium;
 
         private bool InRange(int i) => i >= 0 && i < _pieceCount();
     }

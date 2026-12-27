@@ -263,7 +263,7 @@ namespace MapEditor.Building
             return null;
         }
 
-        private static Bounds? WorldBounds(GameObject go)
+        internal static Bounds? WorldBounds(GameObject go)
         {
             Bounds? b = null;
             foreach (var r in go.GetComponentsInChildren<Renderer>())

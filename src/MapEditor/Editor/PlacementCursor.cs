@@ -16,7 +16,7 @@ using Pose = MapEditor.Format.Pose;
 
 namespace MapEditor.Editor
 {
-    public enum CursorMode { Place, Select, Scale, MarkerStart, MarkerFinish }
+    public enum CursorMode { Place, Select, Scale, MarkerStart, MarkerFinish, MarkerPodium }
 
     /// <summary>The game's <c>ObstacleSpeedMode</c>: move 1 / 8 / 30 m/s, world-Y turn 5 / 20 / 50 (× 5) °/s.</summary>
     public enum CursorSpeed { Slow, Standard, Fast }
@@ -37,7 +37,7 @@ namespace MapEditor.Editor
     /// merged <see cref="Batch"/>es of them, about the pivot at the centre of their world bounds.</item>
     /// <item><b>Scale</b> (B, E8): as Select with one piece, plus the <see cref="ScaleGizmo"/> handles; dragging one scales the
     /// piece along that local axis about its centre (one <see cref="SetTransform"/> per drag).</item>
-    /// <item><b>MarkerStart / MarkerFinish</b>: the cursor drives that marker's gizmo; a press of place commits <see cref="SetMarkers"/>.</item>
+    /// <item><b>MarkerStart / MarkerFinish / MarkerPodium</b>: the cursor drives that marker's gizmo; a press of place commits <see cref="SetMarkers"/>.</item>
     /// </list>
     /// R / Shift+R / Alt+R: 90° yaw / pitch / roll. H / J / K: mirror X / Y / Z (the held piece, one selected piece in
     /// its local axes, or several across a world plane through their centre). G (hold): anchor snap. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+R (repeat step) / Ctrl+Z / Ctrl+Y go through the session. P: eyedropper.
@@ -150,14 +150,15 @@ namespace MapEditor.Editor
         private Vector3 _liveShownPos;
         private Quaternion _liveShownRot;
         private readonly List<GameObject> _highlightObjects = new List<GameObject>();
-        // Selected Start / Finish markers driven with the selection (index 0 Start, 1 Finish). They follow the primary
+        // Selected markers driven with the selection (index = (int)MarkerKind). They follow the primary
         // as the other members do (yaw only, committed by SetMarkers); with no piece selected the last selected
         // marker is the primary (_primaryMarker) and _drivenIndex is -1.
-        private readonly bool[] _markerDriven = new bool[2];
-        private readonly Vector3[] _markerStartPos = new Vector3[2], _markerLastPos = new Vector3[2];
-        private readonly Quaternion[] _markerStartRot = new Quaternion[2], _markerLastRot = new Quaternion[2];
+        private const int MarkerCount = 3;
+        private readonly bool[] _markerDriven = new bool[MarkerCount];
+        private readonly Vector3[] _markerStartPos = new Vector3[MarkerCount], _markerLastPos = new Vector3[MarkerCount];
+        private readonly Quaternion[] _markerStartRot = new Quaternion[MarkerCount], _markerLastRot = new Quaternion[MarkerCount];
         private int _primaryMarker = -1;
-        private int DrivenMarkerCount => (_markerDriven[0] ? 1 : 0) + (_markerDriven[1] ? 1 : 0);
+        private int DrivenMarkerCount => _markerDriven.Count(d => d);
         private bool Group => _drivenSet.Length + DrivenMarkerCount > 1;
 
         private GameObject _ghost;
@@ -165,7 +166,11 @@ namespace MapEditor.Editor
         private bool _ghostInvalid;
         private Material _validMat, _invalidMat;
         private readonly List<Material> _ownedMats = new List<Material>();
-        private GameObject _startGizmo, _finishGizmo;
+        private GameObject _startGizmo, _finishGizmo, _podiumGizmo;
+        private static bool IsMarkerMode(CursorMode m) => m >= CursorMode.MarkerStart;
+        private static MarkerKind KindOf(CursorMode m) => (MarkerKind)(m - CursorMode.MarkerStart);
+        private static string NameOf(int m) => ((MarkerKind)m).ToString().ToLowerInvariant();
+        private GameObject Gizmo(int m) => m == 0 ? _startGizmo : m == 1 ? _finishGizmo : _podiumGizmo;
         private static readonly HashSet<string> Logged = new HashSet<string>();
 
         public PlacementCursor(EditSession session, LiveScene scene, Picker picker, EditorInput input, EditorCamera camera,
@@ -244,9 +249,9 @@ namespace MapEditor.Editor
                 _anchored = false;
                 _anchorLive = false;
                 if (value != CursorMode.Scale) _gizmo.Hide();
-                if (value == CursorMode.MarkerStart || value == CursorMode.MarkerFinish)
+                if (IsMarkerMode(value))
                 {
-                    var p = value == CursorMode.MarkerStart ? _s.Doc.Markers?.Start : _s.Doc.Markers?.Finish;
+                    var p = MarkerAt((int)KindOf(value));
                     // Only a switch by the user takes the camera to the marker; a restore (test drive, session change) keeps it.
                     if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), keepCamera: _restoring);
                 }
@@ -307,6 +312,7 @@ namespace MapEditor.Editor
             if (_in.GridSmaller) StepGridSize(-1);
             if (_in.GridBigger) StepGridSize(1);
             Shortcuts();
+            UpdateDeathPlane(dt);
             if (_in.SpeedCyclePressed)
             {
                 Speed = Speed == CursorSpeed.Slow ? CursorSpeed.Standard : Speed == CursorSpeed.Standard ? CursorSpeed.Fast : CursorSpeed.Slow;
@@ -367,6 +373,7 @@ namespace MapEditor.Editor
                 if (a == null) return;
                 if (_startGizmo && _startGizmo.activeSelf) a.PreviewStart(_startGizmo.transform.position, _startGizmo.transform.rotation);
                 if (_finishGizmo && _finishGizmo.activeSelf) a.PreviewFinish(_finishGizmo.transform.position, _finishGizmo.transform.rotation);
+                if (_podiumGizmo && _podiumGizmo.activeSelf) a.PreviewPodium(_podiumGizmo.transform.position, _podiumGizmo.transform.rotation);
             }
             catch (Exception e) { UI.UiKit.LogOnce("previewMarkers", $"[Editor] moving the start gate / finish with the markers failed (logged once): {e}"); }
         }
@@ -379,7 +386,7 @@ namespace MapEditor.Editor
                     if (i < _scene.Count) _highlightObjects.Add(_scene.Get(i));
             foreach (var m in _s.Selection.Markers)
             {
-                var g = m == MarkerKind.Start ? _startGizmo : _finishGizmo;
+                var g = Gizmo((int)m);
                 if (g && g.activeSelf) _highlightObjects.Add(g);
             }
             _highlight.Set(_highlightObjects);
@@ -622,17 +629,16 @@ namespace MapEditor.Editor
         private void Pick()
         {
             // The marker being placed follows the cursor: it is not a click target.
-            _markerVisuals[0] = _mode == CursorMode.MarkerStart ? null : _startGizmo;
-            _markerVisuals[1] = _mode == CursorMode.MarkerFinish ? null : _finishGizmo;
+            for (int m = 0; m < MarkerCount; m++) _markerVisuals[m] = IsMarkerMode(_mode) && (int)KindOf(_mode) == m ? null : Gizmo(m);
             int i = _picker.PickPieceOrMarker(_markerVisuals, out int mk);
             bool ctrl = _in.CtrlHeld;
             if (mk >= 0)
             {
-                var kind = mk == 0 ? MarkerKind.Start : MarkerKind.Finish;
+                var kind = (MarkerKind)mk;
                 if (_mode == CursorMode.Scale) Mode = CursorMode.Select;
                 if (ctrl || _s.Selection.Contains(kind)) _s.Selection.Toggle(kind);
                 else _s.Selection.Set(kind);
-                Plugin.Log.LogInfo($"[Editor] {(_s.Selection.Contains(kind) ? "selected" : "deselected")} the {(mk == 0 ? "start" : "finish")} marker" +
+                Plugin.Log.LogInfo($"[Editor] {(_s.Selection.Contains(kind) ? "selected" : "deselected")} the {NameOf(mk)} marker" +
                                    (_s.Selection.Total > 1 ? $" ({_s.Selection.Total} selected)" : ""));
                 if (!SelectTool) Mode = CursorMode.Select;
                 return;
@@ -700,10 +706,11 @@ namespace MapEditor.Editor
                 var bounds = LiveScene.WorldBounds(_scene.Get(i));
                 if (Inside(bounds.HasValue ? bounds.Value.center : HostLevelAdapter.ToVec(piece.Pos))) pieces.Add(i);
             }
-            var markers = new List<MarkerKind>(2);
-            foreach (var kind in new[] { MarkerKind.Start, MarkerKind.Finish })
+            var markers = new List<MarkerKind>(MarkerCount);
+            for (int m = 0; m < MarkerCount; m++)
             {
-                var g = kind == MarkerKind.Start ? _startGizmo : _finishGizmo;
+                var kind = (MarkerKind)m;
+                var g = Gizmo(m);
                 if (!g || !g.activeSelf) continue;
                 var bounds = LiveScene.WorldBounds(g);
                 if (Inside(bounds.HasValue ? bounds.Value.center : g.transform.position)) markers.Add(kind);
@@ -728,25 +735,21 @@ namespace MapEditor.Editor
             if (_mode == CursorMode.Scale && _s.Selection.Total > 1) KeepPrimaryOnly(); // e.g. a paste of several in Scale
             int sel = _s.Selection.Primary ?? -1;
             var idx = sel >= 0 ? _s.Selection.Indexes : Array.Empty<int>();
-            bool start = false, finish = false;
+            var want = new bool[MarkerCount];
             if (_mode == CursorMode.Select)
-                foreach (var m in _s.Selection.Markers)
-                {
-                    if (m == MarkerKind.Start) start = MarkerAt(0) != null;
-                    else finish = MarkerAt(1) != null;
-                }
-            int pm = sel >= 0 || !(start || finish) ? -1 : _s.Selection.LastMarker == MarkerKind.Finish && finish ? 1 : start ? 0 : 1;
-            bool changed = sel != _drivenIndex || pm != _primaryMarker || !SameSet(idx, _drivenSet) ||
-                           start != _markerDriven[0] || finish != _markerDriven[1];
+                foreach (var m in _s.Selection.Markers) want[(int)m] = MarkerAt((int)m) != null;
+            // With no piece: the marker selected last drives (else the first selected one).
+            int pm = sel >= 0 ? -1 : _s.Selection.LastMarker is MarkerKind lm && want[(int)lm] ? (int)lm : Array.IndexOf(want, true);
+            bool changed = sel != _drivenIndex || pm != _primaryMarker || !SameSet(idx, _drivenSet) || !want.SequenceEqual(_markerDriven);
             if (changed) ReleaseDriven();
             if (sel < 0 && pm < 0) { ForgetDriven(); return; }
-            if (changed || DocMovedDriven()) Seed(sel, idx, start, finish, pm); // selection change, switch to Select, undo/redo: the camera stays
+            if (changed || DocMovedDriven()) Seed(sel, idx, want, pm); // selection change, switch to Select, undo/redo: the camera stays
         }
 
-        private readonly GameObject[] _markerVisuals = new GameObject[2];
+        private readonly GameObject[] _markerVisuals = new GameObject[MarkerCount];
 
-        /// <summary>The document pose of marker 0 (Start) or 1 (Finish), or null.</summary>
-        private Pose MarkerAt(int m) => GroupEdits.MarkerPose(_s.Doc.Markers, m == 0 ? MarkerKind.Start : MarkerKind.Finish);
+        /// <summary>The document pose of marker <paramref name="m"/> (a <see cref="MarkerKind"/>), or null.</summary>
+        private Pose MarkerAt(int m) => GroupEdits.MarkerPose(_s.Doc.Markers, (MarkerKind)m);
 
         private static Vector3 ScaleOf(PieceRef p) => p.Scale != null && p.Scale.Length == 3 ? HostLevelAdapter.ToVec(p.Scale) : Vector3.one;
 
@@ -767,7 +770,7 @@ namespace MapEditor.Editor
                 if (!Same(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), _memberLastPos[k], _memberLastRot[k])) return true;
                 if (Group && ScaleOf(p) != _memberScale[k]) return true; // the pivot (bounds) changed
             }
-            for (int m = 0; m < 2; m++)
+            for (int m = 0; m < MarkerCount; m++)
             {
                 if (!_markerDriven[m]) continue;
                 var p = MarkerAt(m);
@@ -779,13 +782,12 @@ namespace MapEditor.Editor
         // Starts driving the selection from the document poses. One piece: its own centre (as before). One marker: its
         // pivot. Several: the pivot is the centre of the combined world renderer bounds of their live objects (and the
         // selected markers' positions).
-        private void Seed(int primary, IReadOnlyList<int> idx, bool start, bool finish, int primaryMarker)
+        private void Seed(int primary, IReadOnlyList<int> idx, bool[] markers, int primaryMarker)
         {
             ReleaseDriven(); // the live objects at their document poses, for the bounds
             int n = idx.Count;
-            bool group = n + (start ? 1 : 0) + (finish ? 1 : 0) > 1;
-            _markerDriven[0] = start;
-            _markerDriven[1] = finish;
+            markers.CopyTo(_markerDriven, 0);
+            bool group = n + DrivenMarkerCount > 1;
             _primaryMarker = primary >= 0 ? -1 : primaryMarker;
             _drivenIndex = primary;
             _drivenSet = new int[n];
@@ -811,7 +813,7 @@ namespace MapEditor.Editor
                     if (b.HasValue) { if (all.HasValue) { var x = all.Value; x.Encapsulate(b.Value); all = x; } else all = b; }
                 }
             }
-            for (int m = 0; m < 2; m++)
+            for (int m = 0; m < MarkerCount; m++)
             {
                 if (!_markerDriven[m]) continue;
                 var p = MarkerAt(m);
@@ -838,7 +840,7 @@ namespace MapEditor.Editor
             _groupCentre = Quaternion.Inverse(_rot0) * (pivot - _pos0);
             _liveValid = false;
             if (group) Plugin.Log.LogInfo($"[Editor] driving {n} piece(s) and {DrivenMarkerCount} marker(s) about {HostLevelAdapter.V(pivot)} " +
-                                          (primary >= 0 ? $"(primary [{primary}])" : $"(primary the {(_primaryMarker == 0 ? "start" : "finish")} marker)"));
+                                          (primary >= 0 ? $"(primary [{primary}])" : $"(primary the {NameOf(_primaryMarker)} marker)"));
             Teleport(_pos0, _rot0, keepCamera: true);
             _seedHold = true; // shown exactly at the document pose until the first input
         }
@@ -848,7 +850,7 @@ namespace MapEditor.Editor
             _drivenIndex = -1;
             _drivenSet = Array.Empty<int>();
             _primaryMarker = -1;
-            _markerDriven[0] = _markerDriven[1] = false;
+            Array.Clear(_markerDriven, 0, MarkerCount);
             _liveValid = false;
         }
 
@@ -1312,7 +1314,7 @@ namespace MapEditor.Editor
                         return PieceBounds(p.Piece, pos, rot, HostLevelAdapter.ToVec(p.Scale));
                     }
                     Bounds? all = null;
-                    for (int m = 0; m < 2; m++)
+                    for (int m = 0; m < MarkerCount; m++)
                     {
                         if (!_markerDriven[m]) continue;
                         MarkerMemberPose(m, pos, rot, out var mp, out _);
@@ -1369,7 +1371,7 @@ namespace MapEditor.Editor
             if (c.Kind == EditChangeKind.MarkersChanged)
             {
                 // Undo/redo (or our own commit) of the marker being edited: the cursor goes to the document marker.
-                var p = _mode == CursorMode.MarkerStart ? _s.Doc.Markers?.Start : _mode == CursorMode.MarkerFinish ? _s.Doc.Markers?.Finish : null;
+                var p = IsMarkerMode(_mode) ? MarkerAt((int)KindOf(_mode)) : null;
                 if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), keepCamera: true);
                 RefreshMarkerGizmos();
             }
@@ -1497,9 +1499,9 @@ namespace MapEditor.Editor
                 CommitDriven(_outPos, _outRot);
             if (driving) PoseDrivenLive(); // only the visual eases
 
-            if (_mode == CursorMode.MarkerStart || _mode == CursorMode.MarkerFinish)
+            if (IsMarkerMode(_mode))
             {
-                var g = _mode == CursorMode.MarkerStart ? _startGizmo : _finishGizmo;
+                var g = Gizmo((int)KindOf(_mode));
                 if (g)
                 {
                     if (!g.activeSelf) g.SetActive(true);
@@ -1516,7 +1518,7 @@ namespace MapEditor.Editor
             // Called outside Tick too (FinishDrag, Dispose): an index the document no longer has is a no-op.
             if (_drivenIndex >= _s.Doc.Pieces.Count || (_drivenIndex < 0 && _primaryMarker < 0)) return;
             foreach (int i in _drivenSet) if (i < 0 || i >= _s.Doc.Pieces.Count) return;
-            for (int m = 0; m < 2; m++) if (_markerDriven[m] && MarkerAt(m) == null) return;
+            for (int m = 0; m < MarkerCount; m++) if (_markerDriven[m] && MarkerAt(m) == null) return;
             if (!Group && _drivenIndex >= 0)
             {
                 var piece = _s.Doc.Pieces[_drivenIndex];
@@ -1545,11 +1547,11 @@ namespace MapEditor.Editor
             {
                 markersBefore = _s.Doc.Markers ?? new Markers();
                 markersAfter = markersBefore;
-                for (int m = 0; m < 2; m++)
+                for (int m = 0; m < MarkerCount; m++)
                 {
                     if (!_markerDriven[m]) continue;
                     MarkerMemberPose(m, pos, rot, out var mp, out var mr);
-                    markersAfter = GroupEdits.WithMarker(markersAfter, m == 0 ? MarkerKind.Start : MarkerKind.Finish,
+                    markersAfter = GroupEdits.WithMarker(markersAfter, (MarkerKind)m,
                                                          new Pose { Pos = ToArr(mp), Rot = ToArr(mr) });
                     _markerLastPos[m] = mp;
                     _markerLastRot[m] = mr;
@@ -1573,10 +1575,10 @@ namespace MapEditor.Editor
                 MemberPose(k, _shownPos, _shownRot, out var mp, out var mr);
                 PoseLive(i, mp, mr);
             }
-            for (int m = 0; m < 2; m++)
+            for (int m = 0; m < MarkerCount; m++)
             {
                 if (!_markerDriven[m]) continue;
-                var g = m == 0 ? _startGizmo : _finishGizmo;
+                var g = Gizmo(m);
                 if (!g) continue;
                 MarkerMemberPose(m, _shownPos, _shownRot, out var mp, out var mr);
                 if (!g.activeSelf) g.SetActive(true);
@@ -1627,15 +1629,8 @@ namespace MapEditor.Editor
             if (IsInvalid) { Plugin.Log.LogWarning("[Editor] marker refused: below the death plane"); return; }
             var m = _s.Doc.Markers ?? new Markers();
             var pose = new Pose { Pos = ToArr(_outPos), Rot = ToArr(Yaw(_outRot)) };
-            var after = new Markers
-            {
-                Start = _mode == CursorMode.MarkerStart ? pose : m.Start,
-                Finish = _mode == CursorMode.MarkerFinish ? pose : m.Finish,
-                Podium = m.Podium,
-                Checkpoints = m.Checkpoints ?? new List<Pose>(),
-            };
-            _s.Execute(new SetMarkers(m, after)); // copies both
-            Plugin.Log.LogInfo($"[Editor] {(_mode == CursorMode.MarkerStart ? "start" : "finish")} marker set at {HostLevelAdapter.V(_outPos)}");
+            _s.Execute(new SetMarkers(m, GroupEdits.WithMarker(m, KindOf(_mode), pose))); // copies both
+            Plugin.Log.LogInfo($"[Editor] {NameOf((int)KindOf(_mode))} marker set at {HostLevelAdapter.V(_outPos)}");
         }
 
         // ------------------------------------------------------------ centre pivot and rotation sphere
@@ -1938,6 +1933,7 @@ namespace MapEditor.Editor
             {
                 _startGizmo = MarkerGizmo("MapEditorStartMarker", new Color(0.2f, 0.9f, 0.3f));
                 _finishGizmo = MarkerGizmo("MapEditorFinishMarker", new Color(0.95f, 0.2f, 0.2f));
+                _podiumGizmo = MarkerGizmo("MapEditorPodiumMarker", new Color(1f, 0.76f, 0.18f));
             }
             catch (Exception e) { LogOnce("gizmo", $"[Editor] marker gizmos unavailable (logged once): {e}"); }
             RefreshMarkerGizmos();
@@ -1998,16 +1994,74 @@ namespace MapEditor.Editor
 
         private void RefreshMarkerGizmos()
         {
-            var m = _s.Doc.Markers;
-            Show(_startGizmo, _mode == CursorMode.MarkerStart ? null : m?.Start, _mode == CursorMode.MarkerStart);
-            Show(_finishGizmo, _mode == CursorMode.MarkerFinish ? null : m?.Finish, _mode == CursorMode.MarkerFinish);
-
-            void Show(GameObject g, Pose p, bool editing)
+            for (int m = 0; m < MarkerCount; m++)
             {
-                if (!g || editing) return; // the edited one follows the cursor in Apply
+                var g = Gizmo(m);
+                if (!g || (IsMarkerMode(_mode) && (int)KindOf(_mode) == m)) continue; // the edited one follows the cursor in Apply
+                var p = MarkerAt(m);
                 g.SetActive(p != null);
                 if (p != null) g.transform.SetPositionAndRotation(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot));
             }
+        }
+
+        // ------------------------------------------------------------ death plane view
+
+        /// <summary>Draws a translucent red plane at the height the map would kill at if built now.</summary>
+        public bool DeathPlaneShown { get; set; }
+        private GameObject _deathPlane;
+        private float _deathPlaneWait;
+
+        private void UpdateDeathPlane(float dt)
+        {
+            if (!DeathPlaneShown)
+            {
+                if (_deathPlane) _deathPlane.SetActive(false);
+                _deathPlaneWait = 0f;
+                return;
+            }
+            // The bounds walk covers every piece: four times a second, not every frame.
+            _deathPlaneWait -= dt;
+            if (_deathPlaneWait > 0f) return;
+            _deathPlaneWait = 0.25f;
+            try
+            {
+                Bounds? all = null;
+                for (int i = 0; i < _s.Doc.Pieces.Count && i < _scene.Count; i++)
+                {
+                    var go = _scene.Get(i);
+                    var b = go ? MapBuilder.WorldBounds(go) : null; // the builder's bounds, so the same lowest point
+                    if (!b.HasValue) continue;
+                    if (all.HasValue) { var x = all.Value; x.Encapsulate(b.Value); all = x; }
+                    else all = b;
+                }
+                var start = _s.Doc.Markers?.Start;
+                float? startY = start != null ? start.Pos[1] : MapBuilder.LastAdapter?.HostStartY;
+                if (!all.HasValue && !startY.HasValue) { if (_deathPlane) _deathPlane.SetActive(false); return; }
+                float y = DeathPlane.Height(all?.min.y, startY ?? 0f, _s.Doc.DeathDepth);
+                var centre = all?.center ?? (start != null ? HostLevelAdapter.ToVec(start.Pos) : _rawPos);
+                if (!_deathPlane) _deathPlane = CreateDeathPlane();
+                float side = 200f + (all.HasValue ? Mathf.Max(all.Value.size.x, all.Value.size.z) : 0f);
+                _deathPlane.transform.position = new Vector3(centre.x, y, centre.z);
+                _deathPlane.transform.localScale = new Vector3(side, 0.02f, side);
+                _deathPlane.SetActive(true);
+            }
+            catch (Exception e) { LogOnce("deathPlaneView", $"[Editor] the death plane view failed (logged once): {e}"); }
+        }
+
+        private GameObject CreateDeathPlane()
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = "MapEditorDeathPlane";
+            foreach (var c in go.GetComponents<Collider>()) { c.enabled = false; UObject.Destroy(c); }
+            go.layer = 2;
+            var r = go.GetComponent<Renderer>();
+            if (r)
+            {
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                var m = OverlayMaterial(new Color(1f, 0.1f, 0.1f, 0.25f));
+                if (m) r.sharedMaterial = m;
+            }
+            return go;
         }
 
         // ------------------------------------------------------------ teardown
@@ -2030,9 +2084,12 @@ namespace MapEditor.Editor
             if (_ghost) UObject.Destroy(_ghost);
             if (_startGizmo) UObject.Destroy(_startGizmo);
             if (_finishGizmo) UObject.Destroy(_finishGizmo);
+            if (_podiumGizmo) UObject.Destroy(_podiumGizmo);
+            if (_deathPlane) UObject.Destroy(_deathPlane);
+            _deathPlane = null;
             foreach (var m in _ownedMats) if (m) UObject.Destroy(m);
             _ownedMats.Clear();
-            _ghost = _startGizmo = _finishGizmo = null;
+            _ghost = _startGizmo = _finishGizmo = _podiumGizmo = null;
         }
 
         // ------------------------------------------------------------ helpers
@@ -2043,7 +2100,7 @@ namespace MapEditor.Editor
         {
             _liveValid = false;
             foreach (int i in _drivenSet) Restore(i); // Seed sets _drivenSet with _drivenIndex
-            if (_markerDriven[0] || _markerDriven[1]) RefreshMarkerGizmos(); // back to the document markers
+            if (DrivenMarkerCount > 0) RefreshMarkerGizmos(); // back to the document markers
 
             void Restore(int i)
             {

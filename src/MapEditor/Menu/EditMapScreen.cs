@@ -34,6 +34,7 @@ namespace MapEditor.Menu
         private static TMP_Text _title;
         private static TMP_Text _subtitle;
         private static TMP_Text _noPreview;
+        private static TMP_Text _description;
         private static ScrollRect _scroll;
         private static Camera _camera;
         private static bool _hooked;
@@ -90,7 +91,7 @@ namespace MapEditor.Menu
             if (_cameraGo) Object.Destroy(_cameraGo);
             if (_texture) { _texture.Release(); Object.Destroy(_texture); }
             _root = null; _cameraGo = null; _camera = null; _texture = null; _drawer = null;
-            _title = null; _subtitle = null; _noPreview = null; _scroll = null;
+            _title = null; _subtitle = null; _description = null; _noPreview = null; _scroll = null;
         }
 
         private static void Build(MainMenu menu)
@@ -128,6 +129,9 @@ namespace MapEditor.Menu
             _subtitle = MakeText("Subtitle", _root.transform, textStyle, baseSize * 0.8f, TextAlignmentOptions.TopLeft);
             Stretch(_subtitle.rectTransform, new Vector2(0.04f, 0.75f), new Vector2(0.55f, 0.82f));
 
+            _description = MakeText("Description", _root.transform, textStyle, baseSize * 0.65f, TextAlignmentOptions.TopLeft);
+            Stretch(_description.rectTransform, new Vector2(0.04f, 0.65f), new Vector2(0.55f, 0.745f));
+
             // Centre-left: the turning track, rendered into a square texture.
             // Behind it, a copy of the game-mode panel's description box (dark, rounded), so the turning track reads
             // against the menu scenery like the level select's preview area.
@@ -139,12 +143,12 @@ namespace MapEditor.Menu
                 foreach (Transform child in backdrop.transform.Cast<Transform>().ToList()) Object.DestroyImmediate(child.gameObject);
                 foreach (var c in backdrop.GetComponents<Component>())
                     if (c is LayoutElement || c is AspectRatioFitter) Object.DestroyImmediate(c);
-                Stretch((RectTransform)backdrop.transform, new Vector2(0.04f, 0.08f), new Vector2(0.55f, 0.73f));
+                Stretch((RectTransform)backdrop.transform, new Vector2(0.04f, 0.08f), new Vector2(0.55f, 0.64f));
                 backdrop.SetActive(true);
             }
             var frame = new GameObject("Preview", typeof(RectTransform));
             frame.transform.SetParent(_root.transform, false);
-            Stretch((RectTransform)frame.transform, new Vector2(0.04f, 0.08f), new Vector2(0.55f, 0.73f));
+            Stretch((RectTransform)frame.transform, new Vector2(0.04f, 0.08f), new Vector2(0.55f, 0.64f));
             var imageGo = new GameObject("Image", typeof(RectTransform));
             imageGo.transform.SetParent(frame.transform, false);
             Stretch((RectTransform)imageGo.transform, Vector2.zero, Vector2.one);
@@ -226,6 +230,7 @@ namespace MapEditor.Menu
                 empty.text = "No maps yet: choose New Map";
                 _title.text = "";
                 _subtitle.text = "";
+                _description.text = "";
                 SetPreview(null);
                 Object.Destroy(proto);
                 if (back)
@@ -288,6 +293,8 @@ namespace MapEditor.Menu
             go.name = "MapRow" + index;
             var b = go.GetComponent<CustomButton>();
             MainMenuEntry.SetLabel(b, entry.IsAutosave ? NameOf(entry) + " (autosave)" : NameOf(entry));
+            var label = MainMenuEntry.LabelOf(b);
+            if (label) label.richText = false;
             b.onSubmit = new UnityEvent();
             b.onSubmit.AddListener(() =>
             {
@@ -310,6 +317,7 @@ namespace MapEditor.Menu
             var doc = entry.Doc;
             if (_title) _title.text = NameOf(entry);
             if (_subtitle) _subtitle.text = $"{doc.Pieces?.Count ?? 0} pieces · scenery {doc.Host}" + (entry.IsAutosave ? " · autosave" : "") + (entry.Unfinished ? " · unfinished" : "") + MedalTimes(doc);
+            if (_description) _description.text = doc.Description ?? "";
             SetPreview(MapPreview.Get(entry));
             if (_selectingHovered) return;
 
@@ -494,6 +502,7 @@ namespace MapEditor.Menu
             t.enableWordWrapping = true;
             t.overflowMode = TextOverflowModes.Ellipsis;
             t.raycastTarget = false;
+            t.richText = false; // names and descriptions come from shared maps
             return t;
         }
 

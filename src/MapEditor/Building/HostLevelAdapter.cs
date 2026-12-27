@@ -29,7 +29,6 @@ namespace MapEditor.Building
     public class HostLevelAdapter
     {
         private const float FogToDeathOffset = 3.5f; // PlayerNetworking.FixedUpdate: dies at fogPlane.y - 3.5
-        private const float MinDeathDepth = 5f;
 
         private readonly LevelDefinition _def;
 
@@ -63,6 +62,9 @@ namespace MapEditor.Building
         {
             _def = def ? def : throw new ArgumentNullException(nameof(def));
         }
+
+        /// <summary>The host's own start height (the death plane's reference without pieces or a start marker).</summary>
+        public float? HostStartY => _ttSpawn?.Pos.y ?? _start?.Pos.y;
 
         public void Capture()
         {
@@ -191,14 +193,9 @@ namespace MapEditor.Building
             ClearOwnerCheckpoints();
 
             // --- Death plane via fogPlane (PlayerNetworking.FixedUpdate kills below fogPlane.y - 3.5) ---
-            float depth = Mathf.Abs(deathDepth);
-            if (depth < MinDeathDepth)
-            {
-                Warn($"deathDepth {deathDepth} is shallower than {MinDeathDepth} m; using {MinDeathDepth} m.");
-                depth = MinDeathDepth;
-            }
-            float reference = LowestPieceY ?? startPos.y;
-            float deathY = reference - depth;
+            if (Mathf.Abs(deathDepth) < DeathPlane.MinDepth)
+                Warn($"deathDepth {deathDepth} is shallower than {DeathPlane.MinDepth} m; using {DeathPlane.MinDepth} m.");
+            float deathY = DeathPlane.Height(LowestPieceY, startPos.y, deathDepth);
             string fogMsg = "none";
             if (_fog.HasValue)
             {
@@ -217,7 +214,7 @@ namespace MapEditor.Building
                                $"spawns={_spawns.Count} [{string.Join(", ", _spawns.ConvertAll(s => s.T ? V(s.T.position) : "?"))}] " +
                                $"timeTrialSpawn={(_ttSpawn.HasValue && _ttSpawn.Value.T ? V(_ttSpawn.Value.T.position) : "none")}");
             Plugin.Log.LogInfo($"Death plane: lowest piece y={(LowestPieceY.HasValue ? LowestPieceY.Value.ToString("F2") : "n/a (start used)")}, " +
-                               $"depth={depth:F1}, death y={deathY:F2}, fogPlane y {fogMsg}");
+                               $"depth={Mathf.Max(Mathf.Abs(deathDepth), DeathPlane.MinDepth):F1}, death y={deathY:F2}, fogPlane y {fogMsg}");
             if (allowIncomplete)
                 Plugin.Log.LogInfo($"Markers applied (incomplete: start {(m.Start == null ? "kept" : "set")}, finish {(m.Finish == null ? "hidden" : "set")})");
         }
@@ -252,6 +249,15 @@ namespace MapEditor.Building
             // Disarmed while previewed, so dragging it over the parked car can't finish a race; armed again by the
             // next ApplyMarkers or Restore.
             if (_def.finishLine && _def.finishLine.enabled) { _def.finishLine.enabled = false; _finishDisarmed = true; }
+        }
+
+        /// <summary>Editor preview: the end-game platform at a podium marker.</summary>
+        public void PreviewPodium(Vector3 pos, Quaternion rot)
+        {
+            if (!_captured || !_end.HasValue || !_end.Value.T) return;
+            var t = _end.Value.T;
+            var r = rot * HeadingFree(_end.Value.Rot);
+            if ((t.position - pos).sqrMagnitude > 1e-8f || Quaternion.Angle(t.rotation, r) > 0.01f) { t.SetPositionAndRotation(pos, r); _markersApplied = true; }
         }
 
         private void ArmFinish()

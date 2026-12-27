@@ -457,7 +457,7 @@ namespace MapEditor.Editor
             private string _piece;
             private CursorMode _mode;
             private CursorSpeed _speed;
-            private bool _gridOn, _angleOn;
+            private bool _gridOn, _angleOn, _deathPlane;
             private float _gridSize, _angleStep;
             public Quaternion Rotation;
             public Vector3 Pivot;
@@ -465,7 +465,7 @@ namespace MapEditor.Editor
             public static CursorSettings From(PlacementCursor c) => c == null ? null : new CursorSettings
             {
                 _piece = c.CurrentPieceId, _mode = c.Mode, _speed = c.Speed, _gridOn = c.GridOn, _angleOn = c.AngleOn,
-                _gridSize = c.GridSize, _angleStep = c.AngleStep, Rotation = c.Rotation, Pivot = c.Position,
+                _deathPlane = c.DeathPlaneShown, _gridSize = c.GridSize, _angleStep = c.AngleStep, Rotation = c.Rotation, Pivot = c.Position,
             };
 
             public void ApplyTo(PlacementCursor c)
@@ -475,6 +475,7 @@ namespace MapEditor.Editor
                 c.AngleStep = _angleStep;
                 c.GridOn = _gridOn;
                 c.AngleOn = _angleOn;
+                c.DeathPlaneShown = _deathPlane;
                 if (_piece != null) c.CurrentPieceId = _piece;
                 c.BeginRestore();
                 c.Mode = _mode;

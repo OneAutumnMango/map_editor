@@ -18,7 +18,7 @@ namespace MapEditor.Editor.UI
     /// Right panel for the selected piece: index and id, editable position, rotation (Euler degrees) and scale
     /// (each field commits one <see cref="SetPose"/> or <see cref="SetScale"/>), a surface dropdown with the game's
     /// surfaces (<c>SurfaceManager.instance.surfaces</c>, committed as <see cref="SetSurface"/>), and Delete. With
-    /// only Start / Finish markers selected it shows the last one's position and rotation (yaw), editable when it is
+    /// only markers selected it shows the last one's position and rotation (yaw), editable when it is
     /// the only thing selected (committed as <see cref="SetMarkers"/>). The title counts everything selected.
     /// </summary>
     public sealed class InspectorPanel
@@ -183,7 +183,7 @@ namespace MapEditor.Editor.UI
             ShowPieceRows(false);
             SetInteractable(editable, false, editable);
             var pose = GroupEdits.MarkerPose(s.Doc.Markers, kind);
-            _id.text = kind == MarkerKind.Start ? "Start marker" : "Finish marker";
+            _id.text = $"{kind} marker";
             var pos = HostLevelAdapter.ToVec(pose.Pos);
             var e = HostLevelAdapter.ToQuat(pose.Rot).eulerAngles;
             for (int i = 0; i < 3; i++)
@@ -238,7 +238,7 @@ namespace MapEditor.Editor.UI
                 Rot = rotChanged ? new[] { rot.x, rot.y, rot.z, rot.w } : p.Rot,
             };
             s.Execute(new SetMarkers(markers, GroupEdits.WithMarker(markers, kind, after))); // copies
-            Plugin.Log.LogInfo($"[Editor] {(kind == MarkerKind.Start ? "start" : "finish")} marker set from the inspector");
+            Plugin.Log.LogInfo($"[Editor] {kind.ToString().ToLowerInvariant()} marker set from the inspector");
         }
 
         private static float Norm(float a) => a > 180f ? a - 360f : a;

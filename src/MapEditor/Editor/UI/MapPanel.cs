@@ -33,19 +33,19 @@ namespace MapEditor.Editor.UI
 
     /// <summary>
     /// Top panel: name, id (auto from the name via <see cref="MapIds"/> until edited by hand), author, version and
-    /// death depth, laps (each committed as one <see cref="SetMeta"/>), a dirty marker; New, Load (maps for this host),
-    /// Scenery (the host level), Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive, Validate.
+    /// death depth, laps, description (each committed as one <see cref="SetMeta"/>), a dirty marker; New, Load (maps for this host),
+    /// Scenery (the host level), Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive, Validate; death plane view, Clear replay.
     /// </summary>
     public sealed class MapPanel
     {
-        public const float Height = 96;
+        public const float Height = 134;
 
-        private readonly TMP_InputField _name, _id, _author, _version, _depth;
+        private readonly TMP_InputField _name, _id, _author, _version, _depth, _description;
         private readonly TextMeshProUGUI _dirty, _gridSize, _angleStep, _laps;
         private readonly TMP_Dropdown _load, _scenery;
         private Level[] _sceneryLevels;
         private string _sceneryHost; // the host the dropdown shows; null: set it again
-        private readonly Button _place, _select, _scale, _start, _finish, _grid, _angle;
+        private readonly Button _place, _select, _scale, _start, _finish, _podium, _grid, _angle, _deathPlane;
         private readonly List<MapEntry> _loadEntries = new List<MapEntry>();
         private IReadOnlyList<MapEntry> _loadSource;
         private EditorController _ctrl;
@@ -95,6 +95,7 @@ namespace MapEditor.Editor.UI
             _scale = UiKit.Button(r2, "Scale", () => SetMode(CursorMode.Scale), 70);
             _start = UiKit.Button(r2, "Start", () => SetMode(CursorMode.MarkerStart), 70);
             _finish = UiKit.Button(r2, "Finish", () => SetMode(CursorMode.MarkerFinish), 70);
+            _podium = UiKit.Button(r2, "Podium", () => SetMode(CursorMode.MarkerPodium), 70);
             Gap(r2);
             _grid = UiKit.Button(r2, "Grid", () => WithCursor(c => c.GridOn = !c.GridOn), 64);
             var gs = UiKit.Button(r2, "1 m", () => WithCursor(c => c.StepGridSize(c.GridSize >= PlacementCursor.GridSizes.Last() ? -99 : 1)), 70);
@@ -104,10 +105,19 @@ namespace MapEditor.Editor.UI
             _angleStep = st.GetComponentInChildren<TextMeshProUGUI>();
             var flex = UiKit.Rect(r2, "Flex");
             UiKit.Size(flex.gameObject, 0, -1, 1);
-            UiKit.Button(r2, "Clear replay", () => EditorUiActions.Run(EditorUiActions.ClearTrail, "Clear replay"), 120);
             var test = UiKit.Button(r2, "Test drive", () => EditorUiActions.Run(EditorUiActions.TestDrive, "Test drive"), 120);
             ((Image)test.targetGraphic).color = new Color(0.16f, 0.45f, 0.25f, 1f);
             UiKit.Button(r2, "Validate", () => EditorUiActions.Run(EditorUiActions.Validate, "Validate"), 90);
+
+            // Row 3: description and view tools.
+            var r3 = UiKit.Row(bg.transform, "Extra", 32, 6).transform;
+            Label(r3, "Description");
+            _description = UiKit.Input(r3, "Shown on Edit Map", OnDescription);
+            _description.characterLimit = MapValidator.MaxDescriptionLength;
+            _description.richText = false; // untrusted text from shared maps
+            _description.textComponent.richText = false;
+            _deathPlane = UiKit.Button(r3, "Death plane", () => WithCursor(c => c.DeathPlaneShown = !c.DeathPlaneShown), 120);
+            UiKit.Button(r3, "Clear replay", () => EditorUiActions.Run(EditorUiActions.ClearTrail, "Clear replay"), 120);
         }
 
         private static void Label(Transform row, string text)
@@ -146,6 +156,9 @@ namespace MapEditor.Editor.UI
                 UiKit.SetField(_author, doc.Author);
                 UiKit.SetField(_version, doc.Version);
                 UiKit.SetField(_depth, doc.DeathDepth.ToString("0.##", CultureInfo.InvariantCulture));
+                var description = doc.Description ?? "";
+                if (description.Length > MapValidator.MaxDescriptionLength) description = description.Substring(0, MapValidator.MaxDescriptionLength);
+                UiKit.SetField(_description, description);
                 _laps.text = doc.Laps.ToString(CultureInfo.InvariantCulture);
                 bool dirty = _ctrl.Session.Dirty;
                 _dirty.text = dirty ? "* unsaved" : "saved";
@@ -159,6 +172,8 @@ namespace MapEditor.Editor.UI
             UiKit.SetOn(_scale, c.Mode == CursorMode.Scale);
             UiKit.SetOn(_start, c.Mode == CursorMode.MarkerStart);
             UiKit.SetOn(_finish, c.Mode == CursorMode.MarkerFinish);
+            UiKit.SetOn(_podium, c.Mode == CursorMode.MarkerPodium);
+            UiKit.SetOn(_deathPlane, c.DeathPlaneShown);
             UiKit.SetOn(_grid, c.GridOn);
             UiKit.SetOn(_angle, c.AngleOn);
             if (_gridSize) _gridSize.text = c.GridSize.ToString("0.##", CultureInfo.InvariantCulture) + " m";
@@ -195,6 +210,13 @@ namespace MapEditor.Editor.UI
                 before.Version == after.Version && before.DeathDepth.Equals(after.DeathDepth) &&
                 before.Description == after.Description && before.Laps == after.Laps) return;
             s.Execute(new SetMeta(before, after));
+        }
+
+        private void OnDescription(string text)
+        {
+            var s = _ctrl?.Session;
+            if (s == null || text.Trim() == (s.Doc.Description ?? "")) return;
+            Meta(m => m.Description = text.Trim());
         }
 
         private void StepLaps(int by) => Meta(m => m.Laps = Mathf.Clamp(m.Laps + by, 1, MapValidator.MaxLaps));
