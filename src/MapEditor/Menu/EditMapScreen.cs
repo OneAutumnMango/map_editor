@@ -142,10 +142,12 @@ namespace MapEditor.Menu
             _title = MakeText("Title", _root.transform, textStyle, baseSize * 1.4f, TextAlignmentOptions.BottomLeft);
             Stretch(_title.rectTransform, new Vector2(0.04f, 0.82f), new Vector2(0.37f, 0.93f));
             _subtitle = MakeText("Subtitle", _root.transform, textStyle, baseSize * 0.8f, TextAlignmentOptions.TopLeft);
-            Stretch(_subtitle.rectTransform, new Vector2(0.04f, 0.75f), new Vector2(0.37f, 0.82f));
+            Stretch(_subtitle.rectTransform, new Vector2(0.04f, 0.715f), new Vector2(0.37f, 0.82f));
+            ShrinkToFit(_subtitle);
 
             _description = MakeText("Description", _root.transform, textStyle, baseSize * 0.65f, TextAlignmentOptions.TopLeft);
-            Stretch(_description.rectTransform, new Vector2(0.04f, 0.65f), new Vector2(0.37f, 0.745f));
+            Stretch(_description.rectTransform, new Vector2(0.04f, 0.65f), new Vector2(0.37f, 0.71f));
+            ShrinkToFit(_description);
 
             // Centre-left: the turning track, rendered into a square texture.
             // Behind it, a copy of the game-mode panel's description box (dark, rounded), so the turning track reads
@@ -461,11 +463,18 @@ namespace MapEditor.Menu
             if (_delete) MainMenuEntry.SetLabel(_delete, "Delete");
         }
 
+        private static void ShrinkToFit(TMP_Text t)
+        {
+            t.fontSizeMax = t.fontSize;
+            t.fontSizeMin = 10f;
+            t.enableAutoSizing = true;
+        }
+
         private static string MedalTimes(MapDocument doc)
         {
             if (!Medals.HasAuthorTime(doc)) return "";
             var (gold, silver, bronze) = Medals.For(doc.AuthorTimeMs);
-            return $"\nAuthor {Medals.Format(doc.AuthorTimeMs)} · Gold {Medals.Format(gold)} · Silver {Medals.Format(silver)} · Bronze {Medals.Format(bronze)}";
+            return $"\nAuthor {Medals.Format(doc.AuthorTimeMs)} · Gold {Medals.Format(gold)}\nSilver {Medals.Format(silver)} · Bronze {Medals.Format(bronze)}";
         }
 
         /// <summary>Scrolls the least needed to show <paramref name="row"/> whole.</summary>

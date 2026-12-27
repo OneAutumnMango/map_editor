@@ -259,6 +259,8 @@ namespace MapEditor.Editor.UI
                 t.richText = false; // the item template too: options hold map names
                 t.color = TextColor;
                 t.fontSize = 16;
+                t.enableWordWrapping = false; // a long map name ends in "..." instead of crowding the next item
+                t.overflowMode = TextOverflowModes.Ellipsis;
             }
             foreach (var img in go.GetComponentsInChildren<Image>(true))
             {
@@ -269,6 +271,16 @@ namespace MapEditor.Editor.UI
             StyleDropdown(dd);
             if (onChanged != null) dd.onValueChanged.AddListener(i => Safe("dropdown " + name, () => onChanged(i)));
             return dd;
+        }
+
+        /// <summary>Makes the opened list <paramref name="extra"/> wider than the dropdown, to the right.</summary>
+        public static void WidenList(TMP_Dropdown dd, float extra)
+        {
+            if (!dd || !dd.template) return;
+            var t = dd.template;
+            t.pivot = new Vector2(0f, t.pivot.y);
+            t.anchoredPosition = new Vector2(0f, t.anchoredPosition.y);
+            t.sizeDelta = new Vector2(extra, t.sizeDelta.y);
         }
 
         private const float ItemHeight = 32;

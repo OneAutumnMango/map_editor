@@ -126,7 +126,9 @@ The palette's **Traps** branch holds the game's obstacles, grouped by type, incl
 
 A custom map has its own records, and a run on it never reads or writes the stock level's ghosts or sends the "beat the game ghost" event. In Time Trial your best run is saved in `BepInEx/config/MapEditor/records/` and its ghost races you. A record belongs to one layout: changing the pieces, Start, Finish, scenery or laps starts a new one, and undoing the change brings the old one back. Name, author and description do not count. A stock level carrying pieces you placed but have not built saves nothing. The game's unlock and achievement checks are not blocked.
 
-**Validate** sets the map's author time. Save the map in your own maps folder (with Start and Finish), then press Validate in the Map panel: the round restarts with a full countdown, without infinite jumps or dashes. Finish to save the time and the author ghost, or press F5 to cancel. The ghost file sits next to the map file, so share both. Edit Map shows the author time and medal times, and a Time Trial finish on a validated map shows the medal earned:
+The **author time** is the time to beat: it and its ghost, which races you, are always the best run of the map's current layout. In your own maps (not installed package maps), a finished Time Trial run faster than it replaces both, and on a map without one your best run sets it. Test drives and rewound runs do not count.
+
+**Validate** sets it from the editor, keeping the faster time if there already is one. Save the map in your own maps folder (with Start and Finish), then press Validate in the Map panel: the round restarts with a full countdown, without infinite jumps or dashes. Finish to save the time and the author ghost, or press F5 to cancel. The ghost file sits next to the map file, so share both. Edit Map shows the author time and medal times, and a Time Trial finish on a validated map shows the medal earned:
 
 | Medal | Time to beat or equal |
 |---|---|

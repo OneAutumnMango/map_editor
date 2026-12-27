@@ -8,6 +8,7 @@ using MapEditor.Editor.UI;
 using MapEditor.Format;
 using MapEditor.Format.Editing;
 using MapEditor.Format.Export;
+using MapEditor.Format.Records;
 using MapEditor.Patches;
 using UnityEngine;
 
@@ -247,6 +248,7 @@ namespace MapEditor.Editor
             string gameBuild = string.IsNullOrEmpty(doc.GameBuild) ? Application.buildGUID : doc.GameBuild;
             try
             {
+                AuthorRun.KeepBest(doc, _ctrl.SessionFile); // a race may have set a faster one
                 var copy = MapFileRules.Snapshot(doc);
                 copy.Id = id;
                 copy.GameBuild = gameBuild;

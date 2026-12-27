@@ -83,6 +83,7 @@ namespace MapEditor.Editor.UI
             var r2 = UiKit.Row(bg.transform, "Tools", 32, 6).transform;
             UiKit.Button(r2, "New", () => EditorUiActions.Run(EditorUiActions.New, "New"), 70);
             _load = UiKit.Dropdown(r2, "Load", OnLoadPicked, 190);
+            UiKit.WidenList(_load, 230);
             Label(r2, "Scenery");
             _scenery = UiKit.Dropdown(r2, "Scenery", OnSceneryPicked, 150);
             UiKit.Button(r2, "Save", () => EditorUiActions.Run(EditorUiActions.Save, "Save"), 70);

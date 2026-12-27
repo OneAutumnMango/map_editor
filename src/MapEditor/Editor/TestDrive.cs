@@ -141,6 +141,11 @@ namespace MapEditor.Editor
         {
             if (!ReferenceEquals(_ctrl.Session, session)) return; // another map is open: the time is not its own
             var doc = session.Doc;
+            if (!AuthorRun.Beats(doc, ms))
+            {
+                UI.Toast.Show($"Validated in {Medals.Format(ms)}; the author time stays {Medals.Format(doc.AuthorTimeMs)}", 8);
+                return;
+            }
             doc.AuthorTimeMs = ms;
             doc.AuthorLayout = LayoutHash.Of(doc);
             session.MarkDirty(); // if the save fails, New / Load / Exit still ask before dropping the time
@@ -248,6 +253,7 @@ namespace MapEditor.Editor
             bool cancelled = GhostRecords.AwaitingAuthorRun;
             GhostRecords.CancelValidation();
             _recap.EndCapture(_ctrl.Player);
+            Try("close the results", CloseResults);
             _ctrl.ResumeEditing();
             if (_ctrl.Mode != EditorMode.Editing) return;
             if (_recap.Show(_ctrl.Player))
@@ -255,6 +261,17 @@ namespace MapEditor.Editor
             else if (!_recap.HasRun)
                 UI.Toast.Show("No replay: the car did not record a run (drive after the countdown)", 4);
             if (cancelled) UI.Toast.Show("Validation cancelled", 4);
+        }
+
+        /// <summary>
+        /// The editor's screen has no Close for the time trial's results panel, and the game waits for it: press it, as
+        /// the panel's own button does (GameManager.cs:3004-3012).
+        /// </summary>
+        private static void CloseResults()
+        {
+            var gm = GameManager.instance;
+            if (gm && gm.IsServer && gm.inGameMenu && gm.inGameMenu.isGameEnding && TimeTrial() != null)
+                gm.networkVariables.skipMenu.Value = true;
         }
 
         /// <summary>
