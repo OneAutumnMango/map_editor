@@ -30,8 +30,9 @@ namespace MapEditor.Patches
                 if (newState != GameManager.GameState.ResetPlayers || GhostRecords.Driven() == null ||
                     (editor && editor.Mode == Editor.EditorMode.Editing) ||
                     !mode || mode.type != Game.GameMode.GameMode.GameModeType.TimeTrial) return;
-                // The countdown that follows frees the rigidbodies again.
                 ObstacleManager.ResetObstacles(occludeObstacles: false);
+                // Reset leaves rigidbodies kinematic, and the countdown only frees the ones not occluded.
+                foreach (var o in ObstacleManager.CurrentObstacles) o.ToggleStaticState(isStatic: false);
                 ObstacleManager.ForceUpdateObstacleOcclusion();
             }
             catch (Exception e) { Plugin.Log.LogError($"[Traps] respawn or reset at the round reset failed: {e}"); }
