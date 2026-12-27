@@ -45,6 +45,22 @@ namespace MapEditor.Building
         }
 
         /// <summary>
+        /// Between rounds: spawns again what the game deleted. Skipped while the first spawn still waits for the
+        /// other players.
+        /// </summary>
+        public static void RespawnMissing(MapDocument doc, GameObject root)
+        {
+            if (doc == null || !root || !doc.Pieces.Any(p => ObstacleCatalog.TryGetDescription(p.Piece, out _))) return;
+            if (_pending != null)
+            {
+                Plugin.Log.LogInfo(Tag + "round reset while the spawn is still waiting: nothing to respawn yet");
+                return;
+            }
+            Plugin.Log.LogInfo(Tag + "round reset: respawning missing obstacles");
+            SpawnAll(doc, root.transform);
+        }
+
+        /// <summary>
         /// Server only. Spawns every obstacle piece of <paramref name="doc"/> that has no live obstacle, at its proxy
         /// under <paramref name="root"/>, and hides the proxy. Returns the number that failed.
         /// </summary>

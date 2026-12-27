@@ -132,6 +132,7 @@ namespace MapEditor.Editor
                 return;
             }
             ResetRaceObjects();
+            Try("ResetObstacles", ResetObstacles);
             Try("ClearCheckpoints", c.Player.ClearCheckpoints); // Start gets this from the level rebuild
             Try("Timer.Reset", () => GameManager.instance.Timer.Reset());
             MarkRunForbidden();
@@ -329,6 +330,14 @@ namespace MapEditor.Editor
             Try("ResetCheckPoints", def.ResetCheckPoints);
             Try("ResetScorePointZones", def.ResetScorePointZones);
             Try("ResetSpeedCameras", def.ResetSpeedCameras);
+        }
+
+        // Broken and pushed traps go back. ResetObstacles leaves rigidbodies kinematic; the game frees them when its
+        // countdown ends (GameManager.cs:1519-1522), which a restart has not got.
+        private static void ResetObstacles()
+        {
+            Obstacles.ObstacleManager.ResetObstacles();
+            foreach (var o in Obstacles.ObstacleManager.CurrentObstacles) o.ToggleStaticState(isStatic: false);
         }
 
         // GameManager.PlacePlayerAtSpawn's call (GameManager.cs:648-654) + Revive, as the spike's F5 probe did.
