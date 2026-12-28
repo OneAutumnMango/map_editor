@@ -239,6 +239,32 @@ namespace MapMaker.Editor
         /// <summary>A piece or a marker is in hand (LMB and Enter place it).</summary>
         public bool Holding => _mode == CursorMode.Place || IsMarkerMode(_mode);
 
+        /// <summary>The name of what is in hand.</summary>
+        public string HeldName => IsMarkerMode(_mode) ? $"{KindOf(_mode)} marker" : _pieceId;
+
+        /// <summary>A marker is in hand: it turns about Y only.</summary>
+        public bool HoldingMarker => IsMarkerMode(_mode);
+
+        /// <summary>The rotation the held item would be placed with (a marker: yaw only).</summary>
+        public Vector3 HeldEuler => IsMarkerMode(_mode) ? new Vector3(0f, Yaw(_outRot).eulerAngles.y, 0f) : _outRot.eulerAngles;
+
+        /// <summary>Gives the held item exactly this rotation (no angle snap), about its centre; a marker takes <c>euler.y</c> only.</summary>
+        public void SetHeldEuler(Vector3 euler)
+        {
+            if (!Holding) return;
+            var to = IsMarkerMode(_mode) ? Quaternion.Euler(0f, euler.y, 0f) : Quaternion.Euler(euler);
+            HoldGrid();
+            _anchored = false;
+            _tweenT = -1f;
+            _lockStart = null;
+            _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), to);
+            _rawRot = to;
+            _exactRot = true;
+            _userMoved = true;
+            _recentre = true;
+            OutputPose(out _outPos, out _outRot, out _angleAdj); // HeldEuler reads it before the next Tick
+        }
+
         /// <summary>Nothing held or selected: the cursor is just the camera's focus point, moved at constant speed.</summary>
         public bool EmptyHands => _mode == CursorMode.Select && _s.Selection.Total == 0;
         private bool _wasEmpty = true; // the constructor already has the cursor on the camera target

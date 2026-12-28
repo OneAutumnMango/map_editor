@@ -8,6 +8,7 @@ using MapMaker.Format;
 using MapMaker.Format.Editing;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using World;
 using Pose = MapMaker.Format.Pose;
@@ -20,6 +21,8 @@ namespace MapMaker.Editor.UI
     /// surfaces (<c>SurfaceManager.instance.surfaces</c>, committed as <see cref="SetSurface"/>), and Delete. With
     /// only markers selected it shows the last one's position and rotation (yaw), editable when it is
     /// the only thing selected (committed as <see cref="SetMarkers"/>). The title counts everything selected.
+    /// While an item is in hand it shows only that item's rotation, which no undo step records. The X, Y, Z labels of
+    /// the rotation row are dragged to turn (one undo step per drag).
     /// </summary>
     public sealed class InspectorPanel
     {
@@ -37,7 +40,15 @@ namespace MapMaker.Editor.UI
         private PieceRef _editPiece;
         private MarkerKind? _editMarker; // the same for a marker
         private string _shownDefault;
-        private GameObject _scaleRow, _surfaceLabel, _deleteButton;
+        private GameObject _posRow, _scaleRow, _surfaceLabel, _deleteButton;
+
+        // The rotation label drag: the axis (-1: none), what it turns, and the angles as it began. The other two
+        // fields stay at those: the document's Euler angles can flip to another form past 90 degrees of pitch.
+        private int _scrub = -1;
+        private object _scrubKey;
+        private EditSession _scrubSession;
+        private Vector3 _scrubStart;
+        private float _scrubLast;
 
         public InspectorPanel(RectTransform root)
         {
@@ -61,8 +72,9 @@ namespace MapMaker.Editor.UI
             _id.overflowMode = TextOverflowModes.Ellipsis;
             UiKit.Size(_id.gameObject, -1, 40);
 
-            Vector3Row("Position", _pos, CommitPose);
-            Vector3Row("Rotation", _rot, CommitPose);
+            _posRow = Vector3Row("Position", _pos, CommitPose);
+            Vector3Row("Rotation", _rot, CommitPose, scrub: true);
+            UiKit.Button(_body.transform, "Reset angles", ResetAngles, -1, 28, 15);
             _scaleRow = Vector3Row("Scale", _scale, CommitScale);
 
             var sl = UiKit.Text(_body.transform, "Surface", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
@@ -86,16 +98,32 @@ namespace MapMaker.Editor.UI
             return _labelColumn;
         }
 
-        private GameObject Vector3Row(string label, TMP_InputField[] fields, Action commit)
+        private GameObject Vector3Row(string label, TMP_InputField[] fields, Action commit, bool scrub = false)
         {
-            var row = UiKit.Row(_body.transform, label, 30, 4).transform;
+            var row = UiKit.Row(_body.transform, label, 30, scrub ? 2 : 4).transform;
             var l = UiKit.Text(row, label, 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
             l.overflowMode = TextOverflowModes.Overflow;
             UiKit.Size(l.gameObject, LabelColumn(l), -1);
             string[] axes = { "X", "Y", "Z" };
             for (int i = 0; i < 3; i++)
+            {
+                if (scrub) Handle(row, axes[i], i);
                 fields[i] = UiKit.Input(row, axes[i], _ => commit(), -1, 30, TMP_InputField.ContentType.DecimalNumber);
+                if (scrub) UiKit.Stretch(fields[i].textViewport, 4, 4, 2, 2); // the labels take width: less padding
+            }
             return row.gameObject;
+        }
+
+        private void Handle(Transform row, string label, int axis)
+        {
+            var t = UiKit.Text(row, label, 15, TextAlignmentOptions.Center, UiKit.Accent);
+            t.raycastTarget = true; // dragged; and the pointer over it is over UI
+            t.overflowMode = TextOverflowModes.Overflow;
+            UiKit.Size(t.gameObject, 12, -1);
+            var h = t.gameObject.AddComponent<ScrubHandle>();
+            h.Began = () => BeginScrub(axis);
+            h.Dragged = Scrub;
+            h.Ended = EndScrub;
         }
 
         // ------------------------------------------------------------ lifecycle
@@ -112,21 +140,25 @@ namespace MapMaker.Editor.UI
         {
             _ctrl = ctrl;
             var s = ctrl.Session;
+            if (_scrub >= 0 && !Equals(ScrubKey(), _scrubKey)) EndScrub(); // selection, hand or map changed
             bool focused = AnyFieldFocused();
             if (!focused) { _editPiece = null; _editMarker = null; }
-            else if (_editPiece == null && _editMarker == null && s != null)
+            else if (_editPiece == null && _editMarker == null && s != null && Held() == null)
             {
                 if (s.Selection.Primary is int fs && fs >= 0 && fs < s.Doc.Pieces.Count) _editPiece = s.Doc.Pieces[fs];
                 else _editMarker = SelectedMarker(s);
             }
+            var held = Held();
             int sel = Target(s);
             bool has = s != null && sel >= 0 && sel < s.Doc.Pieces.Count;
             var marker = has ? null : MarkerTarget(s);
-            bool show = has || marker.HasValue;
+            bool show = held != null || has || marker.HasValue;
             if (_body.activeSelf != show) _body.SetActive(show);
             if (_none.gameObject.activeSelf == show) _none.gameObject.SetActive(!show);
             if (!show) { _shownIndex = -1; if (_title.text != "SELECTION") _title.text = "SELECTION"; return; }
 
+            if (held != null) { ShowHeld(held); return; }
+            if (!_posRow.activeSelf) _posRow.SetActive(true);
             int count = s.Selection.Total; // pieces and markers
             string title = count > 1 ? $"{count} selected" : "SELECTION";
             if (_title.text != title) _title.text = title;
@@ -143,7 +175,7 @@ namespace MapMaker.Editor.UI
             for (int i = 0; i < 3; i++)
             {
                 UiKit.SetField(_pos[i], F(pos[i]));
-                UiKit.SetField(_rot[i], F(Norm(e[i])));
+                ShowRot(i, e[i]);
                 UiKit.SetField(_scale[i], F(p.Scale != null && p.Scale.Length == 3 ? p.Scale[i] : 1f));
             }
             if (_surface && !_surface.IsExpanded)
@@ -158,7 +190,96 @@ namespace MapMaker.Editor.UI
             _shownIndex = sel;
         }
 
-        // Markers have no scale, surface or Delete; their rotation is a yaw (Y) only.
+        private void ShowRot(int i, float degrees)
+        {
+            if (_scrub < 0) UiKit.SetField(_rot[i], F(Norm(degrees))); // a drag writes the fields itself
+        }
+
+        // The cursor with an item in hand, unless a field still belongs to a piece or marker.
+        private PlacementCursor Held() =>
+            _editPiece == null && !_editMarker.HasValue && _ctrl?.Placement is PlacementCursor c && c.Holding ? c : null;
+
+        private void ShowHeld(PlacementCursor c)
+        {
+            if (_title.text != "HOLDING") _title.text = "HOLDING";
+            ShowPieceRows(false);
+            if (_posRow.activeSelf) _posRow.SetActive(false);
+            SetInteractable(true, !c.HoldingMarker);
+            _id.text = c.HeldName;
+            var e = c.HeldEuler;
+            for (int i = 0; i < 3; i++) ShowRot(i, e[i]);
+            _shownIndex = -4;
+        }
+
+        // ------------------------------------------------------------ rotation drag and reset
+
+        // What a drag turns: the held item, else the selected piece or marker.
+        private object ScrubKey()
+        {
+            var s = _ctrl?.Session;
+            if (s == null) return null;
+            if (Held() is PlacementCursor c) return (s, c.Mode, c.HeldName);
+            int sel = Target(s);
+            if (sel >= 0 && sel < s.Doc.Pieces.Count) return s.Doc.Pieces[sel];
+            return MarkerTarget(s) is MarkerKind m ? (object)(s, m) : null;
+        }
+
+        private void BeginScrub(int axis)
+        {
+            EndScrub();
+            // A focused field commits now, to its own piece; the fields then follow the selection again.
+            if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
+            _editPiece = null;
+            _editMarker = null;
+            var key = ScrubKey();
+            if (key == null || !_rot[axis].interactable) return;
+            var s = _ctrl.Session;
+            int sel = Target(s);
+            var e = Held() is PlacementCursor c ? c.HeldEuler
+                  : sel >= 0 && sel < s.Doc.Pieces.Count ? HostLevelAdapter.ToQuat(s.Doc.Pieces[sel].Rot).eulerAngles
+                  : HostLevelAdapter.ToQuat(GroupEdits.MarkerPose(s.Doc.Markers, MarkerTarget(s).Value).Rot).eulerAngles;
+            for (int i = 0; i < 3; i++) _scrubStart[i] = Norm(e[i]);
+            _scrub = axis;
+            _scrubKey = key;
+            _scrubLast = _scrubStart[axis];
+            _scrubSession = s;
+            s.BeginGesture();
+        }
+
+        private void Scrub(float pixels)
+        {
+            if (_scrub < 0) return;
+            try
+            {
+                if (!Equals(ScrubKey(), _scrubKey) || !_rot[_scrub].interactable) { EndScrub(); return; }
+                var cursor = _ctrl.Placement;
+                float v = RotationInput.Scrub(_scrubStart[_scrub], pixels, cursor != null && cursor.AngleOn ? cursor.AngleStep : 0f);
+                // No command without a change: it would end the merge and split the drag's undo step.
+                if (v == _scrubLast) return;
+                _scrubLast = v;
+                if (Held() == null) ForceRefresh(); // the position as the last move left it, not as last shown
+                for (int i = 0; i < 3; i++) _rot[i].SetTextWithoutNotify(F(i == _scrub ? v : _scrubStart[i]));
+                CommitPose();
+            }
+            catch
+            {
+                EndScrub();
+                throw;
+            }
+        }
+
+        private void EndScrub()
+        {
+            if (_scrub < 0) return;
+            _scrub = -1;
+            _scrubKey = null;
+            _scrubSession.EndGesture();
+            _scrubSession = null;
+        }
+
+        private void ResetAngles() => _ctrl?.Placement?.ResetRotation();
+
+        // Markers (and a held item) have no scale, surface or Delete; their rotation is a yaw (Y) only.
         private void ShowPieceRows(bool piece)
         {
             if (_scaleRow.activeSelf != piece) _scaleRow.SetActive(piece);
@@ -189,7 +310,7 @@ namespace MapMaker.Editor.UI
             for (int i = 0; i < 3; i++)
             {
                 UiKit.SetField(_pos[i], F(pos[i]));
-                UiKit.SetField(_rot[i], F(Norm(e[i])));
+                ShowRot(i, e[i]);
             }
             _shownIndex = -3;
         }
@@ -287,6 +408,7 @@ namespace MapMaker.Editor.UI
 
         private void CommitPose()
         {
+            if (Held() is PlacementCursor held) { CommitHeld(held); return; }
             if (MarkerTarget(_ctrl?.Session) is MarkerKind mk && Target(_ctrl.Session) < 0)
             {
                 if (_ctrl.Session.Selection.Total <= 1 || _editMarker.HasValue) CommitMarker(_ctrl.Session, mk);
@@ -325,6 +447,15 @@ namespace MapMaker.Editor.UI
                 Rot = rotChanged ? new[] { rot.x, rot.y, rot.z, rot.w } : p.Rot,
             };
             s.Execute(new SetPose(sel, new Pose { Pos = p.Pos, Rot = p.Rot }, after));
+        }
+
+        // No undo step: nothing is in the document yet.
+        private void CommitHeld(PlacementCursor c)
+        {
+            if (!TryRead(_rot, out var euler)) return; // Tick shows the held rotation again
+            var old = c.HeldEuler;
+            for (int i = 0; i < 3; i++)
+                if (Mathf.Abs(Mathf.DeltaAngle(old[i], euler[i])) > 0.0011f) { c.SetHeldEuler(euler); return; }
         }
 
         private void CommitScale()
