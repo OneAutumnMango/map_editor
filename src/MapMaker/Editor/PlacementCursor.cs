@@ -107,6 +107,7 @@ namespace MapMaker.Editor
         // Rotation sphere (E7): Obstacle's _grabSphere, _previousGrabPosition, _startGrabPosition, _isGrabbing.
         private readonly RotationSphere _sphere = new RotationSphere();
         private bool _sphereOn, _wasGrabbing;
+        private int _lockAxis = -1; // world axis (0, 1, 2) the sphere drag is locked to; -1: free
         // Grid hold: after a rotation the grid snap waits for the next move, so turning about the centre with Grid on
         // does not re-snap the pivot (which would shift the centre).
         private bool _rotHold;
@@ -991,6 +992,11 @@ namespace MapMaker.Editor
             bool sphere = _in.RotateHeld && SphereAvailable;
             if (sphere && !_sphereOn) BeginSphere();
             else if (!sphere && _sphereOn) EndSphere();
+            if (_sphereOn && _in.LockAxisPressed is int lockAxis && lockAxis >= 0)
+            {
+                _lockAxis = _lockAxis == lockAxis ? -1 : lockAxis;
+                UI.Toast.Show(_lockAxis < 0 ? "Rotation unlocked" : "Rotation locked to " + "XYZ"[_lockAxis], 2);
+            }
 
             var gridStep = GridTaps(dt, !EmptyHands && !_moveLatch && !_shortcutLatch && !_in.RotateHeld, right, fwd, ref move, ref vertical);
             if (gridStep != Vector3.zero)
@@ -1035,6 +1041,8 @@ namespace MapMaker.Editor
                             Quaternion.Euler(0f, 90f, 0f));
                 Plugin.Log.LogInfo($"[Editor] quarter turn: {(rollR ? "roll" : pitchR ? "pitch" : "yaw")} 90°");
             }
+
+            if (_in.ResetRotationPressed && _anchorHeld <= 0f) ResetRotation(); // ignored in anchor mode, as R is
 
             // Real movement during a modifier hold: a later chord revert only undoes snaps made after it.
             if (_modDown && _movedByInput) { _preModPos = _rawPos; _preModRot = _rawRot; }
@@ -1081,8 +1089,13 @@ namespace MapMaker.Editor
         private void QuarterTurn(Quaternion q)
         {
             if (_tweenT >= 0f) _rawRot = _tweenTo;
+            TweenTo(q * _rawRot);
+        }
+
+        private void TweenTo(Quaternion to)
+        {
             _tweenFrom = _tweenT >= 0f || SeedHeld ? _shownRot : (AngleOn && AngleStep > 0f ? SnapAngles(_rawRot) : _rawRot);
-            _tweenTo = q * _rawRot;
+            _tweenTo = to;
             HoldGrid();
             _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), _tweenTo); // about the centre
             _rawRot = _tweenTo;
@@ -1090,6 +1103,23 @@ namespace MapMaker.Editor
             _anchored = false;
             _userMoved = true;
             _movedByInput = true;
+        }
+
+        /// <summary>
+        /// Turns the held or primary rotation to identity about the centre (a group keeps its relative rotations). A
+        /// selection commits at once as its own undo step; while the sphere is on, it commits with the drag instead.
+        /// </summary>
+        public void ResetRotation()
+        {
+            if (EmptyHands || _scaleHandle != ScaleGizmo.None || !(Holding || DrivingAny)) return;
+            TweenTo(Quaternion.identity);
+            _recentre = true;
+            if (Holding || _sphereOn) return;
+            OutputPose(out var pos, out var rot, out _);
+            if (Same(pos, rot, _lastPos, _lastRot)) return;
+            _s.BeginGesture(); // never merged with the move before it, nor the next one into it
+            CommitDriven(pos, rot);
+            _s.EndGesture();
         }
 
         /// <summary>The world axis among ±X, ±Z nearest to <paramref name="v"/> (horizontal part), so 90° turns stay axis-aligned.</summary>
@@ -1763,6 +1793,7 @@ namespace MapMaker.Editor
             CommitDragNow();
             _sphereOn = false;
             _wasGrabbing = false;
+            _lockAxis = -1;
             _sphere.Hide();
         }
 
@@ -1784,6 +1815,7 @@ namespace MapMaker.Editor
             if (grabbing)
             {
                 var q = _grabSphere.GetGrabRotation(_grabPrev, p);
+                if (_lockAxis >= 0) q = ToQuat(RotationInput.TwistAbout(ToQ(q), ToVec3(Axis(_lockAxis))));
                 if (Quaternion.Angle(q, Quaternion.identity) > 1e-4f) Turn(q);
             }
             _grabPrev = p;

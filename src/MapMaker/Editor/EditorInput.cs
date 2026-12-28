@@ -106,6 +106,12 @@ namespace MapMaker.Editor
                 return -1;
             }
         }
+        /// <summary>1 / 2 / 3 (top row) this frame: lock the rotation sphere to world X / Y / Z (0, 1, 2); -1 otherwise. Not with Ctrl.</summary>
+        public int LockAxisPressed => Key(k => k.digit1Key.wasPressedThisFrame && !Ctrl(k)) ? 0
+            : Key(k => k.digit2Key.wasPressedThisFrame && !Ctrl(k)) ? 1
+            : Key(k => k.digit3Key.wasPressedThisFrame && !Ctrl(k)) ? 2 : -1;
+        /// <summary>0 (top row): reset the rotation. Not with Ctrl.</summary>
+        public bool ResetRotationPressed => Key(k => k.digit0Key.wasPressedThisFrame && !Ctrl(k));
         /// <summary>Backspace: clear the test-drive replay (E5, E7, E8). Not in the ObstaclePlacement map.</summary>
         public bool ClearTrail => Key(k => k.backspaceKey.wasPressedThisFrame && !Ctrl(k)); // clears the replay (E8: no trail)
         /// <summary>B: toggle the scale tool (E8). Not with Ctrl.</summary>
