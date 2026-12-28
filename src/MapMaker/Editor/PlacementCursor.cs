@@ -16,6 +16,7 @@ using Pose = MapMaker.Format.Pose;
 
 namespace MapMaker.Editor
 {
+    /// <summary>Place and Marker*: an item is in hand. Select: empty hands. Scale: the gizmo on the selected piece.</summary>
     public enum CursorMode { Place, Select, Scale, MarkerStart, MarkerFinish, MarkerPodium }
 
     /// <summary>The game's <c>ObstacleSpeedMode</c>: move 1 / 8 / 30 m/s, world-Y turn 5 / 20 / 50 (× 5) °/s.</summary>
@@ -30,14 +31,15 @@ namespace MapMaker.Editor
     /// Obstacle.cs:636-648). The shown pose follows the target through the game's second-order easing (the centre
     /// is eased; rotation is hard-locked as in <c>Obstacle.OnValidate</c>). Grid/angle snap (ours) and anchor snap
     /// (<see cref="FaceSnap"/>) apply on top.
+    /// The user never picks a mode: taking a piece or marker puts it in hand, <see cref="Drop"/> empties the hands.
     /// <list type="bullet">
-    /// <item><b>Place</b>: a ghost of <see cref="CurrentPieceId"/>; LMB or a press of place (Enter) runs <see cref="AddPiece"/>. Never picks.</item>
-    /// <item><b>Select</b>: LMB selects a piece (Ctrl+LMB toggles one, a re-click deselects it, empty space clears);
+    /// <item><b>Place</b> (holding a piece): a ghost of <see cref="CurrentPieceId"/>; LMB or a press of place (Enter) runs <see cref="AddPiece"/>. Never picks.</item>
+    /// <item><b>Select</b> (empty hands, the initial state): LMB selects a piece (Ctrl+LMB toggles one, a re-click deselects it, empty space clears);
     /// a drag from empty space box-selects what has its centre inside (Ctrl adds); Ctrl+A selects all. The cursor drives the selection: one piece as merged <see cref="SetPose"/>s, several as
     /// merged <see cref="Batch"/>es of them, about the pivot at the centre of their world bounds.</item>
     /// <item><b>Scale</b> (B, E8): as Select with one piece, plus the <see cref="ScaleGizmo"/> handles; dragging one scales the
     /// piece along that local axis about its centre (one <see cref="SetTransform"/> per drag).</item>
-    /// <item><b>MarkerStart / MarkerFinish / MarkerPodium</b>: the cursor drives that marker's gizmo; a press of place commits <see cref="SetMarkers"/>.</item>
+    /// <item><b>MarkerStart / MarkerFinish / MarkerPodium</b> (holding a marker): the cursor drives that marker's gizmo; LMB or a press of place commits <see cref="SetMarkers"/>.</item>
     /// </list>
     /// R / Shift+R / Alt+R: 90° yaw / pitch / roll. H / J / K: mirror X / Y / Z (the held piece, one selected piece in
     /// its local axes, or several across a world plane through their centre). G (hold): anchor snap. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+R (repeat step) / Ctrl+Z / Ctrl+Y go through the session. P: eyedropper.
@@ -72,7 +74,7 @@ namespace MapMaker.Editor
         private string _pieceId;
         private Vector3 _heldScale = Vector3.one; // Place: the map scale the next place uses (H/J/K mirror it); reset per piece
         private string _heldSurface;           // Place: the surface the eyedropper took; reset per piece
-        private CursorMode _mode = CursorMode.Place;
+        private CursorMode _mode = CursorMode.Select;
         private Vector3 _rawPos;               // the invisible target
         private Quaternion _rawRot = Quaternion.identity; // map rotation (native rotation excluded)
         private Vector3 _outPos;               // after snaps
@@ -226,6 +228,16 @@ namespace MapMaker.Editor
         private bool DrivingAny => DrivingPiece || DrivingMarker;
         private bool SelectTool => _mode == CursorMode.Select || _mode == CursorMode.Scale;
 
+        /// <summary>A piece or a marker is in hand (LMB and Enter place it).</summary>
+        public bool Holding => _mode == CursorMode.Place || IsMarkerMode(_mode);
+
+        /// <summary>Empties the hands: nothing held, nothing selected.</summary>
+        public void Drop()
+        {
+            Mode = CursorMode.Select;
+            _s.Selection.Clear();
+        }
+
         public CursorMode Mode
         {
             get => _mode;
@@ -234,7 +246,7 @@ namespace MapMaker.Editor
                 if (_mode == value) return;
                 if (value == CursorMode.Scale && !(_s.Selection.Primary is int sc && sc >= 0 && sc < _s.Doc.Pieces.Count))
                 {
-                    UI.Toast.Show("Scale: select a piece first (click it)", 2);
+                    UI.Toast.Show(Holding ? "Scale: select a piece first (Esc, then click it)" : "Scale: select a piece first (click it)", 2);
                     Plugin.Log.LogInfo("[Editor] scale mode refused: nothing selected");
                     return;
                 }
@@ -256,7 +268,7 @@ namespace MapMaker.Editor
                     if (p != null) Teleport(HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), keepCamera: _restoring);
                 }
                 RefreshMarkerGizmos();
-                Plugin.Log.LogInfo($"[Editor] mode: {value}" + (value == CursorMode.Select && _s.Selection.Primary == null ? " (click a piece to select it)" : ""));
+                Plugin.Log.LogInfo($"[Editor] mode: {value}" + (value == CursorMode.Select && _s.Selection.Primary == null ? " (empty hands)" : ""));
             }
         }
 
@@ -323,13 +335,14 @@ namespace MapMaker.Editor
             {
                 if (_boxing) CancelBox(); // the selection stays
                 else if (_scaleHandle != ScaleGizmo.None) CancelScaleDrag();
+                else if (Holding) Drop();
                 else Deselect();
             }
             bool clickPlace = false;
             if (_in.ClickPressed && !_in.RotateHeld) // while rotating, LMB is the sphere's Grab
             {
                 if (Picker.PointerOverUi()) Plugin.Log.LogInfo("[Editor] click ignored: the pointer is over UI");
-                else if (_mode == CursorMode.Place) clickPlace = true; // placed below, where Enter places
+                else if (Holding) clickPlace = true; // placed below, where Enter places
                 else if (_mode == CursorMode.Scale && _gizmo.HitTest(_in.MousePos, ViewCamera) is int h && h != ScaleGizmo.None) BeginScaleDrag(h);
                 else Pick();
             }
@@ -443,10 +456,10 @@ namespace MapMaker.Editor
             if (_in.SelectAll)
             {
                 EndDrags();
+                Mode = CursorMode.Select;
                 _s.Selection.SelectAll();
                 int markers = _s.Selection.Total - _s.Selection.Count;
                 Plugin.Log.LogInfo($"[Editor] selected all ({_s.Selection.Count} pieces" + (markers > 0 ? $" and {markers} marker(s))" : ")"));
-                Mode = CursorMode.Select;
                 return;
             }
             if (_in.MirrorAxis is int axis && axis >= 0) { EndDrags(); Mirror(axis); return; }
@@ -546,6 +559,7 @@ namespace MapMaker.Editor
             if (clip.Count == 0) { Plugin.Log.LogInfo("[Editor] paste: the clipboard is empty (Ctrl+C a selected piece)"); return; }
             var p0 = HostLevelAdapter.ToVec(clip[0].Pos);
             var off = at - p0;
+            Mode = CursorMode.Select; // drops a held item; the pasted pieces are selected
             int before = _s.Doc.Pieces.Count;
             _s.Execute(new Paste(clip, new Vec3(off.x, off.y, off.z)));
             AfterAdd(before, "pasted");
@@ -570,6 +584,7 @@ namespace MapMaker.Editor
             var right = _cam != null ? _cam.Right : Vector3.right;
             right = right.sqrMagnitude > 1e-6f ? right.normalized : Vector3.right;
             var off = right * step;
+            Mode = CursorMode.Select;
             int before = _s.Doc.Pieces.Count;
             _s.Execute(new Paste(pieces, new Vec3(off.x, off.y, off.z)));
             // A single duplicate pairs with its source for Ctrl+R.
@@ -601,7 +616,7 @@ namespace MapMaker.Editor
             AfterAdd(before, $"repeated {last.Piece} at {HostLevelAdapter.V(pos)}:", select: SelectTool);
         }
 
-        // P: the piece under the mouse becomes the held one (id, rotation, scale, surface), in the Place tool.
+        // P: the piece under the mouse becomes the held one (id, rotation, scale, surface), in hand.
         private void Eyedrop()
         {
             int i = _picker.PickPieceIndex();
@@ -640,13 +655,12 @@ namespace MapMaker.Editor
 
         // Select: a click selects that piece alone, a click on a selected piece deselects it, Ctrl+click toggles one
         // and keeps the rest, a click on empty space clears (Ctrl+click on empty space does nothing). Scale: a click
-        // selects that piece (Scale acts on one). Start / Finish: as Select, then switches to Select. A click on a
+        // selects that piece (Scale acts on one). Not called while holding (a click places). A click on a
         // Start / Finish marker selects it as Select does a piece (in Scale it switches to Select first).
         // The camera never moves on a selection (FollowSelection keeps it).
         private void Pick()
         {
-            // The marker being placed follows the cursor: it is not a click target.
-            for (int m = 0; m < MarkerCount; m++) _markerVisuals[m] = IsMarkerMode(_mode) && (int)KindOf(_mode) == m ? null : Gizmo(m);
+            for (int m = 0; m < MarkerCount; m++) _markerVisuals[m] = Gizmo(m);
             int i = _picker.PickPieceOrMarker(_markerVisuals, out int mk);
             bool ctrl = _in.CtrlHeld;
             if (mk >= 0)
@@ -657,15 +671,14 @@ namespace MapMaker.Editor
                 else _s.Selection.Set(kind);
                 Plugin.Log.LogInfo($"[Editor] {(_s.Selection.Contains(kind) ? "selected" : "deselected")} the {NameOf(mk)} marker" +
                                    (_s.Selection.Total > 1 ? $" ({_s.Selection.Total} selected)" : ""));
-                if (!SelectTool) Mode = CursorMode.Select;
                 return;
             }
             if (i < 0)
             {
                 if (_mode == CursorMode.Scale) { Deselect(); return; }
                 // Select: a drag from empty space is a box; the click (deselect) waits for the release.
-                if (_mode == CursorMode.Select) { _boxing = true; _boxStart = _in.MousePos; return; }
-                if (!ctrl) Deselect();
+                _boxing = true;
+                _boxStart = _in.MousePos;
                 return;
             }
             if (_mode == CursorMode.Scale) _s.Selection.Set(i);
@@ -674,7 +687,6 @@ namespace MapMaker.Editor
             bool now = _s.Selection.Contains(i);
             Plugin.Log.LogInfo($"[Editor] {(now ? "selected" : "deselected")} [{i}] {_s.Doc.Pieces[i].Piece}" +
                                (_s.Selection.Count > 1 ? $" ({_s.Selection.Count} pieces selected)" : ""));
-            if (!SelectTool) Mode = CursorMode.Select;
         }
 
         private bool _boxing;

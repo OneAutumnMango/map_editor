@@ -19,7 +19,7 @@ namespace MapMaker.Editor.UI
     /// collapsible rows, a search box (label, code, track, id), and a grid of piece cards for the selected node,
     /// styled as the game's obstacle cards when the prefab is loaded. Card thumbnails are rendered lazily, as cards
     /// scroll into view, by <see cref="PieceThumbnails"/>; a family icon stands in when that is not possible.
-    /// Clicking a card sets <see cref="PlacementCursor.CurrentPieceId"/> and Place mode. Tab collapses the panel.
+    /// Clicking a card sets <see cref="PlacementCursor.CurrentPieceId"/> and Place mode (the piece is in hand); clicking the held card drops it. Tab collapses the panel.
     /// A card's star marks it as a favourite; Favourites and Recent are extra branches above the catalog's.
     /// </summary>
     public sealed class PalettePanel
@@ -525,6 +525,7 @@ namespace MapMaker.Editor.UI
         {
             var c = _ctrl?.Placement;
             if (c == null) return;
+            if (c.Mode == CursorMode.Place && c.CurrentPieceId == id) { c.Drop(); return; }
             c.CurrentPieceId = id;
             c.Mode = CursorMode.Place;
             Plugin.PaletteRecent.Value = PieceShortlists.PushRecent(Plugin.PaletteRecent.Value, id);
