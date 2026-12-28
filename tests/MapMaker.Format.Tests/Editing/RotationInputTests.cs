@@ -41,6 +41,18 @@ namespace MapMaker.Format.Tests.Editing
         }
 
         [Fact]
+        public void TwistDegrees_IsSigned_AndLockedRotationSnapsTheTurnOnly()
+        {
+            Assert.Equal(-30f, RotationInput.TwistDegrees(Quat.AngleAxis(-30f, YAxis), YAxis), 3);
+            Assert.Equal(20f, RotationInput.TwistDegrees(Quat.AngleAxis(340f, XAxis), XAxis) * -1f, 3);
+
+            var start = Quat.AngleAxis(10f, XAxis); // off the step: it stays so
+            var got = RotationInput.LockedRotation(start, YAxis, 50f, 45f);
+            Assert.True(Quat.Angle(got, Quat.AngleAxis(45f, YAxis) * start) < 0.1f);
+            Assert.True(Quat.Angle(RotationInput.LockedRotation(start, YAxis, 20f, 45f), start) < 0.1f);
+        }
+
+        [Fact]
         public void Gesture_merges_across_pauses()
         {
             var s = Session();

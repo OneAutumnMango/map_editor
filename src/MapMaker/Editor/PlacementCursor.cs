@@ -108,6 +108,11 @@ namespace MapMaker.Editor
         private readonly RotationSphere _sphere = new RotationSphere();
         private bool _sphereOn, _wasGrabbing;
         private int _lockAxis = -1; // world axis (0, 1, 2) the sphere drag is locked to; -1: free
+        // Locked drag with angle snap: the rotation shown when the grab began and the angle dragged since.
+        private Quaternion? _lockStart;
+        private float _lockTotal;
+        // The rotation came from a locked drag: no Euler angle snap (it would leave the axis) until a new rotation.
+        private bool _exactRot;
         // Grid hold: after a rotation the grid snap waits for the next move, so turning about the centre with Grid on
         // does not re-snap the pivot (which would shift the centre).
         private bool _rotHold;
@@ -215,7 +220,7 @@ namespace MapMaker.Editor
             set
             {
                 if (_pieceId == value && _ghost) return;
-                if (_pieceId != value) { _heldScale = Vector3.one; _heldSurface = null; } // a mirror is per piece (its scale is in that piece's native frame)
+                if (_pieceId != value) { _heldScale = Vector3.one; _heldSurface = null; _lockAxis = -1; } // a mirror is per piece (its scale is in that piece's native frame)
                 _pieceId = value;
                 RebuildGhost();
                 int i = _roadPieces.IndexOf(value);
@@ -260,6 +265,7 @@ namespace MapMaker.Editor
                 CancelScaleDrag();
                 CancelBox();
                 EndSphere();
+                _lockAxis = -1;
                 ReleaseDriven();
                 if (value == CursorMode.Scale && _s.Selection.Total > 1) KeepPrimaryOnly();
                 bool keepDriven = Drives && (value == CursorMode.Select || value == CursorMode.Scale);
@@ -641,6 +647,7 @@ namespace MapMaker.Editor
             _heldScale = ScaleOf(p);
             _heldSurface = p.Surface;
             _rawRot = HostLevelAdapter.ToQuat(p.Rot);
+            _exactRot = false;
             _tweenT = -1f;
             _anchored = false;
             _camRebase = true; // the camera stays
@@ -782,7 +789,7 @@ namespace MapMaker.Editor
             // With no piece: the marker selected last drives (else the first selected one).
             int pm = sel >= 0 ? -1 : _s.Selection.LastMarker is MarkerKind lm && want[(int)lm] ? (int)lm : Array.IndexOf(want, true);
             bool changed = sel != _drivenIndex || pm != _primaryMarker || !SameSet(idx, _drivenSet) || !want.SequenceEqual(_markerDriven);
-            if (changed) ReleaseDriven();
+            if (changed) { ReleaseDriven(); _lockAxis = -1; }
             if (sel < 0 && pm < 0) { ForgetDriven(); return; }
             if (changed || DocMovedDriven()) Seed(sel, idx, want, pm); // selection change, switch to Select, undo/redo: the camera stays
             if (changed) _moveLatch = _snapLatch = true;
@@ -992,9 +999,11 @@ namespace MapMaker.Editor
             bool sphere = _in.RotateHeld && SphereAvailable;
             if (sphere && !_sphereOn) BeginSphere();
             else if (!sphere && _sphereOn) EndSphere();
+            if (!_in.RotateHeld) _lockAxis = -1; // the lock lasts until rotate is released, over sphere restarts
             if (_sphereOn && _in.LockAxisPressed is int lockAxis && lockAxis >= 0)
             {
                 _lockAxis = _lockAxis == lockAxis ? -1 : lockAxis;
+                _lockStart = null;
                 UI.Toast.Show(_lockAxis < 0 ? "Rotation unlocked" : "Rotation locked to " + "XYZ"[_lockAxis], 2);
             }
 
@@ -1094,8 +1103,10 @@ namespace MapMaker.Editor
 
         private void TweenTo(Quaternion to)
         {
-            _tweenFrom = _tweenT >= 0f || SeedHeld ? _shownRot : (AngleOn && AngleStep > 0f ? SnapAngles(_rawRot) : _rawRot);
+            _tweenFrom = _tweenT >= 0f || SeedHeld ? _shownRot : (AngleOn && AngleStep > 0f && !_exactRot ? SnapAngles(_rawRot) : _rawRot);
             _tweenTo = to;
+            _exactRot = false;
+            _lockStart = null;
             HoldGrid();
             _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), _tweenTo); // about the centre
             _rawRot = _tweenTo;
@@ -1152,6 +1163,8 @@ namespace MapMaker.Editor
             _anchored = false;
             _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), q * _rawRot);
             _rawRot = q * _rawRot;
+            _exactRot = false;
+            _lockStart = null;
             _userMoved = true;
             _movedByInput = true;
             if (_tweenT >= 0f) { _tweenFrom = q * _tweenFrom; _tweenTo = q * _tweenTo; }
@@ -1184,6 +1197,7 @@ namespace MapMaker.Editor
             {
                 _rawPos = _anchorPos;
                 _rawRot = _anchorRot;
+                _exactRot = false;
                 _anchored = true;
                 _userMoved = true;
                 _tweenT = -1f;
@@ -1214,7 +1228,7 @@ namespace MapMaker.Editor
         // piece does not jump sideways: angleAdj is that position change.
         private void AngleSnapped(out Quaternion rot, out Vector3 angleAdj)
         {
-            bool angle = AngleOn && AngleStep > 0f && !_anchored;
+            bool angle = AngleOn && AngleStep > 0f && !_anchored && !_exactRot;
             rot = angle ? SnapAngles(_rawRot) : _rawRot;
             angleAdj = angle ? CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), rot) - _rawPos : Vector3.zero;
         }
@@ -1521,7 +1535,7 @@ namespace MapMaker.Editor
             var rot = _outRot;
             if (_tweenT >= 0f)
             {
-                var snapped = AngleOn && AngleStep > 0f;
+                var snapped = AngleOn && AngleStep > 0f && !_exactRot;
                 var to = snapped ? SnapAngles(_tweenTo) : _tweenTo;
                 var from = _tweenFrom; // already the shown (snapped) rotation
                 rot = Quaternion.Slerp(from, to, CubicInOut(_tweenT));
@@ -1545,6 +1559,7 @@ namespace MapMaker.Editor
         {
             if (keepCamera) { _camRebase = true; _recentre = false; } // a selection or undo never moves the camera
             else { _camOffset = Vector3.zero; _camRebase = false; }
+            if (Quaternion.Angle(rot, _rawRot) > AngleEpsilon) _exactRot = false; // another rotation (the same one keeps it, e.g. undo of a move)
             _rawPos = _outPos = _shownPos = pos;
             _rawRot = _outRot = _shownRot = rot;
             _preModPos = pos; // a chord revert must not jump back to a pose from before the teleport
@@ -1793,7 +1808,7 @@ namespace MapMaker.Editor
             CommitDragNow();
             _sphereOn = false;
             _wasGrabbing = false;
-            _lockAxis = -1;
+            _lockStart = null;
             _sphere.Hide();
         }
 
@@ -1815,12 +1830,41 @@ namespace MapMaker.Editor
             if (grabbing)
             {
                 var q = _grabSphere.GetGrabRotation(_grabPrev, p);
-                if (_lockAxis >= 0) q = ToQuat(RotationInput.TwistAbout(ToQ(q), ToVec3(Axis(_lockAxis))));
-                if (Quaternion.Angle(q, Quaternion.identity) > 1e-4f) Turn(q);
+                if (_lockAxis >= 0 && AngleOn && AngleStep > 0f) LockedTurn(q);
+                else
+                {
+                    if (_lockAxis >= 0) q = ToQuat(RotationInput.TwistAbout(ToQ(q), ToVec3(Axis(_lockAxis))));
+                    if (Quaternion.Angle(q, Quaternion.identity) > 1e-4f) Turn(q);
+                }
             }
+            else _lockStart = null;
             _grabPrev = p;
             _wasGrabbing = grabbing;
             _sphere.Update(_grabSphere, _grabStart, _grabPrev, grabbing);
+        }
+
+        // Locked drag with angle snap: the angle dragged since the grab began is snapped, not the Euler angles.
+        private void LockedTurn(Quaternion drag)
+        {
+            var axis = ToVec3(Axis(_lockAxis));
+            if (_lockStart == null)
+            {
+                var shown = _rawRot;
+                if (!SeedHeld) AngleSnapped(out shown, out _);
+                _lockStart = shown;
+                _lockTotal = 0f;
+            }
+            _lockTotal += RotationInput.TwistDegrees(ToQ(drag), axis);
+            var to = ToQuat(RotationInput.LockedRotation(ToQ(_lockStart.Value), axis, _lockTotal, AngleStep)).normalized;
+            if (Quaternion.Angle(to, _rawRot) <= AngleEpsilon) return;
+            HoldGrid();
+            _anchored = false;
+            _tweenT = -1f;
+            _rawPos = CentrePivot.WithRotation(_rawPos, _rawRot, LocalCentre(), to); // about the centre
+            _rawRot = to;
+            _exactRot = true;
+            _userMoved = true;
+            _movedByInput = true;
         }
 
         // ------------------------------------------------------------ scale tool (E8)
