@@ -9,9 +9,9 @@ namespace MapEditor.Format.Sync
     {
         /// <summary>
         /// Bumped when a message layout or what a map can hold changes. A mismatch leaves the client on stock.
-        /// 2: obstacle pieces (0.5).
+        /// 2: obstacle pieces (0.5). 3: map count in the announce.
         /// </summary>
-        public const int ProtocolVersion = 2;
+        public const int ProtocolVersion = 3;
 
         /// <summary>Bytes of map data per <c>chunk</c> message (the last chunk holds the remainder).</summary>
         public const int ChunkSize = 32 * 1024;
@@ -70,6 +70,8 @@ namespace MapEditor.Format.Sync
         public string Sha256 = "";
         public long Length;
         public string HostLevel = "";
+        /// <summary>Maps in the host's level select, between its stock levels and Random.</summary>
+        public int CustomCount;
 
         public bool IsStock => string.IsNullOrEmpty(MapId);
 
@@ -133,6 +135,7 @@ namespace MapEditor.Format.Sync
             WriteString(w, m.Sha256);
             w.Write(m.Length);
             WriteString(w, m.HostLevel);
+            w.Write(m.CustomCount);
         });
 
         /// <summary>
@@ -142,12 +145,17 @@ namespace MapEditor.Format.Sync
         public static AnnounceMessage DecodeAnnounce(byte[] bytes) => Read(bytes, r =>
         {
             var m = new AnnounceMessage { ProtocolVersion = r.ReadInt32() };
-            if (m.ProtocolVersion != SyncLimits.ProtocolVersion) return m;
+            if (m.ProtocolVersion != SyncLimits.ProtocolVersion)
+            {
+                r.BaseStream.Position = r.BaseStream.Length; // unknown layout: not "trailing bytes"
+                return m;
+            }
             m.MapId = ReadString(r);
             m.MapVersion = ReadString(r);
             m.Sha256 = ReadString(r);
             m.Length = r.ReadInt64();
             m.HostLevel = ReadString(r);
+            m.CustomCount = r.ReadInt32();
             return m;
         });
 

@@ -45,6 +45,15 @@ namespace MapEditor.Format
         public const long MaxFileBytes = 5L * 1024 * 1024;
         private const string MapsFolderName = "maps";
 
+        /// <summary>A scan error with the map file's folder dropped, short enough to show on screen.</summary>
+        public static string ShortError(string error)
+        {
+            int at = error.IndexOf(Extension + ": ", StringComparison.OrdinalIgnoreCase);
+            if (at < 0) return error;
+            int name = error.LastIndexOfAny(new[] { '\\', '/' }, at) + 1;
+            return error.Substring(name);
+        }
+
         public static ScanResult Scan(string userDir, string pluginsDir, Func<string, bool> hostExists)
         {
             var result = new ScanResult();

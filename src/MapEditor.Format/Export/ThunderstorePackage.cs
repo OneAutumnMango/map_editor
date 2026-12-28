@@ -88,12 +88,7 @@ namespace MapEditor.Format.Export
         /// <exception cref="InvalidOperationException">The map cannot be exported; the message says why.</exception>
         public static void Write(string zipPath, MapDocument d, string mapFile, byte[] iconPng, string modDependency)
         {
-            if (MapFileRules.IsUnfinished(d)) throw new InvalidOperationException("the map has no finish marker");
-            var error = MapValidator.Validate(d).Issues.FirstOrDefault(i => i.IsError);
-            if (error != null) throw new InvalidOperationException(error.Path + ": " + error.Message);
-            // The id names the entries: valid ids have no path separators.
-            if (MapFileRules.IsReservedName(d.Id)) throw new InvalidOperationException($"'{d.Id}' is a reserved file name");
-            if (mapFile == null || !File.Exists(mapFile)) throw new InvalidOperationException("save the map first");
+            CheckShareable(d, mapFile);
             if (iconPng == null || iconPng.Length == 0) throw new InvalidOperationException("there is no icon");
 
             string packed = "plugins/maps/" + MapFileRules.FileNameFor(d.Id);
@@ -120,6 +115,17 @@ namespace MapEditor.Format.Export
             {
                 try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
             }
+        }
+
+        /// <summary>Throws unless the map is finished, valid and saved, so it can be given to someone else.</summary>
+        internal static void CheckShareable(MapDocument d, string mapFile)
+        {
+            if (MapFileRules.IsUnfinished(d)) throw new InvalidOperationException("the map has no finish marker");
+            var error = MapValidator.Validate(d).Issues.FirstOrDefault(i => i.IsError);
+            if (error != null) throw new InvalidOperationException(error.Path + ": " + error.Message);
+            // The id names files and zip entries: valid ids have no path separators.
+            if (MapFileRules.IsReservedName(d.Id)) throw new InvalidOperationException($"'{d.Id}' is a reserved file name");
+            if (mapFile == null || !File.Exists(mapFile)) throw new InvalidOperationException("save the map first");
         }
 
         private static KeyValuePair<string, byte[]> Entry(string name, string text) =>

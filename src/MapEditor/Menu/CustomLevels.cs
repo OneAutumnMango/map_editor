@@ -30,6 +30,9 @@ namespace MapEditor.Menu
         private static Level[] _stockLocked;
         private static readonly Dictionary<Level, MapEntry> MapByLevel = new Dictionary<Level, MapEntry>();
 
+        /// <summary>How many map entries follow the stock levels in <c>LevelManager.levels</c>.</summary>
+        public static int ListedMaps { get; private set; }
+
         /// <summary>The game's own levels (without the map entries), or null when there is no LevelManager yet.</summary>
         public static Level[] Stock()
         {
@@ -122,6 +125,8 @@ namespace MapEditor.Menu
             lm.lockedLevels = locked.ToArray();
             int unfinished = locked.Count - _stockLocked.Length;
             Plugin.Log.LogInfo($"Level select: {_stock.Length} stock levels + {MapByLevel.Count - unfinished} maps, {unfinished} unfinished ({why}{(client ? "; client session, maps hidden" : "")})");
+            ListedMaps = MapByLevel.Count - unfinished;
+            Network.MapSync.OnLevelListChanged();
         }
 
         // The game builds ghost file paths from the level name (Path.Combine throws on some characters).

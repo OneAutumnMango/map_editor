@@ -24,7 +24,7 @@ namespace MapEditor.Format.Tests
         }
 
         [Fact]
-        public void Protocol_VersionBumped() => Assert.Equal(2, SyncLimits.ProtocolVersion); // 0.5: obstacle pieces
+        public void Protocol_VersionBumped() => Assert.Equal(3, SyncLimits.ProtocolVersion); // 3: map count in the announce
 
         [Fact]
         public void AnnounceRoundTrips()

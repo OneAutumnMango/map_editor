@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- Map files added while the game runs appear when level select or Edit Map opens; files that can't be loaded are named on screen.
+- Online problems (version mismatch, failed or slow download, pieces not loaded) are shown on screen, not only logged.
+- Saving a map over 5 MB is refused.
+- Share in the Map panel: a folder with the map and its author ghost, to send to a friend.
+- Online: a friend's level select no longer highlights the wrong entry, and a mod version mismatch is logged as one. The sync protocol changed: everyone needs the same build.
+
 ## 0.5.0
 
 - Checkpoints and traps: the game's obstacles are pieces in the palette's Traps branch. A race needs every checkpoint before the finish.

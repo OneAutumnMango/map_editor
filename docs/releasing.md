@@ -1,6 +1,6 @@
 # Releasing
 
-1. Set the new version in `thunderstore/manifest.json`, both `.csproj` files and `Plugin.cs` (two places), and add a `## X.Y.Z` entry to `thunderstore/CHANGELOG.md`.
+1. Set the new version in `thunderstore/manifest.json` (the DLLs take it from there) and add a `## X.Y.Z` entry to `thunderstore/CHANGELOG.md`.
 2. Check: `pwsh build/check-version.ps1 X.Y.Z`
 3. Merge to `main`, then `git tag X.Y.Z` and `git push origin main X.Y.Z`.
 

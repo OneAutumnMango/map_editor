@@ -5,6 +5,7 @@ using System.Reflection;
 using Game;
 using Game.Levels;
 using HarmonyLib;
+using MapEditor.Discovery;
 using MapEditor.Patches;
 using Menus;
 using Menus.UI;
@@ -33,8 +34,35 @@ namespace MapEditor.Menu
     {
         private static void Prefix()
         {
-            try { CustomLevels.Sync("level select opened"); }
+            try
+            {
+                // Files added since the game started (a shared map) appear without F8.
+                Plugin.Instance.Rescan("level select opened");
+                CustomLevels.Sync("level select opened");
+                MapRepository.Instance.ShowErrors();
+            }
             catch (Exception e) { Plugin.Log.LogError($"Refreshing the maps in the level select failed: {e}"); }
+        }
+    }
+
+    /// <summary>
+    /// A client receives positions in the host's list, which holds maps the client's list does not: translate them.
+    /// One of the host's maps highlights the level it is built on.
+    /// </summary>
+    [HarmonyPatch(typeof(LevelSelect), nameof(LevelSelect.SelectLevelView))]
+    internal static class ClientLevelIndexPatch
+    {
+        private static void Prefix(ref int index)
+        {
+            try
+            {
+                var stock = CustomLevels.Stock();
+                if (!Network.MapSync.IsClientSession || stock == null) return;
+                int mapped = Format.Sync.LevelIndex.ToClient(index, stock.Length, Network.MapSync.HostCustomCount);
+                // -1 (no known host level) leaves the highlight as it was.
+                index = mapped >= 0 ? mapped : Array.IndexOf(stock, CustomLevels.StockHost(Network.MapSync.HostMapLevel));
+            }
+            catch (Exception e) { Plugin.Log.LogError($"Translating the host's level selection failed: {e}"); }
         }
     }
 

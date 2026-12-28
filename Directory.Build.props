@@ -1,6 +1,11 @@
 <Project>
   <Import Project="$(MSBuildThisFileDirectory)Directory.Build.props.user" Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.props.user')" />
 
+  <!-- The version is written once, in the Thunderstore manifest. -->
+  <PropertyGroup>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)thunderstore/manifest.json')), '"version_number"\s*:\s*"([^"]+)"').Result('$1'))</Version>
+  </PropertyGroup>
+
   <PropertyGroup>
     <GameManaged Condition="'$(GameManaged)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Slip &amp; Skid\Slip &amp; Skid_Data\Managed</GameManaged>
   </PropertyGroup>

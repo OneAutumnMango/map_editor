@@ -67,6 +67,8 @@ namespace MapEditor.Menu
                     Plugin.Log.LogError("[Menu] Edit Map: the main menu or its Classic button is missing");
                     return;
                 }
+                try { Plugin.Instance.Rescan("Edit Map opened"); MapRepository.Instance.ShowErrors(); }
+                catch (Exception e) { Plugin.Log.LogError($"[Menu] rescan for Edit Map failed: {e}"); }
                 Build(menu, selectFile, selectIndex);
                 if (!_hooked) { SceneManager.activeSceneChanged += OnSceneChanged; _hooked = true; }
             }
@@ -447,9 +449,8 @@ namespace MapEditor.Menu
         // Rebuilds the screen from a fresh scan.
         private static void Reload(string why, string selectFile, int selectIndex)
         {
-            Teardown(); // first: the rescan destroys the preview meshes
-            try { Plugin.Instance.Rescan(why); }
-            catch (Exception e) { Plugin.Log.LogError($"[Menu] rescan ({why}) failed: {e}"); }
+            Plugin.Log.LogInfo($"[Menu] reloading Edit Map ({why})");
+            Teardown(); // first: Open's rescan destroys the preview meshes
             var es = MainMenuEntry.Menu ? MainMenuEntry.Menu.eventSystem : null;
             if (es) es.SetSelectedGameObject(null);
             Open(selectFile, selectIndex);

@@ -39,6 +39,7 @@ namespace MapEditor.Editor
             EditorUiActions.ClearTrail = () => _ctrl.Drive.ClearTrail();
             EditorUiActions.ResetAuthorTime = () => _ctrl.Defer("Reset author time", ResetAuthorTime);
             EditorUiActions.Export = () => _ctrl.Defer("Export", Export);
+            EditorUiActions.Share = () => _ctrl.Defer("Share", Share);
             EditorUiActions.Exit = () => _ctrl.Defer("Exit", () => _ctrl.ExitToMainMenu());
             EditorUiActions.ChangeScenery = level => _ctrl.Defer("Scenery", () => ChangeScenery(level));
         }
@@ -203,6 +204,26 @@ namespace MapEditor.Editor
             Toast.Show("Author time reset: Validate sets a new one", 5);
         }
 
+        /// <summary>Copies the saved map to its own folder and opens it.</summary>
+        private void Share()
+        {
+            var s = _ctrl.Session;
+            if (_ctrl.Mode != EditorMode.Editing || s == null) return;
+            if (s.Dirty || _ctrl.SessionFile == null) { Toast.Show("Can't share: save first", 5); return; }
+            try
+            {
+                string folder = MapShare.Write(Path.Combine(Paths.ConfigPath, "MapEditor", "share"), s.Doc, _ctrl.SessionFile);
+                Plugin.Log.LogInfo($"[Editor] shared '{s.Doc.Id}' to {folder}");
+                Toast.Show($"Send the files in BepInEx/config/MapEditor/share/{s.Doc.Id} to a friend: they go in their maps folder", 8);
+                Application.OpenURL(new Uri(folder).AbsoluteUri);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Editor] sharing '{s.Doc.Id}' failed: {e}");
+                Toast.Show($"Can't share: {e.Message}", 6);
+            }
+        }
+
         private bool _exporting;
 
         /// <summary>Writes the saved map as a Thunderstore zip. The icon takes a frame to render.</summary>
@@ -285,6 +306,11 @@ namespace MapEditor.Editor
                 copy.GameBuild = gameBuild;
                 string json = MapSerializer.Save(copy);
                 MapSerializer.Load(json); // what is written must load back
+                if (MapFileRules.TooLarge(json))
+                {
+                    Toast.Show($"Can't save: the map is over {MapFileScanner.MaxFileBytes / (1024 * 1024)} MB and could not be loaded again; remove some pieces", 8);
+                    return false;
+                }
                 MapFileRules.WriteAtomic(target, json);
             }
             catch (Exception e)

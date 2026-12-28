@@ -31,6 +31,20 @@ namespace MapEditor.Discovery
 
         public int LastErrorCount { get; private set; }
 
+        private IReadOnlyList<string> _errors = new List<string>();
+        private string _reported = "";
+
+        /// <summary>On-screen note about map files the last scan refused; once per set of errors.</summary>
+        public void ShowErrors()
+        {
+            string key = string.Join("\n", _errors);
+            if (key == _reported) return;
+            _reported = key;
+            if (_errors.Count == 0) return;
+            MapEditor.Editor.UI.Toast.Show($"Couldn't load {_errors.Count} map file(s). {MapFileScanner.ShortError(_errors[0])}" +
+                                           (_errors.Count > 1 ? " (the rest are in LogOutput.log)" : ""), 10);
+        }
+
         public bool TryGet(string id, out MapEntry entry)
         {
             entry = null;
@@ -56,6 +70,7 @@ namespace MapEditor.Discovery
             var result = MapFileScanner.Scan(userDir, Paths.PluginPath, hostExists);
             Maps = result.Maps;
             LastErrorCount = result.Errors.Count;
+            _errors = result.Errors;
             _byId.Clear();
             foreach (var m in result.Maps) _byId[m.Doc.Id] = m;
 

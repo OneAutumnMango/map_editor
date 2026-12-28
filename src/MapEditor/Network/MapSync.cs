@@ -60,6 +60,7 @@ namespace MapEditor.Network
         // (id|sha) of maps rejected for their content this session: never requested again until the session ends.
         // Transport failures (hash mismatch, timeout) are not listed, so the next announce retries them.
         private static readonly HashSet<string> RejectedMaps = new HashSet<string>(StringComparer.Ordinal);
+        private static string _lastWarning;
         // Bumped on every register / unregister, so a held InitLevel can tell that its session ended or changed.
         private static int _session;
 
@@ -210,6 +211,8 @@ namespace MapEditor.Network
             _clientAnnounce = null;
             _clientDoc = null;
             _assembler = null;
+            HostCustomCount = 0;
+            _lastWarning = null;
         }
 
         // ---------------------------------------------------------------- host
@@ -270,6 +273,18 @@ namespace MapEditor.Network
             if (changed && announceIfChanged) AnnounceToAll("active map changed");
         }
 
+        /// <summary>The level select's map entries changed: clients need the new count.</summary>
+        public static void OnLevelListChanged()
+        {
+            if (_registeredOn != null && IsHostSession) Guard("level list change", () => AnnounceToAll("level list changed"));
+        }
+
+        /// <summary>Client: maps in the host's level select, as last announced.</summary>
+        public static int HostCustomCount { get; private set; }
+
+        /// <summary>Client: the host level of the announced map, or null.</summary>
+        public static string HostMapLevel => _clientAnnounce == null || _clientAnnounce.IsStock ? null : _clientAnnounce.HostLevel;
+
         /// <summary>Host, from the InitLevel prefix: re-announces right before the build.</summary>
         public static void AnnounceBeforeBuild()
         {
@@ -290,6 +305,7 @@ namespace MapEditor.Network
         private static void AnnounceTo(NetworkManager nm, ulong clientId)
         {
             if (clientId == nm.LocalClientId) return; // never to ourselves
+            _hostAnnounce.CustomCount = Menu.CustomLevels.ListedMaps;
             MapSyncTransport.Send(nm, MapSyncTransport.Announce, clientId, SyncMessages.Encode(_hostAnnounce));
         }
 
@@ -343,7 +359,11 @@ namespace MapEditor.Network
             var ack = SyncMessages.DecodeAck(MapSyncTransport.Read(reader));
             var text = $"client {sender} ack for sha {MapHash.Short(ack.Sha256)}: {ack.Status}{(string.IsNullOrEmpty(ack.Message) ? "" : " (" + ack.Message + ")")}";
             if (ack.Status == AckStatus.Ok) Plugin.Log.LogInfo(Tag + text);
-            else Plugin.Log.LogWarning(Tag + text + "; that client plays stock");
+            else
+            {
+                Plugin.Log.LogWarning(Tag + text + "; that client plays stock");
+                Warn($"A friend couldn't load your map ({ack.Message}): they see the stock level");
+            }
             if (ack.Sha256 == Scheduler.CurrentSha256) FinishTransfer(nm, sender);
         });
 
@@ -415,9 +435,13 @@ namespace MapEditor.Network
         private static void HandleAnnounce(NetworkManager nm, AnnounceMessage a)
         {
             var error = MapResolver.CheckAnnounce(a);
+            if (error == null) HostCustomCount = Math.Max(0, a.CustomCount);
             if (error != null)
             {
                 Plugin.Log.LogError(Tag + $"announce received but rejected: {error}; playing stock");
+                Warn(a.ProtocolVersion != SyncLimits.ProtocolVersion
+                    ? "The host has a different MapEditor version: you will see the stock level. Install the same build"
+                    : $"The host's map can't be used ({error}): you will see the stock level");
                 CancelTransfer(null);
                 _clientAnnounce = a;
                 _clientState = ClientState.Failed;
@@ -439,6 +463,8 @@ namespace MapEditor.Network
             }
 
             Plugin.Log.LogInfo(Tag + $"announce received: {a}");
+            if (!Catalog.PieceCatalog.Instance.IsReady)
+                Warn("Custom maps aren't ready: go back to the main menu, wait a few seconds, then join again");
             CancelTransfer(null);
             _clientAnnounce = a;
             _clientDoc = null;
@@ -537,6 +563,7 @@ namespace MapEditor.Network
         {
             var sha = _assembler?.Sha256 ?? _clientAnnounce?.Sha256 ?? "";
             Plugin.Log.LogError(Tag + $"map transfer failed: {error}; playing stock");
+            Warn($"Couldn't get the host's map ({error}): you will see the stock level");
             _assembler = null;
             _resend = null;
             _clientDoc = null;
@@ -646,7 +673,10 @@ namespace MapEditor.Network
             if (_clientState == ClientState.Resolved)
                 Plugin.Log.LogInfo(Tag + $"map ready after {waited:0.0} s; resuming InitLevel");
             else
+            {
                 Plugin.Log.LogWarning(Tag + $"map not ready after {waited:0.0} s ({ClientStatus}): playing stock this round; a finished transfer is used from the next round");
+                Warn("The host's map is still downloading: this round is on the stock level");
+            }
             try { InitLevelPatch.ResumeInitLevel(); }
             catch (Exception e) { Plugin.Log.LogError(Tag + "resumed InitLevel failed: " + e); }
             SetLocalLoadedMap(true);
@@ -675,6 +705,14 @@ namespace MapEditor.Network
             foreach (var l in levels)
                 if (l != null && l.name == name) return true;
             return false;
+        }
+
+        // What would otherwise only be in the log: the player just sees the stock level.
+        private static void Warn(string message)
+        {
+            if (message == _lastWarning) return;
+            _lastWarning = message;
+            MapEditor.Editor.UI.Toast.Show(message, 8);
         }
 
         private static void Guard(string what, Action action)

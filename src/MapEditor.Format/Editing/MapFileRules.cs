@@ -235,6 +235,9 @@ namespace MapEditor.Format.Editing
             throw new InvalidOperationException("no free map id found");
         }
 
+        /// <summary>True when a file with this text would be refused by the scanner and by online sync.</summary>
+        public static bool TooLarge(string text) => Encoding.UTF8.GetByteCount(text) > MapFileScanner.MaxFileBytes;
+
         /// <summary>
         /// Writes <paramref name="text"/> to <paramref name="path"/> through a temporary file in the same folder,
         /// then replaces the target, so a failed write never leaves a half-written map. UTF-8 without BOM.

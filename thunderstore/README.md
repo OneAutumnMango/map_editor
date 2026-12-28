@@ -1,4 +1,4 @@
-# MapEditor 0.5.0
+# MapEditor
 
 An in-game map editor and custom map loader for Slip & Skid. A map is a `.ssmap.json` file that places stock road pieces (tiles and props), checkpoints and traps onto one of the game's existing levels, which acts as the "host" level. When you race that map, the host's own road tiles are replaced by the map's pieces, and the start line, finish line and podium are moved to the map's start, finish and podium markers. A custom map keeps its own personal best, can have an author time with medals, and can run several laps.
 
@@ -93,7 +93,7 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 
 ### Panels
 
-- **Map panel (top):** name, id (follows the name until you type your own), author, version, death depth and laps; New, Load, Scenery, Save, Save As, Exit; the mode (**Place** pieces, **Select** and move them, **Scale** one, **Start**, **Finish**, **Podium**); grid and angle snap with their step sizes; Test drive, Validate; description (up to 200 characters, shown on Edit Map), **Death plane** (draws a translucent red plane at the height where cars die), Clear replay and Export.
+- **Map panel (top):** name, id (follows the name until you type your own), author, version, death depth and laps; New, Load, Scenery, Save, Save As, Exit; the mode (**Place** pieces, **Select** and move them, **Scale** one, **Start**, **Finish**, **Podium**); grid and angle snap with their step sizes; Test drive, Validate; description (up to 200 characters, shown on Edit Map), **Death plane** (draws a translucent red plane at the height where cars die), Clear replay, Export and Share.
 - **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece. The star on a card adds it to **Favourites**; **Favourites** and **Recent** (the last 12 pieces picked, by card or eyedropper) are branches at the top of the tree, shown when not empty and remembered. The options row sets **Columns** (2 to 6, default 3) and **Scroll** speed (1 to 5), and **Expand** widens the palette, with the tree full height on the left and the cards beside it. All three are remembered.
 - **Selection (right):** position, rotation, scale and surface of the selected piece, and Delete. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
 - **Tree arrows:** branches in the piece tree (and other sections that fold, such as PIECES) show an arrow pointing right when folded and down when open.
@@ -145,6 +145,10 @@ Set **Laps** (1 to 10) in the Map panel and, for a loop, put Finish where Start 
 
 **Export** in the Map panel writes a saved, finished map to `BepInEx/config/MapEditor/export/<Name>-<version>.zip`, a Thunderstore package with the manifest, a 256x256 icon drawn from the track, a README, the map and its author ghost if it has one. The map's Version must look like `1.0.0`. MapEditor does not upload anything. Set `ModDependency` in the `[Export]` section of the config file to MapEditor's dependency string (`Author-Name-1.2.3`) to list it in the manifest; otherwise add it to `manifest.json` yourself before uploading.
 
+### Share
+
+**Share** in the Map panel copies a saved, finished map (and its author ghost if it has one) to `BepInEx/config/MapEditor/share/<id>/` and opens that folder. Send the files to a friend; they put them straight into their `BepInEx/config/MapEditor/maps/` folder. Friends who join your lobby get the map automatically and do not need this.
+
 ## Putting map files in place
 
 Map files must end in `.ssmap.json`. They are discovered in two places:
@@ -158,7 +162,7 @@ Example maps (a short straight on the Snake host, and a map that references a pi
 
 Maps appear in the **Time Trial** and **Classic** level select, after the stock levels, each as its own entry under the map's name (with a ` (2)` suffix if the name is already taken). The level select shows the map's own track as its 3D preview, with its host level's picture; a map too large to preview (over 200,000 vertices) shows the host level's preview instead. Pick one to race it; pick a stock level to play it unchanged. A map whose host level does not exist is left out, with a warning in the log.
 
-The `ListMapsKey` setting (in `[General]` in `BepInEx/config/slipskid.mapeditor.cfg`, default **F8**) reloads the cfg file, rescans the map folders and logs every map found to the BepInEx log as `id | name | host | file`. Use it after adding or changing map files while the game runs, then reopen the level select.
+The `ListMapsKey` setting (in `[General]` in `BepInEx/config/slipskid.mapeditor.cfg`, default **F8**) reloads the cfg file, rescans the map folders and logs every map found to the BepInEx log as `id | name | host | file`. Opening the level select or Edit Map also rescans, so added files appear without it; a file that cannot be loaded is named on screen.
 
 ## Playing online
 
@@ -185,7 +189,7 @@ MapEditor ships no game assets. The piece catalog is built automatically from th
 - Online play needs the mod on every player's machine (see Playing online). Spectators are not handled.
 - Checkpoints are obstacle pieces from the palette's Traps branch. The older `markers.checkpoints` field of the map format is ignored, with a warning in the log.
 - Records and medals are Time Trial only. There are no online leaderboards.
-- In an online client's level select, the host's map entry is not highlighted (clients do not list maps). The map is still sent and built.
+- In an online client's level select, the host's map shows as the level it is built on (clients do not list maps). The map is still sent and built.
 - The editor is solo only. Export writes a zip; uploading it is up to you.
 - Maps with checkpoints or traps opened in an older MapEditor load without them.
 - Only stock pieces from the game's own levels: no custom meshes or spline roads.
@@ -193,4 +197,4 @@ MapEditor ships no game assets. The piece catalog is built automatically from th
 
 ## Troubleshooting
 
-Check `BepInEx/LogOutput.log` for lines from `MapEditor`. A successful start logs `MapEditor 0.5.0 loaded`. Editor messages are prefixed `[Editor]`, main menu messages `[Menu]`, and messages about opening the editor `[Launcher]`.
+Check `BepInEx/LogOutput.log` for lines from `MapEditor`. A successful start logs `MapEditor <version> loaded`. Editor messages are prefixed `[Editor]`, main menu messages `[Menu]`, and messages about opening the editor `[Launcher]`.

@@ -115,7 +115,11 @@ namespace MapEditor.Catalog
             yield return new WaitForSecondsRealtime(StartDelaySeconds);
             yield return HarvestAll(PieceCatalog.Instance);
             // Not ready after the run (aborted): allow a retry on the next MainMenu load.
-            if (!PieceCatalog.Instance.IsReady) _started = false;
+            if (!PieceCatalog.Instance.IsReady)
+            {
+                _started = false;
+                MapEditor.Editor.UI.Toast.Show("MapEditor didn't finish loading its pieces: stay on the main menu for a few seconds before playing", 8);
+            }
         }
 
         private static bool MainMenuLoaded => USceneManager.GetSceneByName(MainMenuScene).isLoaded;

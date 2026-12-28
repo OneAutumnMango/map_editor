@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace MapEditor
 {
-    [BepInPlugin("slipskid.mapeditor", "MapEditor", "0.5.0")]
+    [BepInPlugin("slipskid.mapeditor", "MapEditor", BuildInfo.Version)]
     public class Plugin : BaseUnityPlugin
     {
         public static Plugin Instance;
@@ -76,7 +76,7 @@ namespace MapEditor
 
             MapRepository.Instance = new MapRepository();
             Rescan("startup");
-            Log.LogInfo("MapEditor 0.5.0 loaded");
+            Log.LogInfo($"MapEditor {BuildInfo.Version} loaded");
         }
 
         private void Update()

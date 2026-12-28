@@ -5,7 +5,6 @@
     <Nullable>disable</Nullable>
     <RootNamespace>MapEditor</RootNamespace>
     <AssemblyName>MapEditor</AssemblyName>
-    <Version>0.5.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -37,6 +36,15 @@
     <Reference Include="BepInEx.Unity.Mono"><HintPath>$(ProfileDir)\BepInEx\core\BepInEx.Unity.Mono.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="0Harmony"><HintPath>$(ProfileDir)\BepInEx\core\0Harmony.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
+
+  <!-- BepInPlugin needs a constant: generate it from $(Version). -->
+  <Target Name="VersionConstant" BeforeTargets="CoreCompile">
+    <WriteLinesToFile File="$(IntermediateOutputPath)BuildInfo.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace MapEditor { internal static class BuildInfo { public const string Version = &quot;$(Version)&quot;%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)BuildInfo.g.cs" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="DeployToProfile" AfterTargets="Build">
     <PropertyGroup>
