@@ -257,6 +257,7 @@ namespace MapMaker.Editor
                 if (value == CursorMode.Scale && _s.Selection.Total > 1) KeepPrimaryOnly();
                 bool keepDriven = Drives && (value == CursorMode.Select || value == CursorMode.Scale);
                 _mode = value;
+                if (Holding) _s.Selection.Clear(); // an item in hand: nothing stays selected for Delete, copy or the inspector
                 if (!keepDriven) ForgetDriven(); // Select <-> Scale keeps driving the same piece (no camera jump)
                 _anchored = false;
                 _anchorLive = false;
@@ -624,7 +625,6 @@ namespace MapMaker.Editor
             var p = _s.Doc.Pieces[i];
             if (!_cat.TryGet(p.Piece, out _)) return;
             Mode = CursorMode.Place;
-            _s.Selection.Clear();
             CurrentPieceId = p.Piece;
             Plugin.PaletteRecent.Value = PieceShortlists.PushRecent(Plugin.PaletteRecent.Value, p.Piece);
             _heldScale = ScaleOf(p);

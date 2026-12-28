@@ -91,7 +91,7 @@ namespace MapMaker.Editor.UI
             UiKit.Button(r2, "Exit", () => EditorUiActions.Run(EditorUiActions.Exit, "Exit"), 70);
             Gap(r2);
             Label(r2, "Mode");
-            _scale = UiKit.Button(r2, "Scale", () => SetMode(CursorMode.Scale), 70);
+            _scale = UiKit.Button(r2, "Scale", () => WithCursor(c => c.Mode = c.Mode == CursorMode.Scale ? CursorMode.Select : CursorMode.Scale), 70);
             _start = UiKit.Button(r2, "Start", () => ToggleMarker(CursorMode.MarkerStart), 70);
             _finish = UiKit.Button(r2, "Finish", () => ToggleMarker(CursorMode.MarkerFinish), 70);
             _podium = UiKit.Button(r2, "Podium", () => ToggleMarker(CursorMode.MarkerPodium), 70);
@@ -179,8 +179,6 @@ namespace MapMaker.Editor.UI
         }
 
         // ------------------------------------------------------------ cursor settings
-
-        private void SetMode(CursorMode m) => WithCursor(c => c.Mode = m);
 
         // Pressing the held marker's button again drops it.
         private void ToggleMarker(CursorMode m) => WithCursor(c => { if (c.Mode == m) c.Drop(); else c.Mode = m; });
