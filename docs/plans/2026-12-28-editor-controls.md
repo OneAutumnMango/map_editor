@@ -47,7 +47,7 @@
 
 **Does NOT cover:** pairs beyond `Reach`, behind the target face, or over `MaxRotation` (100°); those still never snap.
 
-- [ ] **Step 1: Write failing test.** Replace `A_closer_but_turned_and_mismatched_pair_loses_to_the_matching_end_cap` with `The_closest_pair_wins_even_when_it_needs_a_turn`, same scene (slope + plate), asserting:
+- [x] **Step 1: Write failing test.** Replace `A_closer_but_turned_and_mismatched_pair_loses_to_the_matching_end_cap` with `The_closest_pair_wins_even_when_it_needs_a_turn`, same scene (slope + plate), asserting:
 
 ```csharp
 Assert.Equal(0, fit.Value.Target); // the plate
@@ -57,10 +57,10 @@ Assert.True(info.RotationDeg > 30f);
 
 Add `Within_half_a_metre_the_smallest_turn_wins`: two targets whose best pairs are 0.1 m (needs 45°) and 0.4 m (needs 0°) away; assert the 0° target. Add `Outside_half_a_metre_distance_wins`: 0.1 m (45°) against 1.0 m (0°); assert the 45° target.
 
-- [ ] **Step 2:** Run `dotnet test tests/MapMaker.Format.Tests --filter FaceSnap`. Expected: the new tests FAIL.
-- [ ] **Step 3: Implement** in `Join`: collect every qualifying candidate, take `dMin`, then among those with `Distance <= dMin + TieDistance` pick the smallest `RotationDeg`, ties by `Distance`. Delete the score and mismatch code and drop them from the log line.
-- [ ] **Step 4:** Run the same command. Expected: PASS. If another existing test now fails, report it with the pair it picked; change its expectation only if that pick follows the rule above.
-- [ ] **Step 5:** Commit `Snap joins the closest faces`.
+- [x] **Step 2:** Run `dotnet test tests/MapMaker.Format.Tests --filter FaceSnap`. Expected: the new tests FAIL.
+- [x] **Step 3: Implement** in `Join`: collect every qualifying candidate, take `dMin`, then among those with `Distance <= dMin + TieDistance` pick the smallest `RotationDeg`, ties by `Distance`. Delete the score and mismatch code and drop them from the log line.
+- [x] **Step 4:** Run the same command. Expected: PASS. If another existing test now fails, report it with the pair it picked; change its expectation only if that pick follows the rule above.
+- [x] **Step 5:** Commit `Snap joins the closest faces`.
 
 ### Task 2: Pure rotation helpers and undo gesture
 
@@ -80,7 +80,7 @@ Add `Within_half_a_metre_the_smallest_turn_wins`: two targets whose best pairs a
 
 **Does NOT cover:** commands `TryMerge` cannot merge (add, delete, scale); they stay separate steps.
 
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
 
 ```csharp
 Assert.Equal(10f, RotationInput.Scrub(0f, 20f, 0f), 3);
@@ -92,10 +92,10 @@ Assert.Equal(-175f, RotationInput.Scrub(175f, 20f, 0f), 3);
 // After_EndGesture_the_window_applies_again: two moves 1 s apart -> two steps
 ```
 
-- [ ] **Step 2:** `dotnet test tests/MapMaker.Format.Tests --filter "RotationInput|EditSession"`. Expected: FAIL (does not compile).
-- [ ] **Step 3: Implement** the signatures above (`EndGesture` also clears the merge target).
-- [ ] **Step 4:** Same command. Expected: PASS.
-- [ ] **Step 5:** Commit `Add rotation input maths and undo gestures`.
+- [x] **Step 2:** `dotnet test tests/MapMaker.Format.Tests --filter "RotationInput|EditSession"`. Expected: FAIL (does not compile).
+- [x] **Step 3: Implement** the signatures above (`EndGesture` also clears the merge target).
+- [x] **Step 4:** Same command. Expected: PASS.
+- [x] **Step 5:** Commit `Add rotation input maths and undo gestures`.
 
 ### Task 3: Hand model
 
@@ -110,13 +110,13 @@ Assert.Equal(-175f, RotationInput.Scrub(175f, 20f, 0f), 3);
 
 **Does NOT cover:** gamepad dropping; right mouse (it stays rotate).
 
-- [ ] **Step 1:** Initial `_mode` is `CursorMode.Select`.
-- [ ] **Step 2:** In `Tick`, a click in a marker mode places (as in `Place`) instead of calling `Pick()`. Esc order: cancel box, else cancel scale drag, else `Drop()` if `Holding`, else `Deselect()`.
-- [ ] **Step 3:** Paste, Duplicate and SelectAll set `Mode = CursorMode.Select` before adding/selecting, so the result is selected. Repeat (Ctrl+R) is unchanged.
-- [ ] **Step 4:** Remove the Place and Select buttons and their `SetOn` lines from `MapPanel`. Start, Finish and Podium call `Drop()` when their mode is already active.
-- [ ] **Step 5:** In `PalettePanel.Pick(id)`: if mode is `Place` and `CurrentPieceId == id`, `Drop()` (no recent push). The card highlight stays tied to `Place` mode.
-- [ ] **Step 6:** Update the doc comments and the "click it" toasts/logs that mention Select or Place modes. Build. Expected: `0 Error(s)`.
-- [ ] **Step 7:** Commit `Merge Place and Select into one hand model`.
+- [x] **Step 1:** Initial `_mode` is `CursorMode.Select`.
+- [x] **Step 2:** In `Tick`, a click in a marker mode places (as in `Place`) instead of calling `Pick()`. Esc order: cancel box, else cancel scale drag, else `Drop()` if `Holding`, else `Deselect()`.
+- [x] **Step 3:** Paste, Duplicate and SelectAll set `Mode = CursorMode.Select` before adding/selecting, so the result is selected. Repeat (Ctrl+R) is unchanged.
+- [x] **Step 4:** Remove the Place and Select buttons and their `SetOn` lines from `MapPanel`. Start, Finish and Podium call `Drop()` when their mode is already active.
+- [x] **Step 5:** In `PalettePanel.Pick(id)`: if mode is `Place` and `CurrentPieceId == id`, `Drop()` (no recent push). The card highlight stays tied to `Place` mode.
+- [x] **Step 6:** Update the doc comments and the "click it" toasts/logs that mention Select or Place modes. Build. Expected: `0 Error(s)`.
+- [x] **Step 7:** Commit `Merge Place and Select into one hand model`.
 
 ### Task 4: Empty-hand movement
 
@@ -131,10 +131,10 @@ Assert.Equal(-175f, RotationInput.Scrub(175f, 20f, 0f), 3);
 
 **Does NOT cover:** holding an item or moving a selection; grid taps and easing stay.
 
-- [ ] **Step 1:** When `EmptyHands` becomes true (deselect, drop, undo, delete, editor open), teleport the cursor to the current camera target (`_lastCamTarget`) with zero camera offset, so the camera does not move and `Position` is the focus point. `LocalCentre()` returns zero while empty.
-- [ ] **Step 2:** While `EmptyHands`: call `GridTaps` with `steps: false`, hold the grid in `OutputPose`, and set the shown pose to the output pose without `_ease`.
-- [ ] **Step 3:** Build. Expected: `0 Error(s)`.
-- [ ] **Step 4:** Commit `Move at constant speed with empty hands`.
+- [x] **Step 1:** When `EmptyHands` becomes true (deselect, drop, undo, delete, editor open), teleport the cursor to the current camera target (`_lastCamTarget`) with zero camera offset, so the camera does not move and `Position` is the focus point. `LocalCentre()` returns zero while empty.
+- [x] **Step 2:** While `EmptyHands`: call `GridTaps` with `steps: false`, hold the grid in `OutputPose`, and set the shown pose to the output pose without `_ease`.
+- [x] **Step 3:** Build. Expected: `0 Error(s)`.
+- [x] **Step 4:** Commit `Move at constant speed with empty hands`.
 
 ### Task 5: Axis lock and reset
 
@@ -149,11 +149,11 @@ Assert.Equal(-175f, RotationInput.Scrub(175f, 20f, 0f), 3);
 
 **Does NOT cover:** markers (no sphere; reset sets their yaw to 0); locking outside a sphere drag.
 
-- [ ] **Step 1:** Add the two input properties.
-- [ ] **Step 2:** While the sphere is on, `LockAxisPressed` toggles a locked world axis and shows a toast `Rotation locked to X` / `Rotation unlocked`. `SphereDrag` passes `GetGrabRotation`'s result through `TwistAbout` when locked. `EndSphere` clears the lock.
-- [ ] **Step 3:** `ResetRotation()`: no-op when `EmptyHands` or scale-dragging; otherwise turn about the centre so the held or primary rotation becomes identity (a group keeps relative rotations). One undo step for a selection; none while holding.
-- [ ] **Step 4:** Build. Expected: `0 Error(s)`.
-- [ ] **Step 5:** Commit `Add rotation axis lock and reset`.
+- [x] **Step 1:** Add the two input properties.
+- [x] **Step 2:** While the sphere is on, `LockAxisPressed` toggles a locked world axis and shows a toast `Rotation locked to X` / `Rotation unlocked`. `SphereDrag` passes `GetGrabRotation`'s result through `TwistAbout` when locked. `EndSphere` clears the lock.
+- [x] **Step 3:** `ResetRotation()`: no-op when `EmptyHands` or scale-dragging; otherwise turn about the centre so the held or primary rotation becomes identity (a group keeps relative rotations). One undo step for a selection; none while holding.
+- [x] **Step 4:** Build. Expected: `0 Error(s)`.
+- [x] **Step 5:** Commit `Add rotation axis lock and reset`.
 
 ### Task 6: Inspector rotation: held item, scrub, reset button
 
@@ -169,12 +169,12 @@ Assert.Equal(-175f, RotationInput.Scrub(175f, 20f, 0f), 3);
 
 **Does NOT cover:** position or scale scrubbing; editing several pieces at once (the fields edit the primary, as typing does).
 
-- [ ] **Step 1:** Add `HeldEuler` and `SetHeldEuler`.
-- [ ] **Step 2:** When `Holding`, the inspector shows the body with the title `HOLDING`, the item name and only the Rotation row (Y only for a marker), fed from `HeldEuler`; commits call `SetHeldEuler` and add no undo step.
-- [ ] **Step 3:** The Rotation row gets a draggable `X`, `Y`, `Z` label before each field (narrow enough to fit `Width = 330`). Drag: `BeginGesture`, then per move set that field to `Scrub(start, pixels, AngleOn ? AngleStep : 0)` and run the normal commit; `Ended` calls `EndGesture` once.
-- [ ] **Step 4:** Add a `Reset angles` button under the Rotation row calling `ResetRotation()`.
-- [ ] **Step 5:** Build. Expected: `0 Error(s)`.
-- [ ] **Step 6:** Commit `Scrub and reset rotation in the inspector`.
+- [x] **Step 1:** Add `HeldEuler` and `SetHeldEuler`.
+- [x] **Step 2:** When `Holding`, the inspector shows the body with the title `HOLDING`, the item name and only the Rotation row (Y only for a marker), fed from `HeldEuler`; commits call `SetHeldEuler` and add no undo step.
+- [x] **Step 3:** The Rotation row gets a draggable `X`, `Y`, `Z` label before each field (narrow enough to fit `Width = 330`). Drag: `BeginGesture`, then per move set that field to `Scrub(start, pixels, AngleOn ? AngleStep : 0)` and run the normal commit; `Ended` calls `EndGesture` once.
+- [x] **Step 4:** Add a `Reset angles` button under the Rotation row calling `ResetRotation()`.
+- [x] **Step 5:** Build. Expected: `0 Error(s)`.
+- [x] **Step 6:** Commit `Scrub and reset rotation in the inspector`.
 
 ### Task 7: Test drive return, drive button, silent car
 
@@ -189,12 +189,12 @@ Assert.Equal(-175f, RotationInput.Scrub(175f, 20f, 0f), 3);
 
 **Does NOT cover:** other players' cars, ghost cars, music, ambience, UI sounds.
 
-- [ ] **Step 1:** In `ResumeEditing`, call `Session.Selection.Clear()` before `CreatePlacement`.
-- [ ] **Step 2:** Add `EditorUiActions.DriveHere`, deferred like `TestDrive`, calling `Drive.Start(fromCursor: true)`; button `Drive from here (F5)` next to Test drive. Check the row still fits the panel width.
-- [ ] **Step 3:** Add `private void SetCarMuted(bool muted)` using `Player.controller.effects.splitScreenAudioPlayers.Mute()` / `.UnMute()`. Call with true every Editing frame (`Mute` is a no-op when already muted), false in `SuspendForTestDrive` and `Exit`. Catch and log one warning; keep editing.
-- [ ] **Step 4:** Hints row: add `Esc` drop, `0` reset angles, `1/2/3` lock axis (in the rotate hints).
-- [ ] **Step 5:** Run both build commands. Expected: `0 Error(s)`. If the stub build fails on a missing type, regenerate with `build/make-stubs.ps1` and commit the changed stubs.
-- [ ] **Step 6:** Commit `Deselect after test drive, drive from here, mute the car`.
+- [x] **Step 1:** In `ResumeEditing`, call `Session.Selection.Clear()` before `CreatePlacement`.
+- [x] **Step 2:** Add `EditorUiActions.DriveHere`, deferred like `TestDrive`, calling `Drive.Start(fromCursor: true)`; button `Drive from here (F5)` next to Test drive. Check the row still fits the panel width.
+- [x] **Step 3:** Add `private void SetCarMuted(bool muted)` using `Player.controller.effects.splitScreenAudioPlayers.Mute()` / `.UnMute()`. Call with true every Editing frame (`Mute` is a no-op when already muted), false in `SuspendForTestDrive` and `Exit`. Catch and log one warning; keep editing.
+- [x] **Step 4:** Hints row: add `Esc` drop, `0` reset angles, `1/2/3` lock axis (in the rotate hints).
+- [x] **Step 5:** Run both build commands. Expected: `0 Error(s)`. If the stub build fails on a missing type, regenerate with `build/make-stubs.ps1` and commit the changed stubs.
+- [x] **Step 6:** Commit `Deselect after test drive, drive from here, mute the car`.
 
 ### Task 8: Docs and in-game checklist
 
@@ -206,7 +206,7 @@ Assert.Equal(-175f, RotationInput.Scrub(175f, 20f, 0f), 3);
 
 **Security flag:** `none`
 
-- [ ] **Step 1:** Write the checklist: one checkbox per row of the spec's hand-model table and per bullet of its other behaviour sections, plus the five Review Focus lines.
-- [ ] **Step 2:** Update the README's controls text to the new behaviour (no Place/Select modes; Esc; 0; 1/2/3; drag X/Y/Z; Drive from here).
-- [ ] **Step 3:** `dotnet test tests/MapMaker.Format.Tests`. Expected: 0 failed.
-- [ ] **Step 4:** Commit `Document the new editor controls`. The user runs the checklist in game.
+- [x] **Step 1:** Write the checklist: one checkbox per row of the spec's hand-model table and per bullet of its other behaviour sections, plus the five Review Focus lines.
+- [x] **Step 2:** Update the README's controls text to the new behaviour (no Place/Select modes; Esc; 0; 1/2/3; drag X/Y/Z; Drive from here).
+- [x] **Step 3:** `dotnet test tests/MapMaker.Format.Tests`. Expected: 0 failed.
+- [x] **Step 4:** Commit `Document the new editor controls`. The user runs the checklist in game.
