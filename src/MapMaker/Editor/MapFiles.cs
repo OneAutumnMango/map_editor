@@ -365,7 +365,7 @@ namespace MapMaker.Editor
         {
             switch (i.Path)
             {
-                case "markers.start": return "set a Start marker (Mode: Start)";
+                case "markers.start": return "set a Start marker (press Start / Finish in the Map panel)";
                 case "id": return "the Id is not valid (3 to 64 characters: a-z, 0-9, '.', '-', '_')";
                 default: return $"{i.Path}: {i.Message}";
             }

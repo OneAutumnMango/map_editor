@@ -30,6 +30,21 @@ namespace MapMaker.Format.Tests.Editing
         public void Scrub_HalfADegreePerPixel_SnappedAndWrapped(float start, float pixels, float snap, float expected) =>
             Assert.Equal(expected, RotationInput.Scrub(start, pixels, snap), 3);
 
+        [Theory]
+        [InlineData(0f)]
+        [InlineData(0.005f)]
+        [InlineData(0.05f)]
+        [InlineData(0.15f)]
+        [InlineData(90f)]
+        public void PreciseAngle_ResolvesSmallTurns(float deg)
+        {
+            var a = Quat.AngleAxis(37f, XAxis);
+            var b = Quat.AngleAxis(deg, YAxis) * a;
+            Assert.Equal(deg, Quat.PreciseAngle(a, b), 3);
+            // q and -q are the same rotation, and the length of a stored quaternion does not matter.
+            Assert.Equal(deg, Quat.PreciseAngle(a, new Quat(-b.X * 1.001f, -b.Y * 1.001f, -b.Z * 1.001f, -b.W * 1.001f)), 3);
+        }
+
         [Fact]
         public void TwistAbout_KeepsOnlyTheRotationAboutTheAxis()
         {

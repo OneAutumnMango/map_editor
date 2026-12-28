@@ -115,6 +115,17 @@ namespace MapMaker.Format.Editing
             return (float)(2.0 * Math.Acos(d) * 180.0 / Math.PI);
         }
 
+        /// <summary>
+        /// As <see cref="Angle"/>, but accurate for tiny turns: acos of the dot product (and Unity's
+        /// <c>Quaternion.Angle</c>) reads 0 below about 0.16 degrees. Neither rotation need be normalized.
+        /// </summary>
+        public static float PreciseAngle(Quat a, Quat b)
+        {
+            var d = new Quat(-a.X, -a.Y, -a.Z, a.W) * b;
+            double v = Math.Sqrt((double)d.X * d.X + (double)d.Y * d.Y + (double)d.Z * d.Z);
+            return (float)(2.0 * Math.Atan2(v, Math.Abs((double)d.W)) * 180.0 / Math.PI);
+        }
+
         /// <summary>The 24 rotations that map the axes onto the axes (each listed at least once).</summary>
         public static readonly Quat[] CubeRotations = BuildCube();
 

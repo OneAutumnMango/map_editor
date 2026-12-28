@@ -61,6 +61,8 @@ namespace MapMaker.Editor
         // ---- ours ----
         public const float AnchorHoldDelay = 0.15f; // G must be held this long before anchor snap
         private const float PosEpsilon = 1e-4f, AngleEpsilon = 0.01f;
+        // Smallest sphere drag step taken as a turn: above float noise in the grab point, below a one-pixel drag.
+        private const float SphereEpsilon = 0.005f;
 
         private readonly EditSession _s;
         private readonly LiveScene _scene;
@@ -263,6 +265,13 @@ namespace MapMaker.Editor
             _userMoved = true;
             _recentre = true;
             OutputPose(out _outPos, out _outRot, out _angleAdj); // HeldEuler reads it before the next Tick
+        }
+
+        /// <summary>What the held item carries besides its piece and rotation; setting <see cref="CurrentPieceId"/> resets it.</summary>
+        public (Vector3 Scale, string Surface, bool ExactRot) HeldExtras
+        {
+            get => (_heldScale, _heldSurface, _exactRot);
+            set => (_heldScale, _heldSurface, _exactRot) = value;
         }
 
         /// <summary>Nothing held or selected: the cursor is just the camera's focus point, moved at constant speed.</summary>
@@ -1015,14 +1024,17 @@ namespace MapMaker.Editor
 
             // R with a modifier (E8): Shift+R pitch, Alt+R roll. Read before the sphere: Alt+R ends the Alt hold's sphere.
             bool modR = _in.ShiftHeld || _in.AltHeld;
-            bool rPressed = (_in.QuarterTurnPressed || (modR && _in.RawRPressed)) && _anchorHeld <= 0f; // the game ignores R in anchor mode
+            // With empty hands nothing turns: rotate-hold, the yaw / pitch axes and R would silently turn the next piece.
+            bool empty = EmptyHands;
+            bool rotating = _in.RotateHeld && !empty;
+            bool rPressed = (_in.QuarterTurnPressed || (modR && _in.RawRPressed)) && _anchorHeld <= 0f && !empty; // the game ignores R in anchor mode
             if (rPressed && modR && !SphereAvailable) rPressed = false; // pitch / roll only for pieces, never markers
             bool rollR = rPressed && _in.AltHeld;
             bool pitchR = rPressed && !rollR && _in.ShiftHeld;
             if (rollR) _in.SuppressRotateHold(); // Alt held alone = sphere; Alt+R = roll, the sphere stays off for this hold
 
             // Rotation sphere for pieces (the game's Free rotation type); markers keep the plain yaw (VerticalOnly).
-            bool sphere = _in.RotateHeld && SphereAvailable;
+            bool sphere = rotating && SphereAvailable;
             if (sphere && !_sphereOn) BeginSphere();
             else if (!sphere && _sphereOn) EndSphere();
             if (!_in.RotateHeld) _lockAxis = -1; // the lock lasts until rotate is released, over sphere restarts
@@ -1043,7 +1055,7 @@ namespace MapMaker.Editor
                 _anchored = false; _rotHold = false; _userMoved = true; _movedByInput = true;
             }
 
-            if (_in.RotateHeld)
+            if (rotating)
             {
                 // Rotate-while-held: movement input becomes rotation (Obstacle.MoveHorizontalWithInput ignores it).
                 if (_sphereOn) SphereDrag(dt);
@@ -1059,8 +1071,8 @@ namespace MapMaker.Editor
                 var delta = new Vector3(projected.x * MoveSpeed * 2f, vertical * MoveSpeed * 1f, projected.z * MoveSpeed * 2f) * dt;
                 if (delta.sqrMagnitude > 0f) { _rawPos += delta; _anchored = false; _rotHold = false; _userMoved = true; _movedByInput = true; }
             }
-            if (_in.YawAxis != 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * _in.YawAxis, Vector3.up));
-            if (_in.PitchAxis != 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * _in.PitchAxis, camRight));
+            if (!empty && _in.YawAxis != 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * _in.YawAxis, Vector3.up));
+            if (!empty && _in.PitchAxis != 0f) Turn(Quaternion.AngleAxis(TurnSpeed * dt * _in.PitchAxis, camRight));
 
             if (rPressed)
             {
@@ -1861,7 +1873,7 @@ namespace MapMaker.Editor
                 else
                 {
                     if (_lockAxis >= 0) q = ToQuat(RotationInput.TwistAbout(ToQ(q), ToVec3(Axis(_lockAxis))));
-                    if (Quaternion.Angle(q, Quaternion.identity) > 1e-4f) Turn(q);
+                    if (Quat.PreciseAngle(Quat.Identity, ToQ(q)) > SphereEpsilon) Turn(q);
                 }
             }
             else _lockStart = null;
@@ -2307,7 +2319,7 @@ namespace MapMaker.Editor
         }
 
         private static bool Same(Vector3 p, Quaternion r, Vector3 p2, Quaternion r2) =>
-            (p - p2).sqrMagnitude <= PosEpsilon * PosEpsilon && Quaternion.Angle(r, r2) <= AngleEpsilon;
+            (p - p2).sqrMagnitude <= PosEpsilon * PosEpsilon && Quat.PreciseAngle(ToQ(r), ToQ(r2)) <= AngleEpsilon;
 
         private static float[] ToArr(Vector3 v) => new[] { v.x, v.y, v.z };
         private static float[] ToArr(Quaternion q) => new[] { q.x, q.y, q.z, q.w };

@@ -203,9 +203,13 @@ namespace MapMaker.Editor.UI
 
         // The remembered angles while they still give this rotation, else the quaternion's own.
         private Vector3 ShownEuler(object key, Quaternion rot) =>
-            _eulers.TryGetValue(key, out var e) && Quaternion.Angle(Quaternion.Euler(e), rot) < 0.01f ? e : rot.eulerAngles;
+            _eulers.TryGetValue(key, out var e) && Same(Quaternion.Euler(e), rot) ? e : rot.eulerAngles;
 
-        private Vector3 HeldShown(PlacementCursor c) => ShownEuler(HeldKey, Quaternion.Euler(c.HeldEuler));
+        private static bool Same(Quaternion a, Quaternion b) =>
+            Quat.PreciseAngle(new Quat(a.x, a.y, a.z, a.w), new Quat(b.x, b.y, b.z, b.w)) < 0.01f;
+
+        private Vector3 HeldShown(PlacementCursor c) =>
+            c.HoldingMarker ? c.HeldEuler : ShownEuler(HeldKey, c.Rotation);
 
         // The cursor with an item in hand, unless a field still belongs to a piece or marker.
         private PlacementCursor Held() =>

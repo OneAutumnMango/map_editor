@@ -47,6 +47,7 @@ namespace MapMaker.Editor.UI
         private float _nextEsScan;
         private readonly HudHider _hud = new HudHider();
         private TMP_InputField _focused, _selectAllPending;
+        private bool _hadTextFocus; // a field had focus last frame
 
         public MapPanel Map => _map;
         public PalettePanel Palette => _palette;
@@ -115,6 +116,7 @@ namespace MapMaker.Editor.UI
             _hud.Restore();
             _palette?.OnHide();
             if (_ownEventSystem) _ownEventSystem.SetActive(false); // give the game's menus their EventSystem back
+            _hadTextFocus = false;
             try { _ctrl.Input.UiHasTextFocus = false; } catch { }
             var es = EventSystem.current;
             if (es && es.currentSelectedGameObject && _rootRect && es.currentSelectedGameObject.transform.IsChildOf(_rootRect))
@@ -336,7 +338,10 @@ namespace MapMaker.Editor.UI
             }
             else _selectedSince = null;
             if (!focus) { _focused = null; _selectAllPending = null; }
-            _ctrl.Input.UiHasTextFocus = focus;
+            // One frame longer than the focus: TMP drops it on Esc or a world click before the editor reads that same
+            // press, which would also drop, deselect or place.
+            _ctrl.Input.UiHasTextFocus = focus || _hadTextFocus;
+            _hadTextFocus = focus;
         }
     }
 

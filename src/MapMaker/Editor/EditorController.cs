@@ -461,12 +461,13 @@ namespace MapMaker.Editor
             private CursorSpeed _speed;
             private bool _gridOn, _angleOn, _deathPlane;
             private float _gridSize, _angleStep;
+            private (Vector3, string, bool) _held;
             public Quaternion Rotation;
             public Vector3 Pivot;
 
             public static CursorSettings From(PlacementCursor c) => c == null ? null : new CursorSettings
             {
-                _piece = c.CurrentPieceId, _mode = c.Mode, _speed = c.Speed, _gridOn = c.GridOn, _angleOn = c.AngleOn,
+                _piece = c.CurrentPieceId, _held = c.HeldExtras, _mode = c.Mode, _speed = c.Speed, _gridOn = c.GridOn, _angleOn = c.AngleOn,
                 _deathPlane = c.DeathPlaneShown, _gridSize = c.GridSize, _angleStep = c.AngleStep, Rotation = c.Rotation, Pivot = c.Position,
             };
 
@@ -479,6 +480,7 @@ namespace MapMaker.Editor
                 c.AngleOn = _angleOn;
                 c.DeathPlaneShown = _deathPlane;
                 if (_piece != null) c.CurrentPieceId = _piece;
+                c.HeldExtras = _held; // after the piece, whose setter resets them
                 c.BeginRestore();
                 // Scale needs a selection, and every restore starts without one (it would only toast a refusal).
                 c.Mode = _mode == CursorMode.Scale ? CursorMode.Select : _mode;

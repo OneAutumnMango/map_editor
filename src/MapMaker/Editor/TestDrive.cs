@@ -164,7 +164,7 @@ namespace MapMaker.Editor
             snap = null;
             if (doc.Pieces.Count == 0) return "place at least one piece first";
             if (doc.Markers?.Start == null || doc.Markers.Finish == null)
-                return "set the Start and Finish markers first (Mode: Start / Finish); the game needs both";
+                return "set the Start and Finish markers first (press Start / Finish in the Map panel); the game needs both";
             if (!InitLevelPatch.IsHostLevel(doc.Host, LiveScene.LevelDef())) return $"the map is for level '{doc.Host}', not this one";
             _ctrl.Placement?.FinishDrag(); // a sphere drag in progress is committed before the snapshot
             try

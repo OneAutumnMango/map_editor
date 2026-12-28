@@ -25,7 +25,10 @@ Watch `BepInEx/LogOutput.log` for `[Editor]` lines.
 
 - [ ] With nothing held or selected, W A S D and E / Q move the camera at a constant speed from the first frame: no
       grid steps, no grid snap, no ease. F cycles slow, standard, fast.
-- [ ] Going from empty hands to holding or selecting, and back, never makes the camera jump.
+- [ ] Going from empty hands to holding or selecting, and back, never makes the camera jump, except that taking a
+      marker that is already set does move the camera to it.
+- [ ] With empty hands, holding rotate (RMB / Alt), the yaw / pitch keys and R turn nothing: the next piece picked is
+      not rotated, and W A S D keep moving the camera while rotate is held.
 
 ## Closest-face snap (G)
 
@@ -50,6 +53,8 @@ Watch `BepInEx/LogOutput.log` for `[Editor]` lines.
 ## Test drive
 
 - [ ] Coming back from a test drive (and from Validate) nothing is selected; a held item stays in hand.
+- [ ] A held piece taken with P, or mirrored with H / J / K, keeps its scale, surface and exact rotation across a test
+      drive (try it with Angle snap on and a sphere-locked rotation).
 - [ ] "Drive from here (F5)" does what F5 does: the car drops at the cursor, which with empty hands is the camera focus.
 - [ ] The three test buttons are on the third row of the Map panel and are all visible at your resolution.
 
@@ -62,8 +67,11 @@ Watch `BepInEx/LogOutput.log` for `[Editor]` lines.
 ## Review focus
 
 - [ ] Empty the selection with undo (of a placement) and with Delete: empty hands start without the camera jumping.
-- [ ] Cut a rotation label drag off with Tab, with F5 (test drive) and with a selection change: the drag still ends, and
-      the next Ctrl+Z undoes it in one step.
+- [ ] Cut a rotation label drag off with F5 (test drive) and with a selection change: the drag still ends, and the next
+      Ctrl+Z undoes it in one step.
+- [ ] Tab during a rotation label drag only collapses the palette: the drag carries on and ends on release.
 - [ ] After the car is rebuilt while editing (change skin, respawn, restart the round) it is still silent.
 - [ ] While typing in a text field, 0, 1, 2, 3 and Esc do nothing to the cursor.
+- [ ] Esc, or a click in the world, that ends a text field edit does only that: nothing is dropped, deselected or
+      placed. The keys work again right after.
 - [ ] G between two road ends where another face is nearer joins the nearer face. Say if that is wrong in practice.
