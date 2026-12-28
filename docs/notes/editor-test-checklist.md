@@ -156,7 +156,7 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 ## 6. Test drive
 
 - [ ] Test drive with no pieces is refused with a toast.
-- [ ] With no Start and no Finish: Test drive and F5 start at the cursor, R goes back there, F5 returns. Validate is refused.
+- [ ] With no Finish: Test drive starts at the Start marker, F5 at the cursor, R goes back to Start, F5 returns. Validate is refused.
 - [ ] Test drive: the car is at the Start marker facing its arrow, drives normally, and the finish works. No line
       is drawn while driving.
 - [ ] F5: the car drops at the cursor, facing the ghost's way.
