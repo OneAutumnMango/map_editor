@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- No changes to the mod: fixes publishing to Thunderstore. Includes everything under 0.6.0.
+
 ## 0.6.0
 
 - Map files added while the game runs appear when level select or Edit Map opens; files that can't be loaded are named on screen.
