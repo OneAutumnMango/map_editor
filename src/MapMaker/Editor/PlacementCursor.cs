@@ -231,6 +231,10 @@ namespace MapMaker.Editor
         /// <summary>A piece or a marker is in hand (LMB and Enter place it).</summary>
         public bool Holding => _mode == CursorMode.Place || IsMarkerMode(_mode);
 
+        /// <summary>Nothing held or selected: the cursor is just the camera's focus point, moved at constant speed.</summary>
+        public bool EmptyHands => _mode == CursorMode.Select && _s.Selection.Total == 0;
+        private bool _wasEmpty = true; // the constructor already has the cursor on the camera target
+
         /// <summary>Empties the hands: nothing held, nothing selected.</summary>
         public void Drop()
         {
@@ -351,6 +355,7 @@ namespace MapMaker.Editor
             if (_boxing) BoxDrag();
 
             if (SelectTool) FollowSelection();
+            SyncEmptyHands();
 
             _dt = dt;
             if (_scaleHandle != ScaleGizmo.None)
@@ -430,6 +435,7 @@ namespace MapMaker.Editor
         public void PlaceAt(Vector3 pivot)
         {
             _restoring = false;
+            _wasEmpty = EmptyHands; // this call positions the cursor itself: SyncEmptyHands must not
             if (_mode == CursorMode.Place) Teleport(pivot, _rawRot, keepCamera: true);
         }
 
@@ -437,6 +443,7 @@ namespace MapMaker.Editor
         public void FocusAt(Vector3 pivot)
         {
             _restoring = false;
+            _wasEmpty = EmptyHands; // this call positions the cursor itself: SyncEmptyHands must not
             Teleport(pivot, _rawRot, keepCamera: false);
         }
 
@@ -450,7 +457,7 @@ namespace MapMaker.Editor
             if (_in.Undo) { EndDrags(); if (_s.Undo()) Plugin.Log.LogInfo("[Editor] undo"); return; }
             if (_in.Redo) { EndDrags(); if (_s.Redo()) Plugin.Log.LogInfo("[Editor] redo"); return; }
             if (_in.Copy) { EndDrags(); if (_s.Copy()) Plugin.Log.LogInfo($"[Editor] copied {_s.Clipboard.Count} piece(s): [{string.Join(", ", _s.Selection.Indexes)}]"); return; }
-            if (_in.Paste) { EndDrags(); PasteAt(_outPos); return; }
+            if (_in.Paste) { EndDrags(); PasteAt(EmptyHands ? GridSnapped(_outPos) : _outPos); return; }
             if (_in.Duplicate) { EndDrags(); Duplicate(); return; }
             if (_in.Repeat) { EndDrags(); Repeat(); return; }
             if (_in.Eyedropper) { EndDrags(); Eyedrop(); return; }
@@ -775,6 +782,25 @@ namespace MapMaker.Editor
             if (changed || DocMovedDriven()) Seed(sel, idx, want, pm); // selection change, switch to Select, undo/redo: the camera stays
         }
 
+        // The camera never moves here. Into empty hands: the cursor jumps to the camera target. Out of them with
+        // something new in hand: it starts on the grid at once, so the grid snap does not drag the camera along.
+        // (A selection, or an existing marker, teleports by itself: Seed, the Mode setter.)
+        private void SyncEmptyHands()
+        {
+            bool empty = EmptyHands;
+            if (empty == _wasEmpty) return;
+            _wasEmpty = empty;
+            if (empty)
+            {
+                _anchored = _anchorLive = false;
+                Teleport(_lastCamTarget, _rawRot, keepCamera: false);
+            }
+            else if (_mode == CursorMode.Place || (IsMarkerMode(_mode) && MarkerAt((int)KindOf(_mode)) == null))
+                Teleport(GridSnapped(_rawPos), _rawRot, keepCamera: true);
+        }
+
+        private Vector3 GridSnapped(Vector3 p) => ToV(GridStep.Output(ToVec3(p), GridOn, GridSize, hold: false));
+
         private readonly GameObject[] _markerVisuals = new GameObject[MarkerCount];
 
         /// <summary>The document pose of marker <paramref name="m"/> (a <see cref="MarkerKind"/>), or null.</summary>
@@ -953,7 +979,7 @@ namespace MapMaker.Editor
             if (sphere && !_sphereOn) BeginSphere();
             else if (!sphere && _sphereOn) EndSphere();
 
-            var gridStep = GridTaps(dt, !_shortcutLatch && !_in.RotateHeld, right, fwd, ref move, ref vertical);
+            var gridStep = GridTaps(dt, !EmptyHands && !_shortcutLatch && !_in.RotateHeld, right, fwd, ref move, ref vertical);
             if (gridStep != Vector3.zero)
             {
                 // From the snapped pose (what the piece shows once moved) exactly one grid step on.
@@ -1000,7 +1026,7 @@ namespace MapMaker.Editor
             // Real movement during a modifier hold: a later chord revert only undoes snaps made after it.
             if (_modDown && _movedByInput) { _preModPos = _rawPos; _preModRot = _rawRot; }
 
-            if (_in.SurfaceSnapHeld && !_shortcutLatch && !ctrl && !_surfaceSuppressed) SurfaceSnap();
+            if (!EmptyHands && _in.SurfaceSnapHeld && !_shortcutLatch && !ctrl && !_surfaceSuppressed) SurfaceSnap();
         }
 
         // Grid-step taps. Tracks W, A, S, D, E, Q; with the grid on, a key press (when steps is true) returns one grid
@@ -1138,7 +1164,7 @@ namespace MapMaker.Editor
             if (seed) { rot = _rawRot; angleAdj = Vector3.zero; }
             else AngleSnapped(out rot, out angleAdj);
             var p = _rawPos + angleAdj;
-            pos = ToV(GridStep.Output(ToVec3(p), GridOn, GridSize, hold: seed || _anchored || _rotHold));
+            pos = ToV(GridStep.Output(ToVec3(p), GridOn, GridSize, hold: seed || _anchored || _rotHold || EmptyHands));
         }
 
         // The angle snap (an anchor fit keeps the target's rotation); it turns about the centre too, so a snapped
@@ -1430,6 +1456,15 @@ namespace MapMaker.Editor
         // about its centre. A change of centre (another piece) shifts the ease so the shown pivot does not jump.
         private void Ease(float dt)
         {
+            if (EmptyHands) // no easing: the camera moves at the cursor's speed from the first frame
+            {
+                _tweenT = -1f;
+                _easedC = Vector3.zero;
+                _shownPos = _outPos;
+                _shownRot = _outRot;
+                _ease.Reset(_outPos);
+                return;
+            }
             var c = LocalCentre();
             if (c != _easedC) { _ease.Shift(_shownRot * (c - _easedC)); _easedC = c; _camRebase = true; }
             var targetC = _outPos + _outRot * c;
