@@ -88,6 +88,8 @@ namespace MapMaker.Editor
         // pose exactly (user report: selecting moved and raised it until deselected).
         private bool _seedHold;
         private bool SeedHeld => _seedHold && !_userMoved;
+        // Set on a new selection: movement keys / surface snap already held then are ignored until released once.
+        private bool _moveLatch, _snapLatch;
         // Grid-step taps (W, A, S, D, E, Q): with the grid on a press moves one grid step; held past
         // GridStep.TapSeconds the key moves continuously.
         private readonly KeyTap[] _taps = { new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap() };
@@ -436,7 +438,8 @@ namespace MapMaker.Editor
         {
             _restoring = false;
             _wasEmpty = EmptyHands; // this call positions the cursor itself: SyncEmptyHands must not
-            if (_mode == CursorMode.Place) Teleport(pivot, _rawRot, keepCamera: true);
+            if (_mode == CursorMode.Place || (IsMarkerMode(_mode) && MarkerAt((int)KindOf(_mode)) == null))
+                Teleport(pivot, _rawRot, keepCamera: true);
         }
 
         /// <summary>Moves the cursor's pivot AND the camera to <paramref name="pivot"/> (a loaded map, which may be far away).</summary>
@@ -769,6 +772,7 @@ namespace MapMaker.Editor
         private void FollowSelection()
         {
             if (_mode == CursorMode.Scale && _s.Selection.Total > 1) KeepPrimaryOnly(); // e.g. a paste of several in Scale
+            if (_mode == CursorMode.Scale && _s.Selection.Primary == null) Mode = CursorMode.Select; // undo, inspector Delete
             int sel = _s.Selection.Primary ?? -1;
             var idx = sel >= 0 ? _s.Selection.Indexes : Array.Empty<int>();
             var want = new bool[MarkerCount];
@@ -780,6 +784,7 @@ namespace MapMaker.Editor
             if (changed) ReleaseDriven();
             if (sel < 0 && pm < 0) { ForgetDriven(); return; }
             if (changed || DocMovedDriven()) Seed(sel, idx, want, pm); // selection change, switch to Select, undo/redo: the camera stays
+            if (changed) _moveLatch = _snapLatch = true;
         }
 
         // The camera never moves here. Into empty hands: the cursor jumps to the camera target. Out of them with
@@ -796,7 +801,12 @@ namespace MapMaker.Editor
                 Teleport(_lastCamTarget, _rawRot, keepCamera: false);
             }
             else if (_mode == CursorMode.Place || (IsMarkerMode(_mode) && MarkerAt((int)KindOf(_mode)) == null))
-                Teleport(GridSnapped(_rawPos), _rawRot, keepCamera: true);
+            {
+                // Start on the pose the snaps will give (angle snap about the centre, then grid), so nothing moves after.
+                _anchored = _rotHold = _seedHold = false;
+                OutputPose(out var pos, out var rot, out _);
+                Teleport(pos, rot, keepCamera: true);
+            }
         }
 
         private Vector3 GridSnapped(Vector3 p) => ToV(GridStep.Output(ToVec3(p), GridOn, GridSize, hold: false));
@@ -961,6 +971,9 @@ namespace MapMaker.Editor
             Vector2 move = _shortcutLatch ? Vector2.zero : _in.Move;
             float vertical = _shortcutLatch ? 0f : _in.Vertical;
             _anchorHeld = _in.AnchorSnapHeld && !_shortcutLatch ? _anchorHeld + dt : 0f;
+            _moveLatch &= DrivingAny && (_in.Move != Vector2.zero || _in.Vertical != 0f);
+            _snapLatch &= DrivingAny && _in.SurfaceSnapHeld;
+            if (_moveLatch) { move = Vector2.zero; vertical = 0f; }
 
             var right = _cam != null ? _cam.Right : Vector3.right;
             var fwd = _cam != null ? _cam.Forward : Vector3.forward;
@@ -979,7 +992,7 @@ namespace MapMaker.Editor
             if (sphere && !_sphereOn) BeginSphere();
             else if (!sphere && _sphereOn) EndSphere();
 
-            var gridStep = GridTaps(dt, !EmptyHands && !_shortcutLatch && !_in.RotateHeld, right, fwd, ref move, ref vertical);
+            var gridStep = GridTaps(dt, !EmptyHands && !_moveLatch && !_shortcutLatch && !_in.RotateHeld, right, fwd, ref move, ref vertical);
             if (gridStep != Vector3.zero)
             {
                 // From the snapped pose (what the piece shows once moved) exactly one grid step on.
@@ -1026,7 +1039,7 @@ namespace MapMaker.Editor
             // Real movement during a modifier hold: a later chord revert only undoes snaps made after it.
             if (_modDown && _movedByInput) { _preModPos = _rawPos; _preModRot = _rawRot; }
 
-            if (!EmptyHands && _in.SurfaceSnapHeld && !_shortcutLatch && !ctrl && !_surfaceSuppressed) SurfaceSnap();
+            if (!EmptyHands && !_snapLatch && _in.SurfaceSnapHeld && !_shortcutLatch && !ctrl && !_surfaceSuppressed) SurfaceSnap();
         }
 
         // Grid-step taps. Tracks W, A, S, D, E, Q; with the grid on, a key press (when steps is true) returns one grid
