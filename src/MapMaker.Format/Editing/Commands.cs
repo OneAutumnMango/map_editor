@@ -301,11 +301,14 @@ namespace MapMaker.Format.Editing
     {
         private readonly Markers _before;
         private Markers _after;
+        // Which markers the command changes, as made: absorbing a move back to the start must not empty it.
+        private readonly int _changes;
 
         public SetMarkers(Markers before, Markers after)
         {
             _before = Copies.Of(before ?? throw new ArgumentNullException(nameof(before)));
             _after = Copies.Of(after ?? throw new ArgumentNullException(nameof(after)));
+            _changes = Changes();
         }
 
         /// <summary>Takes over the end markers of <paramref name="next"/> when both change the same markers.</summary>
@@ -317,7 +320,7 @@ namespace MapMaker.Format.Editing
         }
 
         // Both change the same ones of Start, Finish, Podium and the checkpoints.
-        internal bool SameMarkers(SetMarkers other) => Changes() == other.Changes();
+        internal bool SameMarkers(SetMarkers other) => _changes == other._changes;
 
         private int Changes() =>
             (PoseEq(_before.Start, _after.Start) ? 0 : 1) | (PoseEq(_before.Finish, _after.Finish) ? 0 : 2) |

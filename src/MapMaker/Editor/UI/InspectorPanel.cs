@@ -49,6 +49,11 @@ namespace MapMaker.Editor.UI
         private EditSession _scrubSession;
         private Vector3 _scrubStart;
         private float _scrubLast;
+        private readonly TextMeshProUGUI[] _rotHandles = new TextMeshProUGUI[3];
+        // The Euler angles last dragged or typed, per piece (and one entry for the held item): past 90 degrees of
+        // pitch the quaternion reads back as other angles, and dragging those would turn the other way.
+        private readonly Dictionary<object, Vector3> _eulers = new Dictionary<object, Vector3>();
+        private static readonly object HeldKey = new object();
 
         public InspectorPanel(RectTransform root)
         {
@@ -120,6 +125,7 @@ namespace MapMaker.Editor.UI
             t.raycastTarget = true; // dragged; and the pointer over it is over UI
             t.overflowMode = TextOverflowModes.Overflow;
             UiKit.Size(t.gameObject, 12, -1);
+            _rotHandles[axis] = t;
             var h = t.gameObject.AddComponent<ScrubHandle>();
             h.Began = () => BeginScrub(axis);
             h.Dragged = Scrub;
@@ -171,7 +177,7 @@ namespace MapMaker.Editor.UI
             foreach (var f in _scale) if (f && f.interactable != scaleEditable) f.interactable = scaleEditable;
             _id.text = $"[{sel}] {p.Piece}";
             var pos = HostLevelAdapter.ToVec(p.Pos);
-            var e = HostLevelAdapter.ToQuat(p.Rot).eulerAngles;
+            var e = ShownEuler(p, HostLevelAdapter.ToQuat(p.Rot));
             for (int i = 0; i < 3; i++)
             {
                 UiKit.SetField(_pos[i], F(pos[i]));
@@ -195,6 +201,12 @@ namespace MapMaker.Editor.UI
             if (_scrub < 0) UiKit.SetField(_rot[i], F(Norm(degrees))); // a drag writes the fields itself
         }
 
+        // The remembered angles while they still give this rotation, else the quaternion's own.
+        private Vector3 ShownEuler(object key, Quaternion rot) =>
+            _eulers.TryGetValue(key, out var e) && Quaternion.Angle(Quaternion.Euler(e), rot) < 0.01f ? e : rot.eulerAngles;
+
+        private Vector3 HeldShown(PlacementCursor c) => ShownEuler(HeldKey, Quaternion.Euler(c.HeldEuler));
+
         // The cursor with an item in hand, unless a field still belongs to a piece or marker.
         private PlacementCursor Held() =>
             _editPiece == null && !_editMarker.HasValue && _ctrl?.Placement is PlacementCursor c && c.Holding ? c : null;
@@ -206,7 +218,7 @@ namespace MapMaker.Editor.UI
             if (_posRow.activeSelf) _posRow.SetActive(false);
             SetInteractable(true, !c.HoldingMarker);
             _id.text = c.HeldName;
-            var e = c.HeldEuler;
+            var e = HeldShown(c);
             for (int i = 0; i < 3; i++) ShowRot(i, e[i]);
             _shownIndex = -4;
         }
@@ -235,8 +247,8 @@ namespace MapMaker.Editor.UI
             if (key == null || !_rot[axis].interactable) return;
             var s = _ctrl.Session;
             int sel = Target(s);
-            var e = Held() is PlacementCursor c ? c.HeldEuler
-                  : sel >= 0 && sel < s.Doc.Pieces.Count ? HostLevelAdapter.ToQuat(s.Doc.Pieces[sel].Rot).eulerAngles
+            var e = Held() is PlacementCursor c ? HeldShown(c)
+                  : sel >= 0 && sel < s.Doc.Pieces.Count ? ShownEuler(s.Doc.Pieces[sel], HostLevelAdapter.ToQuat(s.Doc.Pieces[sel].Rot))
                   : HostLevelAdapter.ToQuat(GroupEdits.MarkerPose(s.Doc.Markers, MarkerTarget(s).Value).Rot).eulerAngles;
             for (int i = 0; i < 3; i++) _scrubStart[i] = Norm(e[i]);
             _scrub = axis;
@@ -296,6 +308,8 @@ namespace MapMaker.Editor.UI
             {
                 bool want = i == 1 ? rotY : rotXZ;
                 if (_rot[i] && _rot[i].interactable != want) _rot[i].interactable = want;
+                var color = want ? UiKit.Accent : new Color(UiKit.DimText.r, UiKit.DimText.g, UiKit.DimText.b, 0.35f);
+                if (_rotHandles[i] && _rotHandles[i].color != color) _rotHandles[i].color = color;
             }
         }
 
@@ -359,7 +373,7 @@ namespace MapMaker.Editor.UI
                 Rot = rotChanged ? new[] { rot.x, rot.y, rot.z, rot.w } : p.Rot,
             };
             s.Execute(new SetMarkers(markers, GroupEdits.WithMarker(markers, kind, after))); // copies
-            Plugin.Log.LogInfo($"[Editor] {kind.ToString().ToLowerInvariant()} marker set from the inspector");
+            if (_scrub < 0) Plugin.Log.LogInfo($"[Editor] {kind.ToString().ToLowerInvariant()} marker set from the inspector");
         }
 
         private static float Norm(float a) => a > 180f ? a - 360f : a;
@@ -422,7 +436,7 @@ namespace MapMaker.Editor.UI
             // Only what the user changed: the fields show values rounded to 0.001, so an axis within that of the
             // document keeps its exact value (an untouched rotation stays bit-exact; Euler round trips drift).
             const float Tol = 0.0011f;
-            var oldE = oldRot.eulerAngles;
+            var oldE = ShownEuler(p, oldRot);
             bool rotChanged = false, posChanged = false;
             for (int i = 0; i < 3; i++)
             {
@@ -432,6 +446,7 @@ namespace MapMaker.Editor.UI
                 else pos[i] = oldPos[i];
             }
             if (!rotChanged && !posChanged) return;
+            if (rotChanged) _eulers[p] = euler;
             var rot = Quaternion.Euler(euler);
             // A rotation-only edit turns the piece about its visual centre (E7), so it does not swing round its
             // pivot corner; a typed position is kept as typed.
@@ -453,9 +468,14 @@ namespace MapMaker.Editor.UI
         private void CommitHeld(PlacementCursor c)
         {
             if (!TryRead(_rot, out var euler)) return; // Tick shows the held rotation again
-            var old = c.HeldEuler;
+            var old = HeldShown(c);
             for (int i = 0; i < 3; i++)
-                if (Mathf.Abs(Mathf.DeltaAngle(old[i], euler[i])) > 0.0011f) { c.SetHeldEuler(euler); return; }
+                if (Mathf.Abs(Mathf.DeltaAngle(old[i], euler[i])) > 0.0011f)
+                {
+                    _eulers[HeldKey] = euler;
+                    c.SetHeldEuler(euler);
+                    return;
+                }
         }
 
         private void CommitScale()
@@ -485,7 +505,7 @@ namespace MapMaker.Editor.UI
             if (!Selected(out var s, out int sel)) return;
             var p = s.Doc.Pieces[sel];
             var pos = HostLevelAdapter.ToVec(p.Pos);
-            var e = HostLevelAdapter.ToQuat(p.Rot).eulerAngles;
+            var e = ShownEuler(p, HostLevelAdapter.ToQuat(p.Rot));
             for (int i = 0; i < 3; i++)
             {
                 _pos[i].SetTextWithoutNotify(F(pos[i]));

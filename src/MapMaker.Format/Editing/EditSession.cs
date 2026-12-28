@@ -86,6 +86,9 @@ namespace MapMaker.Format.Editing
             _mergeTarget = null;
         }
 
+        /// <summary>True between <see cref="BeginGesture"/> and <see cref="EndGesture"/>.</summary>
+        public bool InGesture => _gesture;
+
         /// <summary>Ends the gesture; the next command is its own undo step.</summary>
         public void EndGesture()
         {

@@ -96,6 +96,25 @@ namespace MapMaker.Format.Tests.Editing
         }
 
         [Fact]
+        public void Marker_gesture_through_its_start_value_is_one_undo()
+        {
+            var s = Session();
+            void MoveStart(float x) => s.Execute(new SetMarkers(s.Doc.Markers,
+                GroupEdits.WithMarker(s.Doc.Markers, MarkerKind.Start, new Pose { Pos = new[] { x, 0f, 0f } })));
+            MoveStart(1f);
+            _now += 5;
+            s.BeginGesture();
+            MoveStart(2f);
+            MoveStart(1f);
+            MoveStart(3f);
+            s.EndGesture();
+            Assert.True(s.Undo());
+            Assert.Equal(1f, s.Doc.Markers.Start.Pos[0]);
+            Assert.True(s.Undo()); // the move that made the marker
+            Assert.False(s.Undo());
+        }
+
+        [Fact]
         public void EndGesture_ClearsTheMergeTarget()
         {
             var s = Session();

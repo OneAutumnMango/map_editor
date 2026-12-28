@@ -938,7 +938,7 @@ namespace MapMaker.Editor
             var pivot = all.HasValue ? all.Value.center : _pos0;
             _groupCentre = Quaternion.Inverse(_rot0) * (pivot - _pos0);
             _liveValid = false;
-            if (group) Plugin.Log.LogInfo($"[Editor] driving {n} piece(s) and {DrivenMarkerCount} marker(s) about {HostLevelAdapter.V(pivot)} " +
+            if (group && !_s.InGesture) Plugin.Log.LogInfo($"[Editor] driving {n} piece(s) and {DrivenMarkerCount} marker(s) about {HostLevelAdapter.V(pivot)} " +
                                           (primary >= 0 ? $"(primary [{primary}])" : $"(primary the {NameOf(_primaryMarker)} marker)"));
             Teleport(_pos0, _rot0, keepCamera: true);
             _seedHold = true; // shown exactly at the document pose until the first input
@@ -1148,7 +1148,8 @@ namespace MapMaker.Editor
         /// </summary>
         public void ResetRotation()
         {
-            if (EmptyHands || _scaleHandle != ScaleGizmo.None || !(Holding || DrivingAny)) return;
+            // In a gesture (a label drag): its next move would overwrite the reset.
+            if (_s.InGesture || EmptyHands || _scaleHandle != ScaleGizmo.None || !(Holding || DrivingAny)) return;
             TweenTo(Quaternion.identity);
             _recentre = true;
             if (Holding || _sphereOn) return;
