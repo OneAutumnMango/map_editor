@@ -63,7 +63,7 @@ namespace MapMaker.Editor
         private bool _cursorSaved, _prevCursorVisible;
         private CursorLockMode _prevLock;
         private bool _loggedUpdateError, _loggedMuteError;
-        private Sounds.SplitScreenAudio.SplitScreenAudioPlayer _mutedAudio; // the car audio we muted; null: none
+        private Effects.CarEffects _mutedCar; // the car whose audio we muted; null: none
         private readonly System.Collections.Generic.Queue<(string what, Action a)> _deferred =
             new System.Collections.Generic.Queue<(string, Action)>();
 
@@ -792,15 +792,21 @@ namespace MapMaker.Editor
             {
                 if (muted)
                 {
-                    var audio = Player.controller.effects.splitScreenAudioPlayers;
-                    audio.Mute(); // no-op on sources already muted
-                    _mutedAudio = audio;
+                    _mutedCar = Player.controller.effects; // first: a partly failed mute is still undone
+                    _mutedCar.splitScreenAudioPlayers.Mute(); // no-op on sources already muted
                 }
                 else
                 {
-                    var audio = _mutedAudio;
-                    _mutedAudio = null;
-                    if (audio) audio.UnMute();
+                    var car = _mutedCar;
+                    _mutedCar = null;
+                    if (!car) return;
+                    car.splitScreenAudioPlayers.UnMute();
+                    // UnMute restores each source's default volume: silence the continuous ones, the game raises them.
+                    car.engineAudioSource.SetVolume(0f);
+                    car.drivingSurfaceAudioSource.SetVolume(0f);
+                    car.slipAudioSource.SetVolume(0f);
+                    car.driftAudioSource.SetVolume(0f);
+                    car.sideFrictionAudioSource.SetVolume(0f);
                 }
             }
             catch (Exception e)
