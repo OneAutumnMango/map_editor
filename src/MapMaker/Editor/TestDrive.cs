@@ -29,6 +29,8 @@ namespace MapMaker.Editor
 
         private readonly EditorController _ctrl;
         private readonly GameRecap _recap = new GameRecap();
+        private Vector3 _origin;      // where this drive began: R goes back here on a map with no Start marker
+        private Quaternion _originRot;
 
         public TestDrive(EditorController ctrl) { _ctrl = ctrl; }
 
@@ -39,8 +41,9 @@ namespace MapMaker.Editor
         public bool HasReplay => _recap.HasRun;
 
         /// <summary>
-        /// Starts a test drive from the cursor (<paramref name="fromCursor"/>) or the Start marker. Refuses with a
-        /// toast when the map cannot be built (no pieces, no Start or Finish marker, another host level).
+        /// Starts a test drive from the cursor (<paramref name="fromCursor"/>) or the Start marker (the cursor too
+        /// while there is none). The markers are optional here: only Validate needs both. Refuses with a toast when
+        /// the map cannot be built (no pieces, another host level).
         /// </summary>
         public void Start(bool fromCursor)
         {
@@ -49,7 +52,7 @@ namespace MapMaker.Editor
             var doc = c.Session.Doc;
 
             MapDocument snap = null;
-            string refuse = FinishedRunReason(c.Player) ?? CheckMap(doc, out snap);
+            string refuse = FinishedRunReason(c.Player) ?? CheckMap(doc, needMarkers: false, out snap);
             if (refuse != null)
             {
                 UI.Toast.Show($"Can't test drive: {refuse}", 5);
@@ -63,6 +66,7 @@ namespace MapMaker.Editor
             Vector3 pos;
             Quaternion rot;
             var cursor = c.Placement;
+            if (snap.Markers.Start == null) fromCursor = true;
             if (fromCursor && cursor != null)
             {
                 var fwd = Vector3.ProjectOnPlane(cursor.Rotation * Vector3.forward, Vector3.up);
@@ -84,6 +88,8 @@ namespace MapMaker.Editor
 
             ResetRaceObjects();
             MarkRunForbidden();
+            _origin = pos;
+            _originRot = rot;
             PlaceCar(c.Player, pos, rot);
             _recap.BeginCapture(c.Player);
             UI.Toast.Show($"Test drive from the {(fromCursor && cursor != null ? "cursor" : "start")}: press {Plugin.EditorTestDriveKey.Value} to return to the editor", 5);
@@ -100,7 +106,7 @@ namespace MapMaker.Editor
             var c = _ctrl;
             MapDocument snap = null;
             if (c.Mode != EditorMode.Editing || c.Session == null || !c.Player) refusal = "the editor is not editing";
-            else refusal = FinishedRunReason(c.Player) ?? RaceReason(c.Player) ?? CheckMap(c.Session.Doc, out snap) ?? UnsavedReason();
+            else refusal = FinishedRunReason(c.Player) ?? RaceReason(c.Player) ?? CheckMap(c.Session.Doc, needMarkers: true, out snap) ?? UnsavedReason();
             if (refusal != null) return false;
 
             _recap.Clear();
@@ -159,19 +165,20 @@ namespace MapMaker.Editor
         }
 
         /// <summary>Why the map cannot be driven, or null with the snapshot to build.</summary>
-        private string CheckMap(MapDocument doc, out MapDocument snap)
+        private string CheckMap(MapDocument doc, bool needMarkers, out MapDocument snap)
         {
             snap = null;
             if (doc.Pieces.Count == 0) return "place at least one piece first";
-            if (doc.Markers?.Start == null || doc.Markers.Finish == null)
-                return "set the Start and Finish markers first (press Start / Finish in the Map panel); the game needs both";
+            if (needMarkers && (doc.Markers?.Start == null || doc.Markers.Finish == null))
+                return "set the Start and Finish markers first (press Start / Finish in the Map panel); validating needs both";
             if (!InitLevelPatch.IsHostLevel(doc.Host, LiveScene.LevelDef())) return $"the map is for level '{doc.Host}', not this one";
             _ctrl.Placement?.FinishDrag(); // a sphere drag in progress is committed before the snapshot
             try
             {
                 snap = MapFileRules.Snapshot(doc);
                 foreach (var issue in MapValidator.Validate(snap).Issues)
-                    if (issue.IsError) return $"{issue.Path}: {issue.Message}";
+                    if (issue.IsError && (needMarkers || (issue.Path != "markers.start" && issue.Path != "markers.finish")))
+                        return $"{issue.Path}: {issue.Message}";
             }
             catch (MapFormatException e) { return e.Message; }
             return null;
@@ -222,7 +229,7 @@ namespace MapMaker.Editor
         }
 
         /// <summary>
-        /// R while test driving: the car goes back to the Start marker with the race objects, checkpoints, timer and
+        /// R while test driving: the car goes back to the Start marker (without one, to where the drive began) with the race objects, checkpoints, timer and
         /// replay as a fresh test drive from the start has them. The level is not rebuilt.
         /// </summary>
         public void Restart()
@@ -230,7 +237,7 @@ namespace MapMaker.Editor
             if (GhostRecords.Validating) return;
             var c = _ctrl;
             var start = c.Session?.Doc.Markers?.Start;
-            string refuse = c.Mode != EditorMode.TestDrive || start == null || !c.Player ? "not test driving" : FinishedRunReason(c.Player);
+            string refuse = c.Mode != EditorMode.TestDrive || !c.Player ? "not test driving" : FinishedRunReason(c.Player);
             if (refuse != null)
             {
                 UI.Toast.Show($"Can't restart: {refuse}", 5);
@@ -241,7 +248,8 @@ namespace MapMaker.Editor
             Try("ClearCheckpoints", c.Player.ClearCheckpoints); // Start gets this from the level rebuild
             Try("Timer.Reset", () => GameManager.instance.Timer.Reset());
             MarkRunForbidden();
-            PlaceCar(c.Player, HostLevelAdapter.ToVec(start.Pos), HostLevelAdapter.ToQuat(start.Rot));
+            if (start != null) PlaceCar(c.Player, HostLevelAdapter.ToVec(start.Pos), HostLevelAdapter.ToQuat(start.Rot));
+            else PlaceCar(c.Player, _origin, _originRot);
             _recap.BeginCapture(c.Player); // forgets the aborted run
             UI.Toast.Show("Restarted at the start", 2);
         }
