@@ -29,21 +29,21 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] W/A/S/D move the ghost relative to the camera, E/Q move it up and down; F cycles slow, standard, fast.
 - [ ] R makes a quarter turn; numpad 7/9 yaw, 1/3 pitch. With a large piece whose pivot is a corner (a long road
       piece), each of these turns it about its middle: the middle stays where it was. The same for a scaled piece
-      in the Select tool.
-- [ ] Hold RMB (or Alt) in Place: the game's rotation sphere appears round the ghost, the camera stops orbiting
+      selected with empty hands.
+- [ ] Hold RMB (or Alt) while holding a piece: the game's rotation sphere appears round the ghost, the camera stops orbiting
       (also with MMB, numpad 4/6/8/2 and the right stick), and W/A/S/D do not move the ghost. Moving the mouse moves
       the grab marker over the sphere; holding LMB (or Space) and moving turns the ghost freely about its middle.
       Releasing RMB hides the sphere; LMB with RMB held never selects or deselects a piece.
-- [ ] Sphere in the Select tool: drag a selected piece, release RMB: the piece keeps the pose, and one Ctrl+Z undoes the
-      whole drag. Holding RMB mid-drag and switching mode (top bar), pressing F5, or pressing F7 keeps the drag.
+- [ ] Sphere on a selection: drag a selected piece, release RMB: the piece keeps the pose, and one Ctrl+Z undoes the
+      whole drag. Holding RMB mid-drag and pressing a top bar button (Scale, Start), pressing F5, or pressing F7 keeps the drag.
 - [ ] R turns smoothly (speeds up, slows down, no overshoot and settle back) in about 0.4 s, about the middle.
       Pressing R again mid-turn carries on smoothly from where the piece is to the next quarter (no snap).
 - [ ] Camera: R, numpad yaw/pitch, the sphere and inspector rotation edits never move the camera. W/A/S/D, E/Q
       and Shift/G snaps carry it along. Clicking another piece, Ctrl+Z / Ctrl+Y and changing the palette piece
-      leave the camera exactly where it is (no jump, orbit or zoom change), and so does switching to Select with a
-      piece selected. Switching to Start/Finish by hand still takes the camera to the marker. After a test drive
-      (F7) the camera and ghost come back where they were, also in Start/Finish/Select mode.
-- [ ] The selected piece glows yellow (pulsing) in Select and Scale, and follows a drag; flat road tops show no
+      leave the camera exactly where it is (no jump, orbit or zoom change), and so does dropping the held piece.
+      Taking the Start/Finish marker still takes the camera to the marker. After a test drive
+      (F7) the camera and ghost come back where they were, also while holding a marker or nothing.
+- [ ] The selected piece glows yellow (pulsing), also in Scale, and follows a drag; flat road tops show no
       flicker (the glow sits about 3 cm outside the piece). It goes on deselect (click
       the sky), Delete, undo of the placement, test drive and F7. Clicking through the glow still picks, anchor snap
       against the selected piece stays flush, and palette thumbnails never show the glow.
@@ -51,7 +51,7 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       W/A/S/D move snaps it to the grid again.
 - [ ] Sphere with Angle snap on: the ghost turns in steps while dragging and keeps the snapped angle; its middle
       does not jump.
-- [ ] Modes Start and Finish: holding RMB and moving the mouse (or A/D) yaws the marker, no sphere.
+- [ ] Holding the Start or Finish marker: holding RMB and moving the mouse (or A/D) yaws the marker, no sphere.
 - [ ] Inspector: change only a rotation value of a corner-pivoted piece: it turns about its middle (its position
       fields change); change position and rotation together: the typed position is kept.
 - [ ] Shift drops the ghost onto the surface below.
@@ -59,35 +59,35 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] (E8) R yaws, Shift+R pitches and Alt+R rolls by 90°, each a smooth 0.4 s accelerate/decelerate turn with no
       overshoot, about the piece's middle; the camera does not move. Pressing again mid-turn continues smoothly.
       Shift+R does not drop the piece onto the surface; Alt+R does not show the rotation sphere (Alt alone still
-      does, and orbiting works again after Alt+R). Try in Place, Select and Scale, with Grid on and off.
+      does, and orbiting works again after Alt+R). Try holding, selected and in Scale, with Grid on and off.
 - [ ] (E8) Anchor snap joins the closest faces: place a 45° slope, bring a second identical slope near its top end and
       hold G: a yellow slab covers the top end cap and the second slope continues it as one straight, even 45° slope
       (no step, no kink, no gap). Release G: it stays. Then flat road against flat road (end to end, flush), a
       small block against a tall one (bottoms line up, not centred), a piece twisted a little (it turns the least that
       lines the edges up), a scaled piece and a yawed target. Holding G and moving jumps to the best pair of faces
-      (close lowest corners within about 4 m, or 1.2 x the face diagonal for big faces; matching sizes; least turn; never more
-      than 100° of turn): a ghost in the same orientation dropped a
+      (closest lowest corners within about 4 m, or 1.2 x the face diagonal for big faces; among pairs within 0.5 m of the
+      closest, the least turn; sizes and shapes do not matter; never more than 100° of turn): a ghost in the same orientation dropped a
       few metres past either end of a slope continues it without turning; a reversed ghost turns the least it needs. The log lists each piece's faces once ("faces: '<id>' N planar
       faces (mesh|rays|box: ...)"); stock pieces should say "rays" (their meshes are unreadable, so their colliders are
       ray-cast); "box" means no colliders either. While G is held the log notes which piece and face it joins, once
-      per change. With `[Editor] DebugSnapLog = true` it also gives the score (distance + turn + mismatch) or why nothing
+      per change. With `[Editor] DebugSnapLog = true` it also gives the distance and turn or why nothing
       snapped, one line per near piece (pairs behind, beyond reach, over the turn cap, ok), and dumps each piece's faces
       once ("faces of '<id>' ...": centre, normal, half sizes, area); with it off, none of that is logged. A 10 m R004 slope dropped 10 m past another's low end at
-      the same height joins it with no turn. Report a joint that lands off (name both
+      the same height snaps onto its top face, with a turn (the top face is closer than the low end cap). Report a joint that lands off (name both
       pieces).
 - [ ] (E8) Camera re-centre: select a piece far from the screen centre: the camera does not move. Press W (or R,
       Shift, G snap, a scale drag): the camera glides to the piece's centre in about 0.4 s, then follows it; MMB
-      orbit turns around the piece's centre. Same for the ghost in Place mode. Selecting another piece or undo
+      orbit turns around the piece's centre. Same for a held ghost. Selecting another piece or undo
       stops the glide and keeps the camera.
 - [ ] (E8) The anchor face preview is a see-through yellow slab on the matched target face, shown only while G holds a fit.
-- [ ] (E8) Anchor snap in the Select tool is one undo step; Ctrl+Z while holding G drops the snap (no anchor kept).
+- [ ] (E8) Anchor snap on a selected piece is one undo step; Ctrl+Z while holding G drops the snap (no anchor kept).
 
 ## 3. Placing, selecting, editing
 
 - [ ] (E8) One Enter press places exactly one piece, at once; holding Enter places no more.
-- [ ] (E8) LMB on a placed piece in the Select tool selects it; W A S D, E / Q and R act on it immediately; the camera
-      does not move. LMB on the sky or Escape clears the selection and stays in Select. A piece hidden behind level
-      geometry is not selected. Delete stays in Select.
+- [ ] (E8) LMB with empty hands on a placed piece selects it; W A S D, E / Q and R act on it immediately; the camera
+      does not move. LMB on the sky or Escape clears the selection. A piece hidden behind level
+      geometry is not selected. Delete leaves empty hands.
 - [ ] (E8) Grid snap is on (1 m) in a fresh editor session; N turns it off; after a test drive it stays as set.
 - [ ] (E8) Scale tool: with nothing selected, B (and the Scale button) shows "select a piece first". Select a piece,
       press B: red, green and blue arrows (about 110 px) with square tips and a middle square appear at its centre,
@@ -96,13 +96,13 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       along that axis only, its middle stays put; drag back to shrink. Middle cube: uniform. Shift: 0.25 steps.
       Release: one Ctrl+Z undoes the whole drag (scale and position together). Escape mid-drag cancels. Clicking an
       arrow never selects another piece; clicking another piece selects it (stays in Scale); clicking the sky
-      clears the selection and goes to Select. B again returns to Select. Scale a road piece, test drive: the collider matches. Palette
+      clears the selection and leaves Scale. B again leaves Scale. Scale a road piece, test drive: the collider matches. Palette
       thumbnails never show the arrows.
 - [ ] Delete removes the selected piece. Ctrl+D duplicates it to the right. Ctrl+C then Ctrl+V pastes at the cursor.
 - [ ] Ctrl+Z / Ctrl+Y undo and redo. Ctrl+S, Ctrl+D and Ctrl+Z never nudge or snap the ghost.
-- [ ] Select tool: the cursor jumps to the selected piece; one Ctrl+Z undoes a whole drag.
-- [ ] Select tool: hold G near a neighbour, press Ctrl+Z, release: exactly one undo, no anchor snap, redo still works.
-- [ ] Modes Start and Finish: Enter sets the green and red markers; Ctrl+Z undoes and the cursor follows.
+- [ ] Selecting: the cursor jumps to the selected piece; one Ctrl+Z undoes a whole drag.
+- [ ] With a piece selected: hold G near a neighbour, press Ctrl+Z, release: exactly one undo, no anchor snap, redo still works.
+- [ ] Holding the Start / Finish marker: Enter sets the green and red markers; Ctrl+Z undoes and the cursor follows.
 - [ ] Moving the ghost below the level's fog plane tints it invalid and placing is refused.
 - [ ] N toggles grid snap on and off, the same as the Grid button (N while typing in a field does nothing).
 - [ ] Grid on: 1 m steps; `[` `]` and the size button change the step. Angle on: 15 degree steps; the button cycles.
@@ -114,7 +114,7 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 ## 4. Panels
 
 - [ ] Palette: the tree expands, cards are in 3 columns (the default) inside the panel, thumbnails fill in (report blank or black
-      ones). Clicking a card changes the ghost and switches to Place.
+      ones). Clicking a card puts that piece in hand.
 - [ ] Search for a code or track name. While typing, movement keys, F, R, G, N, Enter, T, Tab, Delete, Backspace,
       Ctrl+Z/C/V/D, `[` `]`, F5 and F7 do nothing to the editor.
 - [ ] Repeat the previous check while typing in one of the inspector's number fields.
@@ -137,7 +137,7 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       clearly (accent background, dark text), items are tall enough, a long list scrolls.
 - [ ] (E8) Palette tree: branches show an arrow pointing right when folded and down when open (no square boxes); PIECES and other folding sections
       use the same arrows.
-- [ ] (E8) Map panel: a Scale button between Select and Start (lit while scaling); the replay button reads "Clear replay".
+- [ ] (E8) Map panel: a Scale button before Start (lit while scaling); the replay button reads "Clear replay".
 
 ## 5. Save, load, new
 
@@ -214,8 +214,8 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] H / J / K on one piece flips it about its centre (it stays in place), also on a road. One Ctrl+Z undoes it.
 - [ ] H / J / K on several pieces mirrors the arrangement about its centre; one Ctrl+Z undoes it.
 - [ ] Drive over a mirrored box-shaped piece: the collision matches what is shown.
-- [ ] Place tool: a click places the held piece and selects nothing; clicking on a panel never places.
-- [ ] Select tool: click selects a piece and moves it; clicking it again deselects; empty space clears; Ctrl+click adds and removes; Ctrl+A selects all. Every selected piece glows.
+- [ ] Holding a piece: a click places the held piece and selects nothing; clicking on a panel never places.
+- [ ] Empty hands: click selects a piece and moves it; clicking it again deselects; empty space clears; Ctrl+click adds and removes; Ctrl+A selects all. Every selected piece glows.
 - [ ] Move and turn (R, numpad, sphere) several pieces: the layout is kept; one Ctrl+Z restores all of them.
 - [ ] Delete several pieces, and copy / paste / duplicate them: one undo step each, the new pieces are selected.
 - [ ] Selection panel reads "N pieces selected"; entering Scale with several selected keeps the last clicked, toast "Scale works on one piece: kept the last one clicked".
@@ -229,5 +229,5 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] New Map, then Load a map: its pieces are in view. Load, then Load another: the camera moves to it. Test drive, back, Load: visible.
 - [ ] Test drive: use the dash, press R: the dash is back.
 - [ ] I and O toggle infinite jumps and dashes (toast and strip labels); the strip buttons click with the cursor shown. A real race has normal jumps and dashes.
-- [ ] Select: click the Start marker, move it; Ctrl+A includes both markers; a group move with markers undoes in one step; Delete leaves the markers.
+- [ ] Empty hands: click the Start marker, move it; Ctrl+A includes both markers; a group move with markers undoes in one step; Delete leaves the markers.
 - [ ] Palette: Expand arrow points > collapsed and < expanded; scroll speed 1-5 changes the wheel distance; default 2.

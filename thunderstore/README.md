@@ -28,8 +28,8 @@ The editor opens from the **Map Maker** button on the main menu, next to Play. T
 1. On the main menu, press **Map Maker**.
 2. Press **New Map** to start an empty map, or **Edit Map** to keep editing one of yours. Edit Map is a scrollable list of your maps with a rotating 3D preview of the selected map's track. Back or Escape goes back a step. A new map starts on the Snake scenery; change it with **Scenery** in the Map panel.
 3. The editor opens in a solo time trial: the car is parked and the race HUD is hidden. If the lobby needs a button press to join, a message says so; press one. If the editor cannot open, a message says why (on the first start, wait for the piece catalog: it is built shortly after the main menu loads).
-4. Pick a piece in the palette on the left, move the ghost into place and press **Enter** to place it.
-5. Choose **Mode: Start** and press Enter to set the start marker, then do the same with **Mode: Finish**. Both are needed to test drive and to play the map; a map without a Finish can still be saved, as unfinished.
+4. Pick a piece in the palette on the left (it is now in your hand), move the ghost into place and click or press **Enter** to place it. **Esc** drops it.
+5. Press **Start** in the Map panel and click or press Enter to set the start marker, then do the same with **Finish**. Both are needed to test drive and to play the map; a map without a Finish can still be saved, as unfinished.
 6. Type a name in the Map panel and press **Save** (Ctrl+S).
 7. Press **Test drive**, and F5 to come back.
 8. Press **Exit** to return to the main menu. With unsaved changes you have to press it twice within 4 seconds, and the changes are discarded.
@@ -40,7 +40,7 @@ The placement keys are the game's own obstacle placement bindings, so rebinds ap
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
-| Move (with the grid on, a tap moves one grid step) | W A S D / arrows | left stick |
+| Move (with the grid on and a piece held or selected, a tap moves one grid step) | W A S D / arrows | left stick |
 | Up / down | E / Q | right stick up / down |
 | Cycle speed (slow, standard, fast) | F | X |
 | Snap to the surface below (hold) | Shift | LB |
@@ -58,13 +58,15 @@ Editor keys (mouse and keyboard):
 
 | Action | Key |
 |---|---|
-| Place the held piece (Place tool) | LMB |
-| Select a piece, or the Start / Finish marker, and move it (Select tool); click it again to deselect | LMB |
+| Place the held piece or marker (you keep holding it) | LMB or Enter |
+| With empty hands: select a piece or a marker and move it; click it again to deselect | LMB |
 | Add or remove a piece from the selection | Ctrl+LMB |
 | Select every piece and both markers | Ctrl+A |
-| Clear the selection | Escape, or LMB on empty space |
-| Mirror the selection across X / Y / Z | H / J / K |
+| Drop the held piece or marker; with empty hands, clear the selection | Escape (LMB on empty space also clears the selection) |
+| Mirror the held piece or the selection across X / Y / Z | H / J / K |
 | Scale tool on / off (needs a selected piece) | B |
+| Lock the rotation sphere to the world X / Y / Z axis (while the sphere is shown; the same key unlocks) | 1 / 2 / 3 |
+| Reset the rotation of the held or selected item | 0 |
 | Orbit the camera | hold MMB and move |
 | Zoom / camera pitch | mouse wheel or numpad + - / numpad 8, 2 |
 | Undo / redo | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) |
@@ -74,39 +76,43 @@ Editor keys (mouse and keyboard):
 | Smaller / bigger grid | [ / ] |
 | Collapse the palette | Tab |
 | Save | Ctrl+S |
-| Test drive from the cursor (while test driving: back to the editor) | F5 |
+| Test drive from the cursor, the same as **Drive from here** (while test driving: back to the editor) | F5 |
 | Restart the test drive at the start, dashes and jumps refilled (while test driving) | R |
 | Infinite jumps / infinite dashes on or off (while test driving) | I / O |
 | Clear the test drive replay | Backspace |
 | Repeat step: place one more piece, continuing from the last two | Ctrl+R |
 | Eyedropper: take the piece under the mouse | P |
-| Box select (Select tool) | drag with LMB from empty space; Ctrl adds |
+| Box select (empty hands) | drag with LMB from empty space; Ctrl adds |
 
 The camera also orbits with the gamepad right stick or numpad 4, 6, 8, 2, and zooms with the d-pad.
 
-Every rotation (sphere, yaw / pitch, quarter turn, angle snap and the Selection panel's rotation fields) turns a piece about its centre, so it stays in place instead of swinging round a corner. With angle snap on, the sphere still turns smoothly underneath and the piece shows and keeps the snapped angle. A sphere drag on a selected piece is one undo step. The Start and Finish markers only turn about the vertical axis: holding RMB or Alt turns them with the mouse or A / D. The quarter turns (R, Shift+R, Alt+R) ease in and out over 0.4 s without overshooting; Shift+R pitches about the world axis nearest the camera's right, Alt+R rolls about the one nearest its forward, so the piece stays square. Alt held alone is the rotation sphere; Alt+R rolls and keeps the sphere off for that hold, and Shift+R does not snap to the surface.
+Every rotation (sphere, yaw / pitch, quarter turn, angle snap and the Selection panel's rotation fields) turns a piece about its centre, so it stays in place instead of swinging round a corner. With angle snap on, the sphere still turns smoothly underneath and the piece shows and keeps the snapped angle. A sphere drag on a selected piece is one undo step.
 
-The camera orbits the middle of the piece you are working on (the ghost in Place, the selected piece in Select and Scale). Selecting a piece, undo and redo leave the camera where it is. As soon as you act on the piece (move it, turn it, snap it, scale it), the camera glides to its centre in about 0.4 s and from then on follows and orbits that centre, so the piece stays in the middle of the screen. The selected piece glows yellow.
+**Precise rotation:** drag the **X**, **Y** or **Z** letter of the Selection panel's Rotation row sideways to turn that value (0.5° per pixel, in steps with angle snap on); one drag is one undo step, and typing still works. While you hold a piece the panel shows its rotation too (a marker: Y only), and editing it adds no undo step. While the rotation sphere is held, **1**, **2** or **3** locks it to turning about the world X, Y or Z axis; the same key unlocks, and releasing the sphere ends the lock. **0**, or the **Reset angles** button, sets the rotation back to zero about the piece's centre; several selected pieces keep their rotations relative to each other, and it is one undo step.
 
-There are two tools for pieces. In **Place** a click (or Enter) places the held piece and selects nothing. In **Select** a click selects a piece, so W A S D, E / Q, R and the snaps act on it at once; clicking it again deselects it, Ctrl+click adds or removes a piece, and Ctrl+A selects every piece. Several selected pieces move and turn together. Clicking empty space or pressing Escape clears the selection and stays in Select, as does Delete.
+The Start and Finish markers only turn about the vertical axis: holding RMB or Alt turns them with the mouse or A / D. The quarter turns (R, Shift+R, Alt+R) ease in and out over 0.4 s without overshooting; Shift+R pitches about the world axis nearest the camera's right, Alt+R rolls about the one nearest its forward, so the piece stays square. Alt held alone is the rotation sphere; Alt+R rolls and keeps the sphere off for that hold, and Shift+R does not snap to the surface.
 
-**Box select:** in Select, drag from empty space to draw a rectangle. The pieces and markers whose centre is inside are selected; with Ctrl held on release they are added to the selection. A drag of less than 6 px counts as a click.
+The camera orbits the middle of the piece you are working on (the held ghost or the selected piece). Selecting a piece, undo and redo leave the camera where it is. As soon as you act on the piece (move it, turn it, snap it, scale it), the camera glides to its centre in about 0.4 s and from then on follows and orbits that centre, so the piece stays in the middle of the screen. The selected piece glows yellow. With nothing held or selected, W A S D and E / Q fly the camera at a constant speed (F cycles 1, 8 and 30 m/s), with no grid steps, grid snap or easing.
 
-**Repeat step (Ctrl+R)** applies the step between the last two placed or duplicated copies of the same piece once more, so straights and curves chain; the new copy takes the last one's scale and surface. The steps are not saved with the map: after loading one, place two pieces first. **Eyedropper (P)** switches to Place holding the piece under the mouse, with its rotation, scale and surface.
+There are no separate place and select modes: what a click does depends on what is in your hand. Picking a piece or trap in the palette, or pressing **Start**, **Finish** or **Podium**, puts it in your hand: a click or Enter places it (a marker is moved there) and you keep holding it. **Esc**, or clicking the held card or marker button again, drops it. The editor opens with empty hands, and then a click selects a piece, so W A S D, E / Q, R and the snaps act on it at once; clicking it again deselects it, Ctrl+click adds or removes a piece, and Ctrl+A selects every piece. Several selected pieces move and turn together. Clicking empty space or pressing Escape clears the selection. Ctrl+A and pasting (Ctrl+V) drop the held item and select the result; Ctrl+D duplicates the selection.
 
-**Scale tool (B, or Mode: Scale):** three arrows with square tips are drawn on top of everything at the selected piece's centre, along its own axes (red, green, blue for its X, Y, Z, coloured by the direction they point in), with a square in the middle for uniform scale. They stay the same size on screen (about 110 px at 1080p) and light up under the mouse. Drag an arrow to stretch or shrink the piece along that axis, or drag the middle square to scale it evenly. The piece's centre stays where it is. Hold Shift to snap the scale to steps of 0.25. Each drag is one undo step; Escape during a drag cancels it. The scale is kept between 0.05 and 100 (negative scales keep their sign). W A S D and the other move keys still move the piece in this mode.
+**Box select:** with empty hands, drag from empty space to draw a rectangle. The pieces and markers whose centre is inside are selected; with Ctrl held on release they are added to the selection. A drag of less than 6 px counts as a click.
+
+**Repeat step (Ctrl+R)** applies the step between the last two placed or duplicated copies of the same piece once more, so straights and curves chain; the new copy takes the last one's scale and surface. The steps are not saved with the map: after loading one, place two pieces first. **Eyedropper (P)** takes the piece under the mouse into your hand, with its rotation, scale and surface.
+
+**Scale tool (B, or the Scale button; press again to leave):** three arrows with square tips are drawn on top of everything at the selected piece's centre, along its own axes (red, green, blue for its X, Y, Z, coloured by the direction they point in), with a square in the middle for uniform scale. They stay the same size on screen (about 110 px at 1080p) and light up under the mouse. Drag an arrow to stretch or shrink the piece along that axis, or drag the middle square to scale it evenly. The piece's centre stays where it is. Hold Shift to snap the scale to steps of 0.25. Each drag is one undo step; Escape during a drag cancels it. The scale is kept between 0.05 and 100 (negative scales keep their sign). W A S D and the other move keys still move the piece in this mode.
 
 **Grid snap** is on by default with a 1 m step (N toggles it, [ and ] change the step; the choice is kept while the editor stays open).
 
-**Anchor snap (hold G):** bring a piece near another and hold G. The two closest flat faces snap together: the editor finds every flat face of both pieces from their real shapes, picks the best pair (lowest corners close together, within about 4 m or more for big faces, faces of a similar size and shape, and as little turning as possible: a piece already lined up joins without turning, and it never flips a piece over by more than 100°), turns the moving piece so the faces press flat against each other, twists it the least that lines their edges up, and moves it so the two lowest corners meet. So two 45° slopes joined end to end make one straight 45° slope, flat road joins flat road end to end, and a smaller piece against a bigger one lines up along the bottom. A yellow slab shows the face it joins. You can keep moving while G is held: it jumps to the closest pair. Releasing G keeps the join. Faces come from the piece's mesh, or from its collision surfaces when the mesh can't be read; a piece with neither uses the six faces of its box.
+**Anchor snap (hold G):** bring a piece near another and hold G. The two closest flat faces snap together: the editor finds every flat face of both pieces from their real shapes, picks the pair whose lowest corners are closest (within about 4 m, or more for big faces); among pairs within 0.5 m of the closest, the one needing the least turn wins (size and shape do not matter, and it never turns a piece by more than 100°), turns the moving piece so the faces press flat against each other, twists it the least that lines their edges up, and moves it so the two lowest corners meet. So two 45° slopes joined end to end make one straight 45° slope, flat road joins flat road end to end, and a smaller piece against a bigger one lines up along the bottom. A yellow slab shows the face it joins. You can keep moving while G is held: it jumps to the closest pair. Releasing G keeps the join. Faces come from the piece's mesh, or from its collision surfaces when the mesh can't be read; a piece with neither uses the six faces of its box.
 
 F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`). `SnapRange` (same section, 10 m by default) is how far the anchor snap and the surface snap may move a piece; farther than that it doesn't snap. `DebugSnapLog` (same section, off by default) makes the anchor snap log every piece's faces once and, for each snap outcome, why each nearby piece's faces could or couldn't join; with it off, the log only notes which piece and face a snap joins.
 
 ### Panels
 
-- **Map panel (top):** name, id (follows the name until you type your own), author, version, death depth and laps; New, Load, Scenery, Save, Save As, Exit; the mode (**Place** pieces, **Select** and move them, **Scale** one, **Start**, **Finish**, **Podium**); grid and angle snap with their step sizes; Test drive, Validate; description (up to 200 characters, shown on Edit Map), **Death plane** (draws a translucent red plane at the height where cars die), Clear replay, Export and Share.
+- **Map panel (top):** name, id (follows the name until you type your own), author, version, death depth and laps; New, Load, Scenery, Save, Save As, Exit; **Scale**, **Start**, **Finish**, **Podium**; grid and angle snap with their step sizes; description (up to 200 characters, shown on Edit Map), **Death plane** (draws a translucent red plane at the height where cars die), Clear replay, Export and Share; **Test drive**, **Drive from here** and **Validate**.
 - **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece. The star on a card adds it to **Favourites**; **Favourites** and **Recent** (the last 12 pieces picked, by card or eyedropper) are branches at the top of the tree, shown when not empty and remembered. The options row sets **Columns** (2 to 6, default 3) and **Scroll** speed (1 to 5), and **Expand** widens the palette, with the tree full height on the left and the cards beside it. All three are remembered.
-- **Selection (right):** position, rotation, scale and surface of the selected piece, and Delete. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
+- **Selection (right):** position, rotation, scale and surface of the selected piece, **Reset angles** and Delete. While you hold a piece or marker it shows only the rotation. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
 - **Tree arrows:** branches in the piece tree (and other sections that fold, such as PIECES) show an arrow pointing right when folded and down when open.
 
 ### Checkpoints and traps
@@ -115,7 +121,7 @@ The palette's **Traps** branch holds the game's obstacles, grouped by type, incl
 
 ### Podium
 
-**Mode: Podium** places the marker for the end-of-race podium, with the same controls as Finish. It is optional.
+**Podium** in the Map panel places the marker for the end-of-race podium, with the same controls as Finish. It is optional.
 
 ### Saving and loading
 
@@ -131,7 +137,7 @@ The palette's **Traps** branch holds the game's obstacles, grouped by type, incl
 
 ### Test drive
 
-**Test drive** builds the map and starts you at the Start marker; **F5** starts you at the cursor instead. F5 returns to the editor. Back in the editor, the game's own race recap shows your run: the line in your car's colours and a ghost car that keeps driving it. Press X (the game's restart ghosts key) to restart the ghost from the point of the run nearest the cursor. The replay is always on while you edit: it stays until you clear it (Backspace or Clear replay), start another test drive, load or start a map, or exit the editor, and the game's round resets no longer hide it. A run that did not reach the finish is replayed as far as it went. If the car died or you restarted, the replay is the last stretch in which the car really moved (not the car waiting at the start after the reset). X with no run yet says "Test drive first". A test drive run is marked as not counting (the timer shows it). A test drive is refused while the results of a finished run are still up.
+**Test drive** builds the map and starts you at the Start marker; **Drive from here** (or **F5**) starts you at the cursor instead, which with empty hands is the point the camera looks at. F5 returns to the editor with nothing selected (a held piece stays in your hand). Your car is silent while you edit; its sound comes back for test drives, Validate and when you leave the editor. Back in the editor, the game's own race recap shows your run: the line in your car's colours and a ghost car that keeps driving it. Press X (the game's restart ghosts key) to restart the ghost from the point of the run nearest the cursor. The replay is always on while you edit: it stays until you clear it (Backspace or Clear replay), start another test drive, load or start a map, or exit the editor, and the game's round resets no longer hide it. A run that did not reach the finish is replayed as far as it went. If the car died or you restarted, the replay is the last stretch in which the car really moved (not the car waiting at the start after the reset). X with no run yet says "Test drive first". A test drive run is marked as not counting (the timer shows it). A test drive is refused while the results of a finished run are still up.
 
 ### Records and medals
 
