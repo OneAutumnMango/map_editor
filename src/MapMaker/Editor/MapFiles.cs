@@ -35,6 +35,7 @@ namespace MapMaker.Editor
             EditorUiActions.Save = () => Save(saveAs: false);
             EditorUiActions.SaveAs = () => Save(saveAs: true);
             EditorUiActions.TestDrive = () => _ctrl.Defer("Test drive", () => _ctrl.Drive.Start(fromCursor: false));
+            EditorUiActions.DriveHere = () => _ctrl.Defer("Drive from here", () => _ctrl.Drive.Start(fromCursor: true));
             EditorUiActions.Validate = () => _ctrl.Defer("Validate", Validate);
             EditorUiActions.ClearTrail = () => _ctrl.Drive.ClearTrail();
             EditorUiActions.ResetAuthorTime = () => _ctrl.Defer("Reset author time", ResetAuthorTime);

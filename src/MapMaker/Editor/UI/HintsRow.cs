@@ -26,7 +26,9 @@ namespace MapMaker.Editor.UI
 
         private readonly RectTransform _panel, _lines, _arrow;
         private readonly GameObject _button;
-        private bool _hidden, _driving;
+        private bool _hidden, _driving, _builtHolding;
+        private EditorController _ctrl;
+        private bool Holding => _ctrl && _ctrl.Placement != null && _ctrl.Placement.Holding;
 
         /// <summary>The panel itself, the one part of the canvas that stays up during a test drive.</summary>
         public GameObject Panel => _panel.gameObject;
@@ -61,6 +63,7 @@ namespace MapMaker.Editor.UI
 
         public void OnShow(EditorController ctrl)
         {
+            _ctrl = ctrl;
             _input = ctrl.Input;
             SetDriving(false);
         }
@@ -94,10 +97,10 @@ namespace MapMaker.Editor.UI
             UiKit.SetOn(b, on);
         }
 
-        /// <summary>Lays the hints out again when the screen width changed (or was not known yet at show).</summary>
+        /// <summary>Lays the hints out again when the screen width changed (or was not known yet at show), or the hands filled or emptied.</summary>
         public void Tick()
         {
-            if (!_hidden && Mathf.Abs(_panel.rect.width - _builtWidth) > 1f) Build();
+            if (!_hidden && (Mathf.Abs(_panel.rect.width - _builtWidth) > 1f || Holding != _builtHolding)) Build();
         }
 
         private void ToggleExpanded()
@@ -109,6 +112,7 @@ namespace MapMaker.Editor.UI
         private void Build()
         {
             _builtWidth = _panel.rect.width;
+            _builtHolding = Holding;
             _arrow.localEulerAngles = new Vector3(0, 0, _expanded ? UiKit.ArrowDown : UiKit.ArrowUp);
             try { Rebuild(); }
             catch (Exception e) { UiKit.LogOnce("hints", $"[Editor] building the hints row failed (logged once): {e}"); }
@@ -155,10 +159,11 @@ namespace MapMaker.Editor.UI
                 else used += (used > 0 ? HintGap : 0) + width;
             }
 
-            void Placement(string label, string action)
+            void Placement(string label, string action, InputControl also = null)
             {
                 var a = _input?.FindPlacementAction(action);
                 var controls = a != null ? PreferredControls(a) : new List<InputControl>();
+                if (also != null && !controls.Contains(also)) controls.Insert(0, also);
                 if (controls.Count > 0) Add(label, controls.Select(c => (c, (string)null))); // else unbound for these devices
             }
 
@@ -196,9 +201,18 @@ namespace MapMaker.Editor.UI
             Placement("Move", "HorizontalAxis");
             Placement("Up / down", "VerticalAxis");
             Placement("Turn 90\u00B0", "QuarterTurnRotation");
-            Placement("Place", "PlaceObstacle");
-            Fixed("Select", K(mouse?.leftButton, "LMB"));
-            Fixed("Multi", K(kb?.ctrlKey, "Ctrl"), K(mouse?.leftButton, "Click"));
+            // LMB places what is in hand, and selects with empty hands.
+            if (_builtHolding)
+            {
+                Placement("Place", "PlaceObstacle", mouse?.leftButton);
+                Fixed("Drop", K(kb?.escapeKey, "Esc"));
+            }
+            else
+            {
+                Fixed("Select", K(mouse?.leftButton, "LMB"));
+                Fixed("Multi", K(kb?.ctrlKey, "Ctrl"), K(mouse?.leftButton, "Click"));
+                Fixed("Deselect", K(kb?.escapeKey, "Esc"));
+            }
             Fixed("All", K(kb?.ctrlKey, "Ctrl"), K(kb?.aKey, "A"));
             Fixed("Snap", K(kb?.gKey, "G"));
             Fixed("Grid", K(kb?.nKey, "N"));
@@ -218,6 +232,8 @@ namespace MapMaker.Editor.UI
                 Placement("Surface snap", "EnableSnapToSurface");
                 Placement("Rotate sphere", "EnableRotation");
                 Placement("Grab sphere", "Grab");
+                Fixed("Lock axis", K(kb?.digit1Key, "1"), K(kb?.digit2Key, "2"), K(kb?.digit3Key, "3"));
+                Fixed("Reset angles", K(kb?.digit0Key, "0"));
                 Placement("Yaw", "RotateWorldY");
                 Placement("Pitch", "RotateLocalX");
                 Placement("Replay from here", "ResetGhosts");

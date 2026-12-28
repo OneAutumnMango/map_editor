@@ -20,7 +20,7 @@ namespace MapMaker.Editor.UI
     /// </summary>
     public static class EditorUiActions
     {
-        public static Action New, Save, SaveAs, TestDrive, Validate, ResetAuthorTime, ClearTrail, Export, Share, Exit;
+        public static Action New, Save, SaveAs, TestDrive, DriveHere, Validate, ResetAuthorTime, ClearTrail, Export, Share, Exit;
         public static Action<MapEntry> Load;
         public static Action<Level> ChangeScenery;
 
@@ -34,7 +34,7 @@ namespace MapMaker.Editor.UI
     /// <summary>
     /// Top panel: name, id (auto from the name via <see cref="MapIds"/> until edited by hand), author, version and
     /// death depth, laps, description (each committed as one <see cref="SetMeta"/>), a dirty marker; New, Load (maps for this host),
-    /// Scenery (the host level), Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive, Validate; death plane view, Reset time, Clear replay, Export, Share.
+    /// Scenery (the host level), Save, Save As, Exit; the cursor mode switch; grid and angle snap toggles with their steps; Test drive, Drive from here, Validate; death plane view, Reset time, Clear replay, Export, Share.
     /// </summary>
     public sealed class MapPanel
     {
@@ -81,14 +81,14 @@ namespace MapMaker.Editor.UI
 
             // Row 2: files, mode, snaps, test.
             var r2 = UiKit.Row(bg.transform, "Tools", 32, 6).transform;
-            UiKit.Button(r2, "New", () => EditorUiActions.Run(EditorUiActions.New, "New"), 70);
-            _load = UiKit.Dropdown(r2, "Load", OnLoadPicked, 190);
+            UiKit.Button(r2, "New", () => EditorUiActions.Run(EditorUiActions.New, "New"), 60);
+            _load = UiKit.Dropdown(r2, "Load", OnLoadPicked, 150);
             UiKit.WidenList(_load, 230);
             Label(r2, "Scenery");
-            _scenery = UiKit.Dropdown(r2, "Scenery", OnSceneryPicked, 150);
-            UiKit.Button(r2, "Save", () => EditorUiActions.Run(EditorUiActions.Save, "Save"), 70);
+            _scenery = UiKit.Dropdown(r2, "Scenery", OnSceneryPicked, 130);
+            UiKit.Button(r2, "Save", () => EditorUiActions.Run(EditorUiActions.Save, "Save"), 60);
             UiKit.Button(r2, "Save As", () => EditorUiActions.Run(EditorUiActions.SaveAs, "Save As"), 90);
-            UiKit.Button(r2, "Exit", () => EditorUiActions.Run(EditorUiActions.Exit, "Exit"), 70);
+            UiKit.Button(r2, "Exit", () => EditorUiActions.Run(EditorUiActions.Exit, "Exit"), 60);
             Gap(r2);
             Label(r2, "Mode");
             _scale = UiKit.Button(r2, "Scale", () => WithCursor(c => c.Mode = c.Mode == CursorMode.Scale ? CursorMode.Select : CursorMode.Scale), 70);
@@ -106,6 +106,9 @@ namespace MapMaker.Editor.UI
             UiKit.Size(flex.gameObject, 0, -1, 1);
             var test = UiKit.Button(r2, "Test drive", () => EditorUiActions.Run(EditorUiActions.TestDrive, "Test drive"), 120);
             ((Image)test.targetGraphic).color = new Color(0.16f, 0.45f, 0.25f, 1f);
+            var here = UiKit.Button(r2, $"Drive from here ({Plugin.EditorTestDriveKey.Value})",
+                () => EditorUiActions.Run(EditorUiActions.DriveHere, "Drive from here"), 170, fontSize: 16); // row 2 is nearly full
+            ((Image)here.targetGraphic).color = ((Image)test.targetGraphic).color;
             UiKit.Button(r2, "Validate", () => EditorUiActions.Run(EditorUiActions.Validate, "Validate"), 90);
 
             // Row 3: description and view tools.

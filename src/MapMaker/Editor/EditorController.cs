@@ -62,7 +62,8 @@ namespace MapMaker.Editor
         private Rigidbody _parkedBody;
         private bool _cursorSaved, _prevCursorVisible;
         private CursorLockMode _prevLock;
-        private bool _loggedUpdateError;
+        private bool _loggedUpdateError, _loggedMuteError;
+        private Sounds.SplitScreenAudio.SplitScreenAudioPlayer _mutedAudio; // the car audio we muted; null: none
         private readonly System.Collections.Generic.Queue<(string what, Action a)> _deferred =
             new System.Collections.Generic.Queue<(string, Action)>();
 
@@ -152,6 +153,7 @@ namespace MapMaker.Editor
                 if (Mode == EditorMode.Editing)
                 {
                     Input.Reassert();
+                    SetCarMuted(true); // every frame: a disabled source comes back unmuted
                     Placement?.Tick(Time.unscaledDeltaTime);
                     Camera?.Tick(Input);
                     Drive.EditTick();
@@ -478,7 +480,8 @@ namespace MapMaker.Editor
                 c.DeathPlaneShown = _deathPlane;
                 if (_piece != null) c.CurrentPieceId = _piece;
                 c.BeginRestore();
-                c.Mode = _mode;
+                // Scale needs a selection, and every restore starts without one (it would only toast a refusal).
+                c.Mode = _mode == CursorMode.Scale ? CursorMode.Select : _mode;
                 c.PlaceAt(Pivot); // the camera target is the piece centre now, not the pivot the cursor starts from
             }
         }
@@ -492,6 +495,7 @@ namespace MapMaker.Editor
         internal void SuspendForTestDrive()
         {
             if (Mode != EditorMode.Editing) throw new InvalidOperationException("not editing");
+            SetCarMuted(false);
             _suspended = CursorSettings.From(Placement);
             var placement = Placement;
             Placement = null;
@@ -526,6 +530,7 @@ namespace MapMaker.Editor
             {
                 TakeOver(Player, keepVelocity: false);
                 if (Session == null || Scene == null) OpenSession(Player);
+                Session.Selection.Clear(); // back with empty hands, or holding what was held
                 CreatePlacement(_suspended?.Rotation ?? Quaternion.identity, _suspended);
             }
             catch (Exception e)
@@ -698,6 +703,7 @@ namespace MapMaker.Editor
         /// </summary>
         public void Exit()
         {
+            SetCarMuted(false); // first: every way out of the editor comes through here
             if (Mode == EditorMode.Off && !_entered) return;
             GhostRecords.CancelValidation();
             Step("drag", () => Placement?.FinishDrag()); // commit a sphere drag before the dirty check below
@@ -777,6 +783,32 @@ namespace MapMaker.Editor
                 cam.Disable(instant: true);
             });
             Step("input", () => Input.Detach());
+        }
+
+        // The parked car's engine and tyres are noise while editing. Unmuting touches only what was muted here.
+        private void SetCarMuted(bool muted)
+        {
+            try
+            {
+                if (muted)
+                {
+                    var audio = Player.controller.effects.splitScreenAudioPlayers;
+                    audio.Mute(); // no-op on sources already muted
+                    _mutedAudio = audio;
+                }
+                else
+                {
+                    var audio = _mutedAudio;
+                    _mutedAudio = null;
+                    if (audio) audio.UnMute();
+                }
+            }
+            catch (Exception e)
+            {
+                if (_loggedMuteError) return;
+                _loggedMuteError = true;
+                Plugin.Log.LogWarning($"[Editor] {(muted ? "muting" : "unmuting")} the car failed (logged once): {e.Message}");
+            }
         }
 
         private void RestoreCursor()
