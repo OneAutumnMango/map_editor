@@ -51,7 +51,7 @@ namespace MapMaker.Format.Editing
     public struct JoinInfo
     {
         public int Pairs;
-        public float Nearest, Distance, RotationDeg, Mismatch, Score;
+        public float Nearest, Distance, RotationDeg;
         /// <summary>Per target piece: why its pairs were rejected.</summary>
         public TargetStats[] Targets;
     }
@@ -86,14 +86,17 @@ namespace MapMaker.Format.Editing
     /// pair (moving face, target face in front of which the moving face lies) within reach of the anchors is placed:
     /// the moving piece turns so the normals are exactly opposite, twists about the normal to line the dominant edges
     /// up (parallel either way; any 90° for square faces) choosing the twist that turns it least overall, and moves so
-    /// the anchors coincide. Each placement is scored: anchor distance + 0.05 m per degree of turn + face mismatch
-    /// (|ln area ratio| × 2 m + |ln aspect ratio| × 1 m); pairs turning more than <see cref="MaxRotation"/> never snap;
-    /// reach grows with the faces (<see cref="Reach"/>); the lowest score wins. A ghost roughly lined up with a slope therefore joins end cap to
-    /// end cap with no turn, and two identical slopes form one continuous slope.
+    /// the anchors coincide. The closest pair wins (anchor distance); among pairs within <see cref="TieDistance"/> of
+    /// the closest, the smallest turn, then the distance. Pairs turning more than <see cref="MaxRotation"/> never snap;
+    /// reach grows with the faces (<see cref="Reach"/>).
     /// </summary>
     public static class FaceSnap
     {
         public const float MaxDistance = 4f;
+        /// <summary>Pairs within this much of the closest count as equally close; the smallest turn among them wins.</summary>
+        public const float TieDistance = 0.5f;
+        /// <summary>Turns within this many degrees are the same turn (float noise), so the distance decides.</summary>
+        private const float TieRotation = 0.5f;
         /// <summary>The moving face must not sit deeper than this behind the target face's plane (no snapping through a piece).</summary>
         public const float FrontMargin = 0.25f;
         public const float TieY = 0.01f;
@@ -458,7 +461,8 @@ namespace MapMaker.Format.Editing
         /// <summary>
         /// The pose joining the moving piece (at <paramref name="pos"/>, <paramref name="rot"/>, faces in its pose frame)
         /// to the target face whose lowest corner is closest to one of its faces' lowest corners (facing faces only,
-        /// within <paramref name="maxDistance"/>). The fit's face is the matched target face (centre, normal, half
+        /// within <paramref name="maxDistance"/>; the smallest turn among those within <see cref="TieDistance"/> of the
+        /// closest). The fit's face is the matched target face (centre, normal, half
         /// extents along its axis and across) for the preview. Null when no pair qualifies.
         /// </summary>
         public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance = MaxDistance) =>
@@ -466,15 +470,15 @@ namespace MapMaker.Format.Editing
 
         /// <summary>
         /// As <see cref="Join(Vec3, Quat, IReadOnlyList{FacePatch}, IReadOnlyList{FacedPiece}, float)"/>, also giving
-        /// the chosen pair's score breakdown and, when nothing qualifies, how many pairs were tried and the closest
+        /// the chosen pair's distance and turn and, when nothing qualifies, how many pairs were tried and the closest
         /// lowest-corner distance (any distance) for the log.
         /// </summary>
         public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, out JoinInfo info)
         {
             info = new JoinInfo { Nearest = float.PositiveInfinity, Targets = new TargetStats[targets?.Count ?? 0] };
             if (moving == null || moving.Count == 0 || targets == null) return null;
-            Candidate best = default;
-            best.Score = float.PositiveInfinity;
+            var found = new List<Candidate>();
+            float dMin = float.PositiveInfinity;
             var mC = new Vec3[moving.Count];
             for (int i = 0; i < moving.Count; i++) mC[i] = pos + rot * moving[i].Centre;
             for (int ti = 0; ti < targets.Count; ti++)
@@ -502,20 +506,24 @@ namespace MapMaker.Format.Editing
                         st.Ok++;
                         c.Target = ti;
                         c.Distance = d;
-                        c.Mismatch = Mismatch(mf, tf);
-                        c.Score = d + RotationWeight * c.RotationDeg + c.Mismatch;
-                        if (c.Score < best.Score) best = c;
+                        found.Add(c);
+                        dMin = Math.Min(dMin, d);
                     }
                 }
                 info.Targets[ti] = st;
                 info.Pairs += st.Pairs;
                 info.Nearest = Math.Min(info.Nearest, st.Nearest);
             }
-            if (float.IsPositiveInfinity(best.Score)) return null;
+            if (found.Count == 0) return null;
+            float turn = float.PositiveInfinity;
+            foreach (var c in found)
+                if (c.Distance <= dMin + TieDistance) turn = Math.Min(turn, c.RotationDeg);
+            var best = new Candidate { Distance = float.PositiveInfinity };
+            foreach (var c in found)
+                if (c.Distance <= dMin + TieDistance && c.RotationDeg <= turn + TieRotation && c.Distance < best.Distance)
+                    best = c;
             info.Distance = best.Distance;
             info.RotationDeg = best.RotationDeg;
-            info.Mismatch = best.Mismatch;
-            info.Score = best.Score;
             var f = best.Fit;
             return new AnchorFit(f.Pos, f.Rot, best.Target, f.FaceCentre, f.FaceNormal, f.FaceU, f.FaceV, best.Distance);
         }
@@ -530,24 +538,14 @@ namespace MapMaker.Format.Editing
 
         public const float ReachPerDiagonal = 1.2f;
 
-        /// <summary>Score weights: metres per degree of turn, and the shape-mismatch metres per unit of |ln(ratio)|.</summary>
-        public const float RotationWeight = 0.05f, AreaWeight = 2f, AspectWeight = 1f;
         /// <summary>Pairs needing more turn than this never snap (a flip is never what the user wants).</summary>
         public const float MaxRotation = 100f;
-
-        /// <summary>Size and shape mismatch of two faces, in metres of score: |ln(area ratio)| × 2 + |ln(aspect ratio)| × 1.</summary>
-        public static float Mismatch(FacePatch a, FacePatch b)
-        {
-            float aa = Math.Max(a.Area, 1e-4f), ab = Math.Max(b.Area, 1e-4f);
-            float ra = a.HalfLength / Math.Max(a.HalfWidth, 1e-3f), rb = b.HalfLength / Math.Max(b.HalfWidth, 1e-3f);
-            return AreaWeight * Math.Abs((float)Math.Log(aa / ab)) + AspectWeight * Math.Abs((float)Math.Log(Math.Max(ra, 1e-3f) / Math.Max(rb, 1e-3f)));
-        }
 
         private struct Candidate
         {
             public AnchorFit Fit;
             public int Target;
-            public float Distance, RotationDeg, Mismatch, Score;
+            public float Distance, RotationDeg;
         }
 
         // The pose putting moving face mf flat against target face tf (normals opposite, the twist about the normal that

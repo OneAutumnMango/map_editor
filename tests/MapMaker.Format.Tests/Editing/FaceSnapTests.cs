@@ -315,7 +315,7 @@ namespace MapMaker.Format.Tests.Editing
             Near(tPos + tRot * run, fit.Pos, 3e-3f);
         }
 
-        // ---------------------------------------------------------------- scoring: matching faces, least turn
+        // ---------------------------------------------------------------- choosing: closest, then least turn
 
         private static readonly Vec3 Run = Quat.AngleAxis(-45f, X) * new Vec3(0, 0, 4);
         private static readonly Vec3 Up45 = V3.Norm(Quat.AngleAxis(-45f, X) * new Vec3(0, 0, 1));
@@ -354,14 +354,14 @@ namespace MapMaker.Format.Tests.Editing
         }
 
         [Fact]
-        public void A_closer_but_turned_and_mismatched_pair_loses_to_the_matching_end_cap()
+        public void The_closest_pair_wins_even_when_it_needs_a_turn()
         {
             var faces = Slope();
             var target = new FacedPiece(default, Quat.Identity, faces);
             // The ghost lined up 1.5 m past the top end.
             var start = Run + V3.Mul(Up45, 1.5f);
-            // A big plate whose top face's lowest corner touches the ghost's underside lowest corner: the closest pair by
-            // distance alone, but it needs a 45° turn and the faces differ in size.
+            // A big plate whose top face's lowest corner touches the ghost's underside lowest corner: the closest pair,
+            // though it needs a 45° turn, the faces differ in size and the slope's end cap (over 1 m off) needs none.
             var under = faces.Find(f => V3.Dot(f.Normal, Quat.AngleAxis(-45f, X) * V3.Mul(Y, -1f)) > 0.99f);
             var uLow = FaceSnap.LowestCorner(under, start, Quat.Identity, FaceSnap.SideOf(under.Normal, under.Axis));
             var plateFaces = Faces(BoxMesh(new Vec3(-2, -0.5f, -2), new Vec3(2, 0, 2)));
@@ -370,16 +370,52 @@ namespace MapMaker.Format.Tests.Editing
             var plate = new FacedPiece(uLow - pLow, Quat.Identity, plateFaces);
             var fit = FaceSnap.Join(start, Quat.Identity, faces, new[] { plate, target }, FaceSnap.MaxDistance, out var info);
             Assert.True(fit.HasValue);
-            Assert.Equal(1, fit.Value.Target); // the slope, not the plate
-            Near(Up45, fit.Value.FaceNormal);
-            Assert.True(info.RotationDeg < 0.1f, $"turn {info.RotationDeg}");
-            Near(Run, fit.Value.Pos);
-            Assert.True(info.Distance > 1f && info.Nearest < 0.01f, $"a pair with touching corners existed ({info.Nearest}) but lost to one {info.Distance} m apart");
-            // Same-size faces score no mismatch; a slope's top face against its end cap scores a lot.
-            var top = faces.Find(f => V3.Dot(f.Normal, Quat.AngleAxis(-45f, X) * Y) > 0.99f);
-            var cap = faces.Find(f => V3.Dot(f.Normal, Up45) > 0.99f);
-            Assert.True(FaceSnap.Mismatch(cap, cap) < 1e-4f);
-            Assert.True(FaceSnap.Mismatch(top, cap) > 3f, $"mismatch {FaceSnap.Mismatch(top, cap)}");
+            Assert.Equal(0, fit.Value.Target); // the plate
+            Assert.True(info.Distance <= info.Nearest + FaceSnap.TieDistance);
+            Assert.True(info.RotationDeg > 30f);
+        }
+
+        // A 2 x 1 face looking +Z, and a single-face target looking back at it, yawed, its lowest corner `gap` m below.
+        private static FacedPiece Facing(float yaw, float gap)
+        {
+            var moving = FaceSnap.FromBox(new Vec3(-1, 0, -1), new Vec3(1, 1, 0)).Find(f => f.Normal.Z > 0.99f);
+            var face = FaceSnap.FromBox(new Vec3(-1, 0, 0), new Vec3(1, 1, 1)).Find(f => f.Normal.Z < -0.99f);
+            var rot = Quat.AngleAxis(yaw, Y);
+            var side = FaceSnap.SideOf(rot * face.Normal, rot * face.Axis);
+            var meet = FaceSnap.LowestCorner(moving, default, Quat.Identity, side) - FaceSnap.LowestCorner(face, default, rot, side);
+            return new FacedPiece(meet - new Vec3(0, gap, 0), rot, new[] { face });
+        }
+
+        private static (int target, JoinInfo info) JoinFacing(params FacedPiece[] targets)
+        {
+            var moving = new[] { FaceSnap.FromBox(new Vec3(-1, 0, -1), new Vec3(1, 1, 0)).Find(f => f.Normal.Z > 0.99f) };
+            var fit = FaceSnap.Join(default, Quat.Identity, moving, targets, FaceSnap.MaxDistance, out var info);
+            Assert.True(fit.HasValue);
+            return (fit.Value.Target, info);
+        }
+
+        [Fact]
+        public void Within_half_a_metre_the_smallest_turn_wins()
+        {
+            var (target, info) = JoinFacing(Facing(45f, 0.1f), Facing(0f, 0.4f));
+            Assert.Equal(1, target);
+            Assert.True(Math.Abs(info.Distance - 0.4f) < 1e-3f && info.RotationDeg < 0.1f, $"{info.Distance} m, {info.RotationDeg}°");
+            Assert.True(Math.Abs(info.Nearest - 0.1f) < 1e-3f, $"nearest {info.Nearest}");
+        }
+
+        [Fact]
+        public void Turns_that_differ_only_by_noise_tie_and_the_closer_pair_wins()
+        {
+            var (target, _) = JoinFacing(Facing(0f, 0.4f), Facing(0.2f, 0.1f));
+            Assert.Equal(1, target);
+        }
+
+        [Fact]
+        public void Outside_half_a_metre_distance_wins()
+        {
+            var (target, info) = JoinFacing(Facing(0f, 1.0f), Facing(45f, 0.1f));
+            Assert.Equal(1, target);
+            Assert.True(Math.Abs(info.Distance - 0.1f) < 1e-3f && Math.Abs(info.RotationDeg - 45f) < 0.1f, $"{info.Distance} m, {info.RotationDeg}°");
         }
 
         [Theory]
@@ -482,10 +518,11 @@ namespace MapMaker.Format.Tests.Editing
         [InlineData(false, 0f)]
         [InlineData(true, 0f)]
         [InlineData(false, 1f)]
-        public void R004_ghost_ten_metres_past_the_low_end_joins_it(bool twoBoxes, float lift)
+        public void R004_ghost_ten_metres_past_the_low_end_takes_the_closer_top_face(bool twoBoxes, float lift)
         {
             // The game test: #27 at (-4, 31, 35) yawed 90°; the same piece 10 m further along the slope axis past the low
-            // end, at the same height: its high end cap faces #27's low end cap, 5 m above it.
+            // end, at the same height: its high end cap faces #27's low end cap, 5 m above it. #27's top face is a metre
+            // closer to that cap than the low end cap is (outside the tie window), so the ghost stands on it.
             var faces = R004Faces(twoBoxes);
             var rot = Quat.AngleAxis(90f, Y);
             var tPos = new Vec3(-4, 31, 35);
@@ -493,8 +530,9 @@ namespace MapMaker.Format.Tests.Editing
             var start = tPos + rot * new Vec3(0, lift, -10f);
             var fit = FaceSnap.Join(start, rot, faces, new[] { target }, FaceSnap.MaxDistance, out var info);
             Assert.True(fit.HasValue, $"no fit: pairs {info.Pairs}, nearest {info.Nearest}");
-            Assert.True(info.RotationDeg < 0.1f, $"turn {info.RotationDeg}");
-            Near(tPos + rot * new Vec3(0, -5f, -10f), fit.Value.Pos);
+            Assert.True(Math.Abs(info.Distance - (4f + lift)) < 1e-2f, $"distance {info.Distance}");
+            Assert.True(Math.Abs(info.RotationDeg - 63.43f) < 0.1f, $"turn {info.RotationDeg}");
+            Near(rot * V3.Norm(new Vec3(0, 1, -0.5f)), fit.Value.FaceNormal);
         }
 
         [Fact]

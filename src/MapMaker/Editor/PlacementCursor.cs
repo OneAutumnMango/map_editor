@@ -1246,7 +1246,7 @@ namespace MapMaker.Editor
 
         private static long Mix(long h, int v) => unchecked(h * 1000003L ^ v);
 
-        // One line when the joined piece or face changes; with [Editor] DebugSnapLog, the score and one line per near
+        // One line when the joined piece or face changes; with [Editor] DebugSnapLog, its distance and turn and one line per near
         // piece (why its pairs were or weren't usable).
         private void LogAnchorOutcome(string movingId, int movingFaceCount, AnchorFit? fit, JoinInfo info, bool dbg)
         {
@@ -1258,7 +1258,7 @@ namespace MapMaker.Editor
             {
                 var n = fit.Value.FaceNormal;
                 sb.Append($"'{movingId}' joins a face (normal {n.X:0.00},{n.Y:0.00},{n.Z:0.00}) of '{Id(fit.Value.Target)}'");
-                if (dbg) sb.Append($" ({fit.Value.Target + 1}/{_snapTargets.Count} near): score {info.Score:0.0} = distance {info.Distance:0.0} m + turn {info.RotationDeg:0}° + mismatch {info.Mismatch:0.0}");
+                if (dbg) sb.Append($" ({fit.Value.Target + 1}/{_snapTargets.Count} near): distance {info.Distance:0.0} m, turn {info.RotationDeg:0}°");
             }
             else
             {
