@@ -18,6 +18,7 @@ namespace MapMaker.Format.Editing
         private readonly List<PieceRef> _clipboard = new List<PieceRef>();
         private IEditCommand _mergeTarget;
         private double _mergeTime;
+        private bool _gesture;
 
         /// <param name="doc">The document to edit.</param>
         /// <param name="clock">Monotonic time in seconds; defaults to a stopwatch.</param>
@@ -66,13 +67,30 @@ namespace MapMaker.Format.Editing
             if (changes.Count == 0) return;
 
             double now = _clock();
-            if (now - _mergeTime > MergeWindow || !TryMerge(_mergeTarget, c))
+            if ((!_gesture && now - _mergeTime > MergeWindow) || !TryMerge(_mergeTarget, c))
             {
                 _history.Push(c);
                 _mergeTarget = c;
             }
             _mergeTime = now;
             Commit(changes);
+        }
+
+        /// <summary>
+        /// Starts a gesture (a drag): until <see cref="EndGesture"/>, commands that can merge undo as one step however
+        /// long the pauses between them. The first one never merges into a command made before the gesture.
+        /// </summary>
+        public void BeginGesture()
+        {
+            _gesture = true;
+            _mergeTarget = null;
+        }
+
+        /// <summary>Ends the gesture; the next command is its own undo step.</summary>
+        public void EndGesture()
+        {
+            _gesture = false;
+            _mergeTarget = null;
         }
 
         public bool Undo()
