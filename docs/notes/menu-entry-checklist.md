@@ -1,13 +1,13 @@
 # Menu entry in-game checklist (0.3.0)
 
-None of this can be run without the game. The log should show `MapEditor 0.3.0 loaded`.
+None of this can be run without the game. The log should show `MapMaker 0.3.0 loaded`.
 
-**If the Map Editor button or a panel looks wrong** (misplaced, overlapping, wrong labels, broken navigation), send the
+**If the Map Maker button or a panel looks wrong** (misplaced, overlapping, wrong labels, broken navigation), send the
 `[Menu]` lines from `BepInEx/LogOutput.log`, with a screenshot if you can.
 
 ## Spec checklist
 
-- [ ] The main menu shows `Map Editor`, with title case on every label.
+- [ ] The main menu shows `Map Maker`, with title case on every label.
 - [ ] The panel has exactly `New Map` and `Edit Map`, plus Back.
 - [ ] New Map opens the editor on Snake with no track: just the scenery, with the car on the start marker (if a message
       asks you to press a button to join, it opens after that).
@@ -32,7 +32,7 @@ None of this can be run without the game. The log should show `MapEditor 0.3.0 l
       level select and the Edit Map list, with a `Map scan error` line in the log and no crash.
 - [ ] Press Back, Escape or a row while the editor is starting: nothing happens and the editor still opens.
 - [ ] Make the launch fail (for example wait 30 s without joining when a button press is needed, or leave the lobby):
-      no half-started state is left, a message says why, and Map Editor works again afterwards.
+      no half-started state is left, a message says why, and Map Maker works again afterwards.
 - [ ] F8 rescan: in the Time Trial level select, hover a map. Outside the game, edit that map's `.ssmap.json` (for
       example change its name). Press F8. After reopening the level select it shows the new name, and racing the map
       builds the edited version.

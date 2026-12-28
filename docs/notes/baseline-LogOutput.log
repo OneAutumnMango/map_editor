@@ -7,22 +7,22 @@
 [Info   : Preloader] Supports SRE: True
 [Debug  : Preloader] Game executable path: C:\Program Files (x86)\Steam\steamapps\common\Slip & Skid\Slip & Skid.exe
 [Debug  : Preloader] Unity Managed directory: C:\Program Files (x86)\Steam\steamapps\common\Slip & Skid\Slip & Skid_Data\Managed
-[Debug  : Preloader] BepInEx root path: C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx
+[Debug  : Preloader] BepInEx root path: C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx
 [Message: Preloader] Preloader started
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\0Harmony.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\AssetRipper.Primitives.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\BepInEx.Core.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\BepInEx.Preloader.Core.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\BepInEx.Unity.Common.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\BepInEx.Unity.Mono.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\BepInEx.Unity.Mono.Preloader.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\Mono.Cecil.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\Mono.Cecil.Mdb.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\Mono.Cecil.Pdb.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\Mono.Cecil.Rocks.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\MonoMod.RuntimeDetour.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\MonoMod.Utils.dll'
-[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev\BepInEx\core\SemanticVersioning.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\0Harmony.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\AssetRipper.Primitives.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\BepInEx.Core.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\BepInEx.Preloader.Core.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\BepInEx.Unity.Common.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\BepInEx.Unity.Mono.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\BepInEx.Unity.Mono.Preloader.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\Mono.Cecil.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\Mono.Cecil.Mdb.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\Mono.Cecil.Pdb.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\Mono.Cecil.Rocks.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\MonoMod.RuntimeDetour.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\MonoMod.Utils.dll'
+[Debug  :   BepInEx] Examining 'C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev\BepInEx\core\SemanticVersioning.dll'
 [Debug  :AssemblyPatcher] Discovered patch [BepInEx.Unity.Mono.Preloader.EntrypointPatcher/PatchEntrypoint -> _all]
 [Info   :AssemblyPatcher] Loaded 1 patcher type from [BepInEx.Unity.Mono.Preloader 6.0.0.0]
 [Info   : Preloader] 1 patcher plugin loaded

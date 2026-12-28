@@ -4,7 +4,7 @@
 
 **Goal:** Fix the problems found when the user tested 0.4.0, and add the follow-ups they asked for.
 
-**Architecture:** These are fixes and additions to the existing editor (branch `editor-tools`). Pure logic goes in `MapEditor.Format`, with xUnit tests. Unity-side changes stay in the files that already own the behaviour.
+**Architecture:** These are fixes and additions to the existing editor (branch `editor-tools`). Pure logic goes in `MapMaker.Format`, with xUnit tests. Unity-side changes stay in the files that already own the behaviour.
 
 **Tech Stack:** C# netstandard2.1, BepInEx 6 / HarmonyX, Unity (URP, UGUI, TextMeshPro, Unity.InputSystem 1.14.1), xUnit.
 
@@ -31,7 +31,7 @@
 - **Infinite jumps and dashes apply only while a test drive is running.** Real races are untouched.
 - **Grid steps:** with the grid on, each W/A/S/D/E/Q tap moves the cursor or selection exactly one grid step, camera-relative and snapped to the grid axes. Holding the key keeps moving as today.
 - **Scroll default:** the palette's `ScrollSpeed` defaults to 2. This is already changed in `Plugin.cs`.
-- Never launch the game from an agent. Build: `dotnet build -c Release` from `map_editor/` (0 errors, 0 warnings). Tests: `dotnet test tests/MapEditor.Format.Tests` (all pass). LF line endings. Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Never launch the game from an agent. Build: `dotnet build -c Release` from `map_maker/` (0 errors, 0 warnings). Tests: `dotnet test tests/MapMaker.Format.Tests` (all pass). LF line endings. Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
 
@@ -44,7 +44,7 @@
 
 ### Task 10: Selecting must not move a piece; grid-step taps
 
-**Files:** Modify `src/MapEditor/Editor/PlacementCursor.cs` (and `EditorInput.cs` if needed). Test: any pure helper's tests in `tests/MapEditor.Format.Tests`.
+**Files:** Modify `src/MapMaker/Editor/PlacementCursor.cs` (and `EditorInput.cs` if needed). Test: any pure helper's tests in `tests/MapMaker.Format.Tests`.
 
 **Interfaces:** Consumes / produces nothing new for other tasks.
 
@@ -69,7 +69,7 @@
 
 ### Task 11: After New Map, Load shows the loaded map
 
-**Files:** Modify whichever of `src/MapEditor/Editor/EditorController.cs`, `src/MapEditor/Editor/LiveScene.cs`, `src/MapEditor/Editor/MapFiles.cs` and `src/MapEditor/Patches/InitLevelPatch.cs` own the cause.
+**Files:** Modify whichever of `src/MapMaker/Editor/EditorController.cs`, `src/MapMaker/Editor/LiveScene.cs`, `src/MapMaker/Editor/MapFiles.cs` and `src/MapMaker/Patches/InitLevelPatch.cs` own the cause.
 
 **Interfaces:** Produces nothing for other tasks.
 
@@ -91,7 +91,7 @@
 
 ### Task 12: Restart resets dashes; infinite jumps and dashes toggles
 
-**Files:** Modify `src/MapEditor/Editor/TestDrive.cs`, `src/MapEditor/Editor/UI/HintsRow.cs`, `src/MapEditor/Editor/UI/EditorCanvas.cs` and `src/MapEditor/Plugin.cs`. Add a key check where test-drive keys are read; avoid `EditorController.cs` unless unavoidable, because Task 11 may edit it.
+**Files:** Modify `src/MapMaker/Editor/TestDrive.cs`, `src/MapMaker/Editor/UI/HintsRow.cs`, `src/MapMaker/Editor/UI/EditorCanvas.cs` and `src/MapMaker/Plugin.cs`. Add a key check where test-drive keys are read; avoid `EditorController.cs` unless unavoidable, because Task 11 may edit it.
 
 **Interfaces:** Produces `Plugin.TestDriveInfiniteJumps` and `Plugin.TestDriveInfiniteDashes` (`ConfigEntry<bool>`).
 
@@ -113,7 +113,7 @@
 
 ### Task 13: Start and Finish are selectable, movable, and in Ctrl+A
 
-**Files:** Modify `src/MapEditor/Editor/PlacementCursor.cs`, `src/MapEditor/Editor/Picker.cs`, `src/MapEditor/Editor/SelectionHighlight.cs` and `src/MapEditor/Editor/UI/InspectorPanel.cs`, and `src/MapEditor.Format/Editing/Selection.cs` / `GroupEdits.cs` if the model needs it. Test: `tests/MapEditor.Format.Tests`.
+**Files:** Modify `src/MapMaker/Editor/PlacementCursor.cs`, `src/MapMaker/Editor/Picker.cs`, `src/MapMaker/Editor/SelectionHighlight.cs` and `src/MapMaker/Editor/UI/InspectorPanel.cs`, and `src/MapMaker.Format/Editing/Selection.cs` / `GroupEdits.cs` if the model needs it. Test: `tests/MapMaker.Format.Tests`.
 
 **Interfaces:** Consumes Task 10's PlacementCursor changes, so it runs after Task 10.
 

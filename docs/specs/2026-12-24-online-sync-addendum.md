@@ -14,7 +14,7 @@ The user plays online with friends who all have the mod installed, so online pla
 
 ## Protocol (Unity Netcode named messages, `CustomMessagingManager`)
 
-The game itself registers no named messages. Message names are prefixed `slipskid.mapeditor/`.
+The game itself registers no named messages. Message names are prefixed `slipskid.mapmaker/`.
 
 | Message | Direction | Payload |
 |---|---|---|
@@ -29,7 +29,7 @@ The game itself registers no named messages. Message names are prefixed `slipski
 - again right before the host builds the map in `InitLevel`.
 
 **What a client does when it gets `announce`:**
-1. It looks up the map: first the user maps folder, then plugin `maps/` folders, then `BepInEx/config/MapEditor/maps/received/`.
+1. It looks up the map: first the user maps folder, then plugin `maps/` folders, then `BepInEx/config/MapMaker/maps/received/`.
 2. If the id and hash match a local file, it sets `PendingMap` to that file.
 3. Otherwise it sends `request`, receives the chunks, and checks length and SHA-256.
 4. It parses with `MapSerializer` and validates with `MapValidator`, using the normal 5 MB cap.

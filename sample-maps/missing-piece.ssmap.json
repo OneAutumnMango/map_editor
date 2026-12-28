@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "id": "missing-piece",
   "name": "Missing piece",
-  "author": "MapEditor samples",
+  "author": "MapMaker samples",
   "version": "1.0.0",
   "host": "Snake",
   "gameBuild": "e64592a2e50e4642ac641c4eb3106496",

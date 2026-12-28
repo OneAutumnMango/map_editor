@@ -153,7 +153,7 @@ The hints row and `docs/notes/editor-test-checklist.md` list these keys. The CHA
 
 ## Testing
 
-Unit tests in `MapEditor.Format.Tests`:
+Unit tests in `MapMaker.Format.Tests`:
 - `IsUnfinished`.
 - Save acceptance with only the finish missing, through a pure helper that filters validation errors.
 - Every `Selection` operation, including index shifts on insert and remove.

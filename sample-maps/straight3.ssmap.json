@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "id": "straight3",
   "name": "Straight 3",
-  "author": "MapEditor samples",
+  "author": "MapMaker samples",
   "version": "1.0.0",
   "host": "Snake",
   "gameBuild": "e64592a2e50e4642ac641c4eb3106496",

@@ -1,10 +1,10 @@
-# Map Editor — Sub-project 1: Core (design)
+# Map Maker — Sub-project 1: Core (design)
 
 Date: 2026-12-24 · Status: approved (decomposition + approach A)
 
 ## Context
 
-In-game map editor for Slip & Skid, shipped as a Thunderstore-compatible BepInEx plugin.
+In-game map maker for Slip & Skid, shipped as a Thunderstore-compatible BepInEx plugin.
 The full project is split into five sub-projects, each with its own spec and plan:
 
 1. **Core** (this spec): piece catalog, map file format, map builder.
@@ -38,7 +38,7 @@ In:
   - call `RefreshScene()`.
 - **Active-map selection for Core only:** a BepInEx config entry `ActiveMap` (map id) plus a hotkey that logs available maps. The real UI belongs to sub-projects 2 and 4.
 - **Map discovery:**
-  - `BepInEx/config/MapEditor/maps/*.ssmap.json` (user maps, survive mod updates);
+  - `BepInEx/config/MapMaker/maps/*.ssmap.json` (user maps, survive mod updates);
   - `BepInEx/plugins/**/maps/*.ssmap.json` (maps shipped as Thunderstore packages).
 - **Thunderstore packaging:** `manifest.json`, 256×256 `icon.png`, `README.md`, `CHANGELOG.md`, the plugin DLL under `plugins/`. Depends on `SlipSkid_Modding-BepInExPack_SlipSkid-6.0.697`. A `package.ps1` script produces the zip.
 
@@ -51,14 +51,14 @@ Non-goals (Core):
 ## Architecture
 
 ```
-MapEditor.Format   (netstandard2.1, no Unity)  MapDocument, PieceRef, Marker, Serializer, Validator, TileIdHasher
-MapEditor          (netstandard2.1, BepInEx plugin, refs game + Format)
+MapMaker.Format   (netstandard2.1, no Unity)  MapDocument, PieceRef, Marker, Serializer, Validator, TileIdHasher
+MapMaker          (netstandard2.1, BepInEx plugin, refs game + Format)
   Plugin            entry point, config, Harmony bootstrap
   Catalog/          PieceCatalog, LevelHarvester, CatalogCache
   Building/         MapBuilder, HostLevelAdapter (start/finish/checkpoints/tiles)
   Discovery/        MapRepository (finds and loads *.ssmap.json)
   Patches/          LevelManager.InitLevel postfix, Awake guards during harvest
-MapEditor.Format.Tests (net9.0, xUnit)
+MapMaker.Format.Tests (net9.0, xUnit)
 thunderstore/       manifest.json, icon.png, README.md, CHANGELOG.md
 build/package.ps1
 ```
@@ -161,7 +161,7 @@ Each spawned tile gets `SerializableGuid` = `TileIdHasher(map.id, map.version, p
 
 ## Testing
 
-- **Unit (xUnit, `MapEditor.Format.Tests`):** serializer round-trip, unknown-field tolerance, version rejection, validator rules, and that `TileIdHasher` is deterministic and unique per index.
+- **Unit (xUnit, `MapMaker.Format.Tests`):** serializer round-trip, unknown-field tolerance, version rejection, validator rules, and that `TileIdHasher` is deterministic and unique per index.
 - **In-game smoke checklist**, run against an r2modman profile and checked in `LogOutput.log` plus visually:
   1. Harvest completes and logs piece counts per level, with no duplicate-singleton errors.
   2. Main menu, lobby and stock races still behave normally with no map active.
@@ -179,5 +179,5 @@ Each spawned tile gets `SerializableGuid` = `TileIdHasher(map.id, map.version, p
 
 ## Rollout
 
-- Plugin GUID `slipskid.mapeditor`. Thunderstore name `MapEditor`; the namespace (team) is chosen at publish time.
+- Plugin GUID `slipskid.mapmaker`. Thunderstore name `MapMaker`; the namespace (team) is chosen at publish time.
 - Version 0.1.0 = Core, published only if the user chooses. Not required for later sub-projects.

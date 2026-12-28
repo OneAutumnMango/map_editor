@@ -11,8 +11,8 @@
 - G to anchor-snap.
 
 **Architecture:**
-- The pure logic lives in `MapEditor.Format`, with xUnit tests: unfinished rules, the save error filter, `Selection`, the `Batch` command, mirror and group-turn maths.
-- The Unity side (`MapEditor`) wires them into the cursor, input, panels, test drive and level select.
+- The pure logic lives in `MapMaker.Format`, with xUnit tests: unfinished rules, the save error filter, `Selection`, the `Batch` command, mirror and group-turn maths.
+- The Unity side (`MapMaker`) wires them into the cursor, input, panels, test drive and level select.
 - The selection refactor lands first with no behaviour change. Multi-select then builds on it.
 
 **Tech Stack:** C# netstandard2.1, BepInEx 6 / HarmonyX, Unity (URP, UGUI, TextMeshPro, Unity.InputSystem), xUnit.
@@ -41,7 +41,7 @@
 - Version 0.4.0.
 - Never launch the game from an agent. The user tests in game with `docs/notes/editor-test-checklist.md`.
 - Every Harmony patch body and Unity callback is wrapped in try/catch with a `Plugin.Log` error.
-- Build: `dotnet build -c Release` from `map_editor/` (0 errors, 0 warnings). Tests: `dotnet test tests/MapEditor.Format.Tests` (all pass).
+- Build: `dotnet build -c Release` from `map_maker/` (0 errors, 0 warnings). Tests: `dotnet test tests/MapMaker.Format.Tests` (all pass).
 - LF line endings. Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
@@ -56,17 +56,17 @@
 
 ## File Structure
 
-- `src/MapEditor.Format/Editing/MapFileRules.cs`: `IsUnfinished` and `SaveBlockingErrors` (Task 1).
-- `src/MapEditor.Format/MapFileScanner.cs`: `MapEntry.Unfinished`, and unfinished maps accepted (Task 1).
-- `src/MapEditor.Format/Editing/Selection.cs` (new): the ordered selection set (Task 3).
-- `src/MapEditor.Format/Editing/EditSession.cs`: `Selection` replaces `Selected`; copy many (Task 3).
-- `src/MapEditor.Format/Editing/Commands.cs`: `Batch` (Task 3).
-- `src/MapEditor.Format/Editing/PoseMath.cs`: `Mirror`, `MirrorGroup` and `RotateAbout` (Task 4).
-- `src/MapEditor/Editor/MapFiles.cs`, `src/MapEditor/Menu/CustomLevels.cs`, `src/MapEditor/Menu/LevelSelectPatches.cs` and `src/MapEditor/Menu/EditMapScreen.cs`: unfinished saves and listing (Task 2).
-- `src/MapEditor/Editor/PlacementCursor.cs`, `src/MapEditor/Editor/SelectionHighlight.cs`, `src/MapEditor/Editor/UI/InspectorPanel.cs` and `src/MapEditor/Editor/UI/MapPanel.cs`: tools and multi-select (Tasks 3 and 5).
-- `src/MapEditor/Editor/EditorInput.cs`, `src/MapEditor/Editor/EditorController.cs` and `src/MapEditor/Editor/UI/HintsRow.cs`: keys (Tasks 6 and 7).
-- `src/MapEditor/Editor/TestDrive.cs` and new `src/MapEditor/Patches/RewindSpotPatch.cs`: restart (Task 7).
-- `src/MapEditor/Editor/UI/PalettePanel.cs` and `src/MapEditor/Plugin.cs`: palette options (Task 8).
+- `src/MapMaker.Format/Editing/MapFileRules.cs`: `IsUnfinished` and `SaveBlockingErrors` (Task 1).
+- `src/MapMaker.Format/MapFileScanner.cs`: `MapEntry.Unfinished`, and unfinished maps accepted (Task 1).
+- `src/MapMaker.Format/Editing/Selection.cs` (new): the ordered selection set (Task 3).
+- `src/MapMaker.Format/Editing/EditSession.cs`: `Selection` replaces `Selected`; copy many (Task 3).
+- `src/MapMaker.Format/Editing/Commands.cs`: `Batch` (Task 3).
+- `src/MapMaker.Format/Editing/PoseMath.cs`: `Mirror`, `MirrorGroup` and `RotateAbout` (Task 4).
+- `src/MapMaker/Editor/MapFiles.cs`, `src/MapMaker/Menu/CustomLevels.cs`, `src/MapMaker/Menu/LevelSelectPatches.cs` and `src/MapMaker/Menu/EditMapScreen.cs`: unfinished saves and listing (Task 2).
+- `src/MapMaker/Editor/PlacementCursor.cs`, `src/MapMaker/Editor/SelectionHighlight.cs`, `src/MapMaker/Editor/UI/InspectorPanel.cs` and `src/MapMaker/Editor/UI/MapPanel.cs`: tools and multi-select (Tasks 3 and 5).
+- `src/MapMaker/Editor/EditorInput.cs`, `src/MapMaker/Editor/EditorController.cs` and `src/MapMaker/Editor/UI/HintsRow.cs`: keys (Tasks 6 and 7).
+- `src/MapMaker/Editor/TestDrive.cs` and new `src/MapMaker/Patches/RewindSpotPatch.cs`: restart (Task 7).
+- `src/MapMaker/Editor/UI/PalettePanel.cs` and `src/MapMaker/Plugin.cs`: palette options (Task 8).
 - Docs and version (Task 9).
 
 **Waves:**
@@ -82,9 +82,9 @@
 ### Task 1: Unfinished rules and scanner (format)
 
 **Files:**
-- Modify: `src/MapEditor.Format/Editing/MapFileRules.cs`
-- Modify: `src/MapEditor.Format/MapFileScanner.cs`
-- Test: `tests/MapEditor.Format.Tests/Editing/MapFileRulesUnfinishedTests.cs` (new), `tests/MapEditor.Format.Tests/MapFileScannerTests.cs`
+- Modify: `src/MapMaker.Format/Editing/MapFileRules.cs`
+- Modify: `src/MapMaker.Format/MapFileScanner.cs`
+- Test: `tests/MapMaker.Format.Tests/Editing/MapFileRulesUnfinishedTests.cs` (new), `tests/MapMaker.Format.Tests/MapFileScannerTests.cs`
 
 **Interfaces:**
 - Consumes: nothing.
@@ -107,20 +107,20 @@
   - `Scan_UnfinishedMap_ListedWithFlag`: write a valid map file without a finish. The scan has 1 map with `Unfinished == true` and 0 errors.
   - `Scan_FinishedMap_FlagFalse`.
   - `Scan_UnfinishedAndBroken_IsError`: no finish plus another error gives 0 maps and 1 error.
-- [x] **Step 2: Run tests and see them fail.** `dotnet test tests/MapEditor.Format.Tests --filter "Unfinished|SaveBlocking"` → FAIL, because the members don't exist.
+- [x] **Step 2: Run tests and see them fail.** `dotnet test tests/MapMaker.Format.Tests --filter "Unfinished|SaveBlocking"` → FAIL, because the members don't exist.
 - [x] **Step 3: Implement.**
   - `SaveBlockingErrors` returns the error issues whose path isn't `markers.finish`, and isn't `id` when `saveAs` is set.
   - In the scanner (around `MapFileScanner.cs:160`), a validation with errors is accepted when `SaveBlockingErrors(validation, false)` is empty. The entry then gets `Unfinished = true`, and the issues are not added to `Errors`.
-- [x] **Step 4: Run tests and see them pass.** `dotnet test tests/MapEditor.Format.Tests` → all pass.
+- [x] **Step 4: Run tests and see them pass.** `dotnet test tests/MapMaker.Format.Tests` → all pass.
 - [x] **Step 5: Commit** with message `Format: unfinished maps (IsUnfinished, SaveBlockingErrors, scanner flag)`.
 
 ### Task 2: Unfinished saves, locked in level select, tagged in Edit Map
 
 **Files:**
-- Modify: `src/MapEditor/Editor/MapFiles.cs`
-- Modify: `src/MapEditor/Menu/CustomLevels.cs`
-- Modify: `src/MapEditor/Menu/LevelSelectPatches.cs`
-- Modify: `src/MapEditor/Menu/EditMapScreen.cs`
+- Modify: `src/MapMaker/Editor/MapFiles.cs`
+- Modify: `src/MapMaker/Menu/CustomLevels.cs`
+- Modify: `src/MapMaker/Menu/LevelSelectPatches.cs`
+- Modify: `src/MapMaker/Menu/EditMapScreen.cs`
 
 **Interfaces:**
 - Consumes: `MapFileRules.IsUnfinished(MapDocument)`, `MapFileRules.SaveBlockingErrors(ValidationResult, bool)` and `MapEntry.Unfinished` (Task 1).
@@ -143,16 +143,16 @@
   - In `LevelSelectPatches`, add a postfix after the game writes `isLockedLevelLabel` for the shown level, the method containing `LevelSelect.cs:282`.
   - When the shown level is an unfinished map (`CustomLevels.MapByLevel` lookup with `Unfinished`), set `isLockedLevelLabel.text = "Unfinished"`.
 - [x] **Step 4: Edit Map.** The subtitle appends ` · unfinished` when `entry.Unfinished`.
-- [x] **Step 5: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapEditor.Format.Tests` → pass.
+- [x] **Step 5: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapMaker.Format.Tests` → pass.
 - [x] **Step 6: Commit** with message `Unfinished maps: save without a finish, locked in level select, tagged in Edit Map`.
 
 ### Task 3: Selection set and Batch command (no behaviour change)
 
 **Files:**
-- Create: `src/MapEditor.Format/Editing/Selection.cs`
-- Modify: `src/MapEditor.Format/Editing/EditSession.cs`, `src/MapEditor.Format/Editing/Commands.cs`
-- Modify: `src/MapEditor/Editor/PlacementCursor.cs`, `src/MapEditor/Editor/UI/InspectorPanel.cs` (every `.Selected` use)
-- Test: `tests/MapEditor.Format.Tests/Editing/SelectionTests.cs` (new), `tests/MapEditor.Format.Tests/Editing/EditSessionTests.cs`
+- Create: `src/MapMaker.Format/Editing/Selection.cs`
+- Modify: `src/MapMaker.Format/Editing/EditSession.cs`, `src/MapMaker.Format/Editing/Commands.cs`
+- Modify: `src/MapMaker/Editor/PlacementCursor.cs`, `src/MapMaker/Editor/UI/InspectorPanel.cs` (every `.Selected` use)
+- Test: `tests/MapMaker.Format.Tests/Editing/SelectionTests.cs` (new), `tests/MapMaker.Format.Tests/Editing/EditSessionTests.cs`
 
 **Interfaces:**
 - Consumes: nothing.
@@ -185,19 +185,19 @@
   - `Batch_DoUndoRedo`: two `SetPose`s in a `Batch`. One `Undo` restores both, and `Redo` re-applies both.
   - `Batch_ChangesCombined`: one `Changed` event lists both indexes.
   - `Batch_PoseOnlySameIndexes_MergesWithinWindow`: two pose batches on {1, 2} within `MergeWindow` give one undo step.
-- [x] **Step 2: Run tests and see them fail.** `dotnet test tests/MapEditor.Format.Tests --filter "Selection|Batch"` → FAIL.
+- [x] **Step 2: Run tests and see them fail.** `dotnet test tests/MapMaker.Format.Tests --filter "Selection|Batch"` → FAIL.
 - [x] **Step 3: Implement.**
   - Selection index shifting moves from `EditSession`'s single `_selected` handling into `Selection` (adjust on Added/Removed changes, as today).
   - The `Batch` merge rule matches today's `SetPose` merge (same index set, within `MergeWindow`).
   - Migrate every `.Selected` caller to `Selection.Primary` / `Selection.Set(i)` / `Selection.Clear()`.
-- [x] **Step 4: Verify.** `dotnet test tests/MapEditor.Format.Tests` → all pass. `dotnet build -c Release` → 0 warnings, 0 errors.
+- [x] **Step 4: Verify.** `dotnet test tests/MapMaker.Format.Tests` → all pass. `dotnet build -c Release` → 0 warnings, 0 errors.
 - [x] **Step 5: Commit** with message `Editing: Selection set and Batch command (no behaviour change)`.
 
 ### Task 4: Mirror and group-turn maths
 
 **Files:**
-- Modify: `src/MapEditor.Format/Editing/PoseMath.cs`
-- Test: `tests/MapEditor.Format.Tests/Editing/MirrorTests.cs` (new)
+- Modify: `src/MapMaker.Format/Editing/PoseMath.cs`
+- Test: `tests/MapMaker.Format.Tests/Editing/MirrorTests.cs` (new)
 
 **Interfaces:**
 - Consumes: nothing.
@@ -218,16 +218,16 @@
   - `MirrorAbout_Twice_Identity`: mirroring twice returns the original world matrix and position.
   - `MirrorAbout_UsesCentre`: centre (10, 0, 0), pos (12, 0, 0) → (8, 0, 0).
   - `RotateAbout_90Yaw`: pivot 0, pos (1, 0, 0), turn yaw 90° → pos (0, 0, −1) per Unity's left-handed convention, as `Quat * Vec3` already does. Rotation = turn.
-- [x] **Step 2: Run tests and see them fail.** `dotnet test tests/MapEditor.Format.Tests --filter Mirror` → FAIL.
+- [x] **Step 2: Run tests and see them fail.** `dotnet test tests/MapMaker.Format.Tests --filter Mirror` → FAIL.
 - [x] **Step 3: Implement.** Convert quaternion ↔ 3×3 matrix for `M · R · F_i`. A small private matrix helper is fine.
-- [x] **Step 4: Run tests and see them pass.** `dotnet test tests/MapEditor.Format.Tests` → all pass.
+- [x] **Step 4: Run tests and see them pass.** `dotnet test tests/MapMaker.Format.Tests` → all pass.
 - [x] **Step 5: Commit** with message `PoseMath: mirror (single and about a centre) and rotate-about`.
 
 ### Task 5: Place and Select tools, multi-select, group moves
 
 **Files:**
-- Modify: `src/MapEditor/Editor/PlacementCursor.cs`, `src/MapEditor/Editor/SelectionHighlight.cs`, `src/MapEditor/Editor/EditorInput.cs`
-- Modify: `src/MapEditor/Editor/UI/InspectorPanel.cs`, `src/MapEditor/Editor/UI/MapPanel.cs` (mode bar)
+- Modify: `src/MapMaker/Editor/PlacementCursor.cs`, `src/MapMaker/Editor/SelectionHighlight.cs`, `src/MapMaker/Editor/EditorInput.cs`
+- Modify: `src/MapMaker/Editor/UI/InspectorPanel.cs`, `src/MapMaker/Editor/UI/MapPanel.cs` (mode bar)
 
 **Interfaces:**
 - Consumes:
@@ -267,13 +267,13 @@
 - [x] **Step 6: Feedback.**
   - `SelectionHighlight` takes a list of GameObjects and outlines each. Keep one overlay per object.
   - `InspectorPanel`: with `Count > 1`, the title is `N pieces selected` and the scale fields are disabled. Other fields show the primary piece.
-- [x] **Step 7: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapEditor.Format.Tests` → pass.
+- [x] **Step 7: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapMaker.Format.Tests` → pass.
 - [x] **Step 8: Commit** with message `Editor: Place/Select tools, multi-select (click, re-click, Ctrl+click, Ctrl+A), group move/turn/delete/copy`.
 
 ### Task 6: Mirror keys, G snap, N grid
 
 **Files:**
-- Modify: `src/MapEditor/Editor/EditorInput.cs`, `src/MapEditor/Editor/PlacementCursor.cs`, `src/MapEditor/Editor/EditorController.cs`, `src/MapEditor/Editor/UI/HintsRow.cs`
+- Modify: `src/MapMaker/Editor/EditorInput.cs`, `src/MapMaker/Editor/PlacementCursor.cs`, `src/MapMaker/Editor/EditorController.cs`, `src/MapMaker/Editor/UI/HintsRow.cs`
 
 **Interfaces:**
 - Consumes:
@@ -303,8 +303,8 @@
 ### Task 7: R restarts the test drive
 
 **Files:**
-- Modify: `src/MapEditor/Editor/TestDrive.cs`, `src/MapEditor/Editor/EditorController.cs`, `src/MapEditor/Editor/UI/HintsRow.cs`
-- Create: `src/MapEditor/Patches/RewindSpotPatch.cs`
+- Modify: `src/MapMaker/Editor/TestDrive.cs`, `src/MapMaker/Editor/EditorController.cs`, `src/MapMaker/Editor/UI/HintsRow.cs`
+- Create: `src/MapMaker/Patches/RewindSpotPatch.cs`
 
 **Interfaces:**
 - Consumes: nothing new.
@@ -329,7 +329,7 @@
 ### Task 8: Palette options (columns, scroll speed, expand)
 
 **Files:**
-- Modify: `src/MapEditor/Editor/UI/PalettePanel.cs`, `src/MapEditor/Plugin.cs`
+- Modify: `src/MapMaker/Editor/UI/PalettePanel.cs`, `src/MapMaker/Plugin.cs`
 
 **Interfaces:**
 - Consumes: nothing.
@@ -360,7 +360,7 @@
 
 **Files:**
 - Modify: `docs/notes/editor-test-checklist.md`, `thunderstore/CHANGELOG.md`, `thunderstore/README.md`
-- Modify: `src/MapEditor/MapEditor.csproj`, `src/MapEditor/Plugin.cs` (`BepInPlugin` version and load log), `src/MapEditor.Format/MapEditor.Format.csproj`, `thunderstore/manifest.json`
+- Modify: `src/MapMaker/MapMaker.csproj`, `src/MapMaker/Plugin.cs` (`BepInPlugin` version and load log), `src/MapMaker.Format/MapMaker.Format.csproj`, `thunderstore/manifest.json`
 
 **Interfaces:**
 - Consumes: nothing.
@@ -389,5 +389,5 @@
   - Scale with several pieces showing its toast;
   - G snap, with Ctrl+C/V/D/Z not snapping;
   - N grid.
-- [x] **Step 5: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapEditor.Format.Tests` → pass.
+- [x] **Step 5: Verify.** `dotnet build -c Release` → 0 warnings, 0 errors. `dotnet test tests/MapMaker.Format.Tests` → pass.
 - [x] **Step 6: Commit** with message `Docs and version 0.4.0`.

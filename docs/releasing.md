@@ -4,7 +4,7 @@
 2. Check: `pwsh build/check-version.ps1 X.Y.Z`
 3. Merge to `main`, then `git tag X.Y.Z` and `git push origin main X.Y.Z`.
 
-The Release workflow attaches `MapEditor-X.Y.Z.zip` to a GitHub release.
+The Release workflow attaches `MapMaker-X.Y.Z.zip` to a GitHub release.
 
 ## Stub DLLs
 

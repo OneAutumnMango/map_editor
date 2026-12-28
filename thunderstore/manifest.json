@@ -1,7 +1,7 @@
 {
-  "name": "MapEditor",
-  "version_number": "0.6.1",
+  "name": "MapMaker",
+  "version_number": "0.7.0",
   "website_url": "",
-  "description": "In-game map editor for Slip & Skid (MAP EDITOR on the main menu): build maps from stock road pieces and traps, test drive, race and export them.",
+  "description": "In-game map maker for Slip & Skid (MAP MAKER on the main menu): build maps from stock road pieces and traps, test drive, race and export them.",
   "dependencies": ["SlipSkid_Modding-BepInExPack_SlipSkid-6.0.697"]
 }

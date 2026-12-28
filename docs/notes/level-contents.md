@@ -1,7 +1,7 @@
 # Level contents: what the stock stages are made of (2026-12-24)
 
-Source: `[Debug] DumpScenes = true` (code: `src/MapEditor/Catalog/SceneDumper.cs`). During the main-menu harvest it writes
-`BepInEx/config/MapEditor/scenes/<Level>.txt` for all 16 levels and `biome_<Prefab>.txt` once per biome prefab. Each level file has:
+Source: `[Debug] DumpScenes = true` (code: `src/MapMaker/Catalog/SceneDumper.cs`). During the main-menu harvest it writes
+`BepInEx/config/MapMaker/scenes/<Level>.txt` for all 16 levels and `biome_<Prefab>.txt` once per biome prefab. Each level file has:
 - the full hierarchy, with name, active state, layer, world position and rotation, component types, mesh (vertex count, readable flag, `batched` for static-batch meshes), own world bounds, subtree bounds, and `TILE` / `tiles=n`;
 - the `LevelDefinition` references (biomes, rush biome, in-scene obstacles, visual roots);
 - one **profile per distinct road mesh + scale**. A collider-only copy of one instance is put far away (y = -20000) in the canonical upright rotation `Euler(270, 0, 0)` with the instance's scale. Its own `MeshCollider` is raycast top-down on a grid of about 1 m cells (at most 20 per axis). The profile records road height per cell, `#` where only a nested Border collider is hit, and `.` for nothing. A `layers` grid is added if any cell has stacked up-facing surfaces; none do.
@@ -287,6 +287,6 @@ The prototype classifier, run on the dump files, was a throwaway Python script; 
 
 ## Reproducing
 
-1. Set `[Debug] DumpScenes = true` in `slipskid.mapeditor.cfg`.
+1. Set `[Debug] DumpScenes = true` in `slipskid.mapmaker.cfg`.
 2. Start the game and wait for "Harvested … pieces" in the log (~3 s after the main menu).
-3. Files appear in `BepInEx/config/MapEditor/scenes/`. With the flag on, the harvest takes 2–3 s instead of ~1.3 s.
+3. Files appear in `BepInEx/config/MapMaker/scenes/`. With the flag on, the harvest takes 2–3 s instead of ~1.3 s.

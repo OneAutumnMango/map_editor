@@ -1,4 +1,4 @@
-# Map Editor — Sub-project 2: In-game editor (design)
+# Map Maker — Sub-project 2: In-game editor (design)
 
 **Status:** design by the controller from the user's stated requirements (2026-12-24 brainstorm, plus "the menu should use/be like the game's trap-placement menu"). Technical basis: `docs/notes/editor-spike.md`.
 **Version:** 0.2.0. Builds on Core (`2026-12-24-core-design.md`) and on online sync.
@@ -55,12 +55,12 @@ Build and edit a map inside the game, using the same controls and feel as the ga
 
 ## Architecture
 
-- **`MapEditor.Format/Editing` (pure, unit-tested):**
+- **`MapMaker.Format/Editing` (pure, unit-tested):**
   - `EditSession` holds the `MapDocument`, selection, clipboard and dirty flag.
   - `ICommand` with Add, Remove, Move/Transform, SetSurface, SetMarker and SetMeta commands; `UndoStack`.
   - `Snap` helpers for grid, angle and anchors given bounds.
   - `IdFromName`.
-- **`MapEditor/Editor` (Unity):**
+- **`MapMaker/Editor` (Unity):**
   - `EditorController` is the mode state machine: Off, Editing, TestDrive.
   - `EditorInput` reads the action map and the editor keys through the Input System.
   - `EditorCamera` drives the obstacle vcam rig.
@@ -68,8 +68,8 @@ Build and edit a map inside the game, using the same controls and feel as the ga
   - `LiveScene` maps document pieces to live objects named `"{index}:{pieceId}"`. It reuses the built map root when entering, and instantiates prototypes for new pieces without tile registration until the next rebuild.
   - `Picker` raycasts against layer 0.
   - `TestDrive` handles the rebuild in place, teleport and trail.
-- **`MapEditor/Editor/UI`:** `EditorCanvas`, `PalettePanel`, `InspectorPanel`, `MapPanel`, `HintsRow` and `Toast`. The missing-piece toast deferred from Core lands here too.
-- The spike prototype (`src/MapEditor/Spike`) is deleted once the editor replaces it.
+- **`MapMaker/Editor/UI`:** `EditorCanvas`, `PalettePanel`, `InspectorPanel`, `MapPanel`, `HintsRow` and `Toast`. The missing-piece toast deferred from Core lands here too.
+- The spike prototype (`src/MapMaker/Spike`) is deleted once the editor replaces it.
 
 ## Keys
 

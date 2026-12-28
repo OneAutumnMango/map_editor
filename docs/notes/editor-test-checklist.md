@@ -3,7 +3,7 @@
 Built from the test lists of tasks E1 to E5. None of it can be run without the game.
 
 **Setup.** Solo time trial on a stock level unless a step says otherwise. Watch `BepInEx/LogOutput.log` for
-`[Editor]` lines. Saved maps are in `BepInEx/config/MapEditor/maps`. The log should show `MapEditor 0.2.0 loaded`.
+`[Editor]` lines. Saved maps are in `BepInEx/config/MapMaker/maps`. The log should show `MapMaker 0.2.0 loaded`.
 
 ## 1. Open, close, refusals
 

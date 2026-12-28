@@ -1,20 +1,31 @@
-# MapEditor
+> **AI Disclosure:** this mod was made with AI. I have personally tested most of it (locally).
+> Online is yet to be tested and is currently a WIP.
 
-An in-game map editor and custom map loader for Slip & Skid. A map is a `.ssmap.json` file that places stock road pieces (tiles and props), checkpoints and traps onto one of the game's existing levels, which acts as the "host" level. When you race that map, the host's own road tiles are replaced by the map's pieces, and the start line, finish line and podium are moved to the map's start, finish and podium markers. A custom map keeps its own personal best, can have an author time with medals, and can run several laps.
+# MapMaker
 
-Press **Map Editor** on the main menu to build maps with the in-game editor (see [Map editor](#map-editor)). Maps are plain JSON, so they can also be written by hand or by tools.
+Make your own Slip & Skid maps in the game, then race them. MapMaker is an in-game map creator, editor and custom map loader:
+
+- **Create:** start a new map, place road pieces, scenery, checkpoints and traps, and set the start, finish and podium.
+- **Try it:** test drive at any point, then set an author time with medals.
+- **Play and share:** race your maps in Time Trial or Classic, send them to friends or export them for Thunderstore.
+
+A map is a `.ssmap.json` file that places stock road pieces (tiles and props), checkpoints and traps onto one of the game's existing levels, which acts as the "host" level. When you race that map, the host's own road tiles are replaced by the map's pieces, and the start line, finish line and podium are moved to the map's start, finish and podium markers. A custom map keeps its own personal best, can have an author time with medals, and can run several laps.
+
+Press **Map Maker** on the main menu to build maps with the in-game editor (see [Map maker](#map-maker)). Maps are plain JSON, so they can also be written by hand or by tools.
 
 ## Installing
 
+This mod was called MapEditor up to 0.6. **Uninstall MapEditor first**: MapMaker does not load while it is installed. Your maps, records and settings move over on the first start. Everyone in an online session needs MapMaker.
+
 Install through a mod manager (r2modman / Thunderstore), which also installs the required BepInEx pack (`SlipSkid_Modding-BepInExPack_SlipSkid`).
 
-## Map editor
+## Map maker
 
-The editor opens from the **Map Editor** button on the main menu, next to Play. That is the only way into it. It runs in a solo Time Trial on your own machine and is **not available online**.
+The editor opens from the **Map Maker** button on the main menu, next to Play. That is the only way into it. It runs in a solo Time Trial on your own machine and is **not available online**.
 
 ### Getting started
 
-1. On the main menu, press **Map Editor**.
+1. On the main menu, press **Map Maker**.
 2. Press **New Map** to start an empty map, or **Edit Map** to keep editing one of yours. Edit Map is a scrollable list of your maps with a rotating 3D preview of the selected map's track. Back or Escape goes back a step. A new map starts on the Snake scenery; change it with **Scenery** in the Map panel.
 3. The editor opens in a solo time trial: the car is parked and the race HUD is hidden. If the lobby needs a button press to join, a message says so; press one. If the editor cannot open, a message says why (on the first start, wait for the piece catalog: it is built shortly after the main menu loads).
 4. Pick a piece in the palette on the left, move the ghost into place and press **Enter** to place it.
@@ -108,12 +119,12 @@ The palette's **Traps** branch holds the game's obstacles, grouped by type, incl
 
 ### Saving and loading
 
-- **Save** writes `BepInEx/config/MapEditor/maps/<id>.ssmap.json`. It is refused, with the reason, if the map has no name or Start marker, if the id is invalid or belongs to another map, or if the map is otherwise invalid. A map without a Finish is saved as unfinished: it shows greyed out as "Unfinished" in level select and cannot be played until you add a Finish and save again.
+- **Save** writes `BepInEx/config/MapMaker/maps/<id>.ssmap.json`. It is refused, with the reason, if the map has no name or Start marker, if the id is invalid or belongs to another map, or if the map is otherwise invalid. A map without a Finish is saved as unfinished: it shows greyed out as "Unfinished" in level select and cannot be played until you add a Finish and save again.
 - **Save As** writes a new file and leaves the old one as it was.
 - **Load** lists the maps made for the scenery you are on and rebuilds the level with the one you pick.
 - **Scenery** picks the stock level whose environment surrounds the map (the map's host). Changing it reloads the editor on that level, keeping the pieces and markers; it counts as an unsaved change, and Save writes the same file. Move the start marker if the new scenery needs it. It is refused during a test drive.
 - **New** starts an empty map: just the scenery, with the level's own track hidden.
-- **Autosave:** unsaved changes are written every 60 seconds to `BepInEx/config/MapEditor/maps/autosave/`, and also when you leave them behind (exit, New, Load, scenery change, quitting the game). If any are left over, **Edit Map** lists them first, tagged `(autosave)`: open one and save it to keep the changes. A successful save removes it.
+- **Autosave:** unsaved changes are written every 60 seconds to `BepInEx/config/MapMaker/maps/autosave/`, and also when you leave them behind (exit, New, Load, scenery change, quitting the game). If any are left over, **Edit Map** lists them first, tagged `(autosave)`: open one and save it to keep the changes. A successful save removes it.
 - **Edit Map** has **Delete** and **Duplicate** buttons beside the selected map. Delete needs a second press within 4 seconds and moves the map (and its author ghost) to `maps/deleted/`; move the files back to restore it. Duplicate makes `<id>-copy`. Maps from plugin packages cannot be deleted.
 - With unsaved changes, New and Load ask you to press or pick a second time within 4 seconds.
 - A saved map appears in the level select (see Playing your maps) and in the **Edit Map** list. Saving a map loaded from the list overwrites its file.
@@ -124,7 +135,7 @@ The palette's **Traps** branch holds the game's obstacles, grouped by type, incl
 
 ### Records and medals
 
-A custom map has its own records, and a run on it never reads or writes the stock level's ghosts or sends the "beat the game ghost" event. In Time Trial your best run is saved in `BepInEx/config/MapEditor/records/` and its ghost races you. A record belongs to one layout: changing the pieces, Start, Finish, scenery or laps starts a new one, and undoing the change brings the old one back. Name, author and description do not count. A stock level carrying pieces you placed but have not built saves nothing. The game's unlock and achievement checks are not blocked.
+A custom map has its own records, and a run on it never reads or writes the stock level's ghosts or sends the "beat the game ghost" event. In Time Trial your best run is saved in `BepInEx/config/MapMaker/records/` and its ghost races you. A record belongs to one layout: changing the pieces, Start, Finish, scenery or laps starts a new one, and undoing the change brings the old one back. Name, author and description do not count. A stock level carrying pieces you placed but have not built saves nothing. The game's unlock and achievement checks are not blocked.
 
 The **author time** is the time to beat: its ghost races you. Only **Validate** sets it; Time Trial runs and test drives never change it. **Reset time** in the Map panel (press twice, on a saved map) deletes it and its ghost.
 
@@ -143,17 +154,17 @@ Set **Laps** (1 to 10) in the Map panel and, for a loop, put Finish where Start 
 
 ### Export
 
-**Export** in the Map panel writes a saved, finished map to `BepInEx/config/MapEditor/export/<Name>-<version>.zip`, a Thunderstore package with the manifest, a 256x256 icon drawn from the track, a README, the map and its author ghost if it has one. The map's Version must look like `1.0.0`. MapEditor does not upload anything. Set `ModDependency` in the `[Export]` section of the config file to MapEditor's dependency string (`Author-Name-1.2.3`) to list it in the manifest; otherwise add it to `manifest.json` yourself before uploading.
+**Export** in the Map panel writes a saved, finished map to `BepInEx/config/MapMaker/export/<Name>-<version>.zip`, a Thunderstore package with the manifest, a 256x256 icon drawn from the track, a README, the map and its author ghost if it has one. The map's Version must look like `1.0.0`. MapMaker does not upload anything. Set `ModDependency` in the `[Export]` section of the config file to MapMaker's dependency string (`Author-Name-1.2.3`) to list it in the manifest; otherwise add it to `manifest.json` yourself before uploading.
 
 ### Share
 
-**Share** in the Map panel copies a saved, finished map (and its author ghost if it has one) to `BepInEx/config/MapEditor/share/<id>/` and opens that folder. Send the files to a friend; they put them straight into their `BepInEx/config/MapEditor/maps/` folder. Friends who join your lobby get the map automatically and do not need this.
+**Share** in the Map panel copies a saved, finished map (and its author ghost if it has one) to `BepInEx/config/MapMaker/share/<id>/` and opens that folder. Send the files to a friend; they put them straight into their `BepInEx/config/MapMaker/maps/` folder. Friends who join your lobby get the map automatically and do not need this.
 
 ## Putting map files in place
 
 Map files must end in `.ssmap.json`. They are discovered in two places:
 
-- `BepInEx/config/MapEditor/maps/` - your own maps. The folder is created on first start and survives mod updates.
+- `BepInEx/config/MapMaker/maps/` - your own maps. The folder is created on first start and survives mod updates.
 - `BepInEx/plugins/**/maps/` - maps shipped inside other Thunderstore packages (any `maps` folder under `plugins`).
 
 Example maps (a short straight on the Snake host, and a map that references a piece that does not exist) are in the `sample-maps/` folder of the source repository. They are not bundled in this package.
@@ -162,27 +173,27 @@ Example maps (a short straight on the Snake host, and a map that references a pi
 
 Maps appear in the **Time Trial** and **Classic** level select, after the stock levels, each as its own entry under the map's name (with a ` (2)` suffix if the name is already taken). The level select shows the map's own track as its 3D preview, with its host level's picture; a map too large to preview (over 200,000 vertices) shows the host level's preview instead. Pick one to race it; pick a stock level to play it unchanged. A map whose host level does not exist is left out, with a warning in the log.
 
-The `ListMapsKey` setting (in `[General]` in `BepInEx/config/slipskid.mapeditor.cfg`, default **F8**) reloads the cfg file, rescans the map folders and logs every map found to the BepInEx log as `id | name | host | file`. Opening the level select or Edit Map also rescans, so added files appear without it; a file that cannot be loaded is named on screen.
+The `ListMapsKey` setting (in `[General]` in `BepInEx/config/slipskid.mapmaker.cfg`, default **F8**) reloads the cfg file, rescans the map folders and logs every map found to the BepInEx log as `id | name | host | file`. Opening the level select or Edit Map also rescans, so added files appear without it; a file that cannot be loaded is named on screen.
 
 ## Playing online
 
-Online play works when everyone in the session has MapEditor installed.
+Online play works when everyone in the session has MapMaker installed.
 
 - The host picks the map in the level select, and everyone plays it. A client's level select lists the stock levels only.
 - If a friend already has the identical map file (same `id` and same file contents, checked with SHA-256), their own copy is used and nothing is sent.
-- Otherwise the host sends the file automatically when they join the lobby (and again whenever the host changes the map). It is checked, validated like any other map and saved in `BepInEx/config/MapEditor/maps/received/` as `<id>-<first 8 hash characters>.ssmap.json`, so it is not sent again next time. Received files are only used when a host announces exactly that map; they are not listed as your own maps.
+- Otherwise the host sends the file automatically when they join the lobby (and again whenever the host changes the map). It is checked, validated like any other map and saved in `BepInEx/config/MapMaker/maps/received/` as `<id>-<first 8 hash characters>.ssmap.json`, so it is not sent again next time. Received files are only used when a host announces exactly that map; they are not listed as your own maps.
 - Only the JSON map is ever sent or loaded. Maps over 5 MB are refused. A received file that fails validation is discarded, and that player plays the stock level.
 - If the race starts before a friend's download finishes, their game waits up to 10 seconds before reporting the level as loaded. If the file still is not there, they play the stock level for that round (with a warning in their log) and get the map from the next round. The host's checkpoints still reach them there, so they may be unable to finish that round.
 - Transfers are paced (about 160 KB per second in total, shared between friends) so they never flood the connection; lost pieces are re-requested automatically. Maps up to a few hundred KB arrive in seconds, but multi-MB maps take longer (a 5 MB map takes about half a minute). Pick big maps in the lobby, before starting the race: if a download is still running after the 10 second wait, that friend plays the stock level for one round and may be unable to finish it (the host's checkpoints still apply).
 - The `received/` folder keeps the 20 most recently used maps; older ones are deleted automatically. A map that a friend's game rejects as invalid is not downloaded again until the next session.
 - A player who joins in the middle of a round gets the map from the next round.
-- Players without the mod get no map and play the stock level. Mixing players with and without the mod, or different MapEditor versions, is not supported (a version mismatch is logged and that player plays stock, but the host's checkpoints and traps still appear for them, and they may be unable to finish).
+- Players without the mod get no map and play the stock level. Mixing players with and without the mod, or different MapMaker versions, is not supported (a version mismatch is logged and that player plays stock, but the host's checkpoints and traps still appear for them, and they may be unable to finish).
 
 Every step is logged with a `[MapSync]` prefix (announce sent/received, local copy found or requested, chunk progress, verified, saved, built), so both players' `LogOutput.log` files show what happened.
 
 ## Pieces come from your own install
 
-MapEditor ships no game assets. The piece catalog is built automatically from the levels in your own Slip & Skid installation, a couple of seconds after the main menu first loads. The catalog includes every road section and stage structure (bridges, arches, walls, pyramids, sand mounds, pipes, rails) from all tracks, plus the biome scenery, grouped by shape. Map files only reference pieces by id: `tile/<mesh>/<scale>/<usage>/<sourceLevel>` for track pieces (for example `tile/R001B101/100x100x100/road/Snake`) or `biome/<prefab>/<path>` for scenery. Ids from older maps (`<sourceLevel>/tile/<guid>`, `<sourceLevel>/prop/<path>`) still work. If a map references a piece that is not in your catalog, a warning is written to the log and that piece is skipped; the rest of the map is still built.
+MapMaker ships no game assets. The piece catalog is built automatically from the levels in your own Slip & Skid installation, a couple of seconds after the main menu first loads. The catalog includes every road section and stage structure (bridges, arches, walls, pyramids, sand mounds, pipes, rails) from all tracks, plus the biome scenery, grouped by shape. Map files only reference pieces by id: `tile/<mesh>/<scale>/<usage>/<sourceLevel>` for track pieces (for example `tile/R001B101/100x100x100/road/Snake`) or `biome/<prefab>/<path>` for scenery. Ids from older maps (`<sourceLevel>/tile/<guid>`, `<sourceLevel>/prop/<path>`) still work. If a map references a piece that is not in your catalog, a warning is written to the log and that piece is skipped; the rest of the map is still built.
 
 ## Limitations
 
@@ -191,10 +202,10 @@ MapEditor ships no game assets. The piece catalog is built automatically from th
 - Records and medals are Time Trial only. There are no online leaderboards.
 - In an online client's level select, the host's map shows as the level it is built on (clients do not list maps). The map is still sent and built.
 - The editor is solo only. Export writes a zip; uploading it is up to you.
-- Maps with checkpoints or traps opened in an older MapEditor load without them.
+- Maps with checkpoints or traps opened in an older MapMaker load without them.
 - Only stock pieces from the game's own levels: no custom meshes or spline roads.
 - Map format version 1 only. Files with a higher `formatVersion` are rejected; unknown fields are ignored. JSON parsing is lenient: trailing commas and content after the root object are accepted. If a map's `gameBuild` differs from the running game build, a warning is logged and the map is still built.
 
 ## Troubleshooting
 
-Check `BepInEx/LogOutput.log` for lines from `MapEditor`. A successful start logs `MapEditor <version> loaded`. Editor messages are prefixed `[Editor]`, main menu messages `[Menu]`, and messages about opening the editor `[Launcher]`.
+Check `BepInEx/LogOutput.log` for lines from `MapMaker`. A successful start logs `MapMaker <version> loaded`. Editor messages are prefixed `[Editor]`, main menu messages `[Menu]`, and messages about opening the editor `[Launcher]`.

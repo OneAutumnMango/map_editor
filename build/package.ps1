@@ -1,5 +1,5 @@
 #requires -Version 7
-# Builds Release and produces dist/MapEditor-<version>.zip for Thunderstore.
+# Builds Release and produces dist/MapMaker-<version>.zip for Thunderstore.
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -27,20 +27,20 @@ if ($dirty) { Write-Warning "Uncommitted changes under src/; the package will no
 # Build (this also deploys to the r2modman profile, which is fine).
 Push-Location $root
 try {
-    dotnet build (Join-Path $root 'src/MapEditor/MapEditor.csproj') -c Release --nologo
+    dotnet build (Join-Path $root 'src/MapMaker/MapMaker.csproj') -c Release --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
 }
 finally { Pop-Location }
 
-$out = Join-Path $root 'src/MapEditor/bin/Release/netstandard2.1'
-$dlls = 'MapEditor.dll', 'MapEditor.Format.dll'
+$out = Join-Path $root 'src/MapMaker/bin/Release/netstandard2.1'
+$dlls = 'MapMaker.dll', 'MapMaker.Format.dll'
 foreach ($d in $dlls) {
     if (-not (Test-Path (Join-Path $out $d))) { throw "Missing build output: $out/$d" }
 }
 
 # Stage.
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
-$plugin = Join-Path $stage 'plugins/MapEditor'
+$plugin = Join-Path $stage 'plugins/MapMaker'
 New-Item -ItemType Directory -Force (Join-Path $plugin 'maps') | Out-Null
 foreach ($f in 'manifest.json', 'icon.png', 'README.md', 'CHANGELOG.md') {
     Copy-Item (Join-Path $ts $f) $stage
@@ -80,7 +80,7 @@ finally { $zip.Dispose() }
 
 $expected = @(
     'CHANGELOG.md', 'README.md', 'icon.png', 'manifest.json',
-    'plugins/MapEditor/MapEditor.Format.dll', 'plugins/MapEditor/MapEditor.dll', 'plugins/MapEditor/maps/.keep'
+    'plugins/MapMaker/MapMaker.Format.dll', 'plugins/MapMaker/MapMaker.dll', 'plugins/MapMaker/maps/.keep'
 ) | Sort-Object
 $read = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
 try { $actual = $read.Entries | ForEach-Object FullName | Sort-Object }

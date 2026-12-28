@@ -1,7 +1,7 @@
 # Proof-of-concept findings
 
 ## Task 0: test profile (2026-12-24)
-- r2modman profile: `C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapeditor-dev`
+- r2modman profile: `C:\Users\david\AppData\Roaming\r2modmanPlus-local\SlipSkid\profiles\mapmaker-dev`
 - Loader: **BepInEx 6.0.0-be.697 (Unity Mono)**. `BepInEx/core` contains `BepInEx.Unity.Mono.dll` and `BepInEx.Core.dll`.
   - Plugin base class: `BepInEx.Unity.Mono.BaseUnityPlugin`; `[BepInPlugin]` comes from `BepInEx.Core.dll` (namespace `BepInEx`).
 - Unity runtime reported by preloader: 2022.3.62f2.
@@ -10,7 +10,7 @@
 
 ## Task 2: harvest probe (2026-12-24)
 
-Probe code: `src/MapEditor/Probe/HarvestProbe.cs` (throwaway). F9 in main menu = harvest, F10 in a race = spawn clone.
+Probe code: `src/MapMaker/Probe/HarvestProbe.cs` (throwaway). F9 in main menu = harvest, F10 in a race = spawn clone.
 Config `[Probe] AutoHarvest` (default false) runs the harvest ~3 s after `MainMenu` loads. It was used for the automated runs below and is currently `false` in the profile config (reset by the controller).
 
 ### Automated harvest result (3 launches, last one clean)

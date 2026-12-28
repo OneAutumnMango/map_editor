@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- MapEditor is now MapMaker, a new package. Uninstall MapEditor: your maps, records and settings move over.
+
 ## 0.6.1
 
 - No changes to the mod: fixes publishing to Thunderstore. Includes everything under 0.6.0.
@@ -40,12 +44,12 @@
 
 ## 0.3.0
 
-- Map Editor on the main menu: New Map opens an empty map, Edit Map lists your maps with a 3D track preview. Change a map's scenery from the editor's Map panel. Custom maps show their own track in the level select.
+- Map Maker on the main menu: New Map opens an empty map, Edit Map lists your maps with a 3D track preview. Change a map's scenery from the editor's Map panel. Custom maps show their own track in the level select.
 - The main menu is the only way into the editor (F7 removed). Maps appear in the Time Trial and Classic level select (ActiveMap and Set active removed). Exit button in the editor.
 
 ## 0.2.0
 
-- In-game map editor: press F7 in a solo or local race (never online).
+- In-game map maker: press F7 in a solo or local race (never online).
 - Palette with a searchable piece tree and thumbnails; selection inspector (position, rotation, scale, surface); Start and Finish markers.
 - Placement uses the game's own obstacle placement controls, with surface, anchor, grid and angle snap, undo / redo, copy, paste and duplicate.
 - New, Load, Save, Save As and Set active. Saved maps use the same format as before (version 1).
@@ -73,5 +77,5 @@
 - A warning is logged when a map's `gameBuild` differs from the running build.
 - The catalog includes every road section and stage structure from all tracks (bridges, arches, walls, pyramids, sand mounds, pipes, rails), one entry per shape, usage (road, upside-down, vertical), scale and source track. Entries are grouped in a tree by shape family, then code, then variant, then track. Ids no longer depend on level order (`tile/<mesh>/<scale>/<usage>/<level>`, `biome/<prefab>/<path>`). The older `<level>/tile/<guid>` and `<level>/prop/<path>` ids keep working.
 - Pieces missing from the catalog are logged and skipped.
-- Maps are discovered in `BepInEx/config/MapEditor/maps/` and `BepInEx/plugins/**/maps/`.
+- Maps are discovered in `BepInEx/config/MapMaker/maps/` and `BepInEx/plugins/**/maps/`.
 - No editor UI yet.

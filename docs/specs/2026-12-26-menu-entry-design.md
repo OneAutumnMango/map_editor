@@ -4,7 +4,7 @@ Date: 2026-12-26. Status: approved.
 
 ## Scope
 
-- A **MAP EDITOR** button on the main menu is the only way into the editor. The F7 toggle key is removed.
+- A **MAP MAKER** button on the main menu is the only way into the editor. The F7 toggle key is removed.
 - Maps are played from the Time Trial or Classic level select, where each map is its own entry. The `ActiveMap`
   config entry and the editor's **Set active** button are removed. Test drive inside the editor stays.
 - Non-goals: deleting or renaming maps from the menu; localized labels for the new UI; editing online; highlighting
@@ -57,7 +57,7 @@ running, `MainMenu.HostLocalGame` missing). It then works through these stages, 
 
 `Menu/MainMenuEntry.cs`, built in a `MainMenu.Awake` postfix.
 
-- **Button:** a copy of `playButton` placed as its next sibling, labelled `MAP EDITOR`. It drops its
+- **Button:** a copy of `playButton` placed as its next sibling, labelled `MAP MAKER`. It drops its
   `LocalizeStringEvent`s, sets `useLocalizationString = false` and `labelContent = null`, and gets a fresh
   `onSubmit`. If the main buttons use explicit navigation, the up/down links through Play are relinked to include
   it.

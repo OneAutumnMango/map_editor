@@ -4,9 +4,9 @@ schemaVersion = "0.0.1"
 
 [package]
 namespace = "SetByTHUNDERSTORE_NAMESPACE"
-name = "MapEditor"
+name = "MapMaker"
 versionNumber = "0.0.0"
-description = "In-game map editor for Slip & Skid"
+description = "In-game map maker for Slip & Skid"
 websiteUrl = ""
 containsNsfwContent = false
 

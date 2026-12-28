@@ -1,0 +1,429 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using MapMaker.Building;
+using MapMaker.Catalog;
+using MapMaker.Format;
+using MapMaker.Format.Editing;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using World;
+using Pose = MapMaker.Format.Pose;
+
+namespace MapMaker.Editor.UI
+{
+    /// <summary>
+    /// Right panel for the selected piece: index and id, editable position, rotation (Euler degrees) and scale
+    /// (each field commits one <see cref="SetPose"/> or <see cref="SetScale"/>), a surface dropdown with the game's
+    /// surfaces (<c>SurfaceManager.instance.surfaces</c>, committed as <see cref="SetSurface"/>), and Delete. With
+    /// only markers selected it shows the last one's position and rotation (yaw), editable when it is
+    /// the only thing selected (committed as <see cref="SetMarkers"/>). The title counts everything selected.
+    /// </summary>
+    public sealed class InspectorPanel
+    {
+        public const float Width = 330;
+
+        private readonly GameObject _body;
+        private readonly TextMeshProUGUI _title, _id, _none;
+        private readonly TMP_InputField[] _pos = new TMP_InputField[3], _rot = new TMP_InputField[3], _scale = new TMP_InputField[3];
+        private readonly TMP_Dropdown _surface;
+        private readonly List<string> _surfaceNames = new List<string>(); // index 0 = default (null)
+        private EditorController _ctrl;
+        private int _shownIndex = -2;
+        // The piece a focused field edits, recorded when the field gains focus: a click elsewhere can change the
+        // selection before the field's end-edit commits, and the commit must still go to this piece.
+        private PieceRef _editPiece;
+        private MarkerKind? _editMarker; // the same for a marker
+        private string _shownDefault;
+        private GameObject _scaleRow, _surfaceLabel, _deleteButton;
+
+        public InspectorPanel(RectTransform root)
+        {
+            var bg = UiKit.Panel(root, "InspectorPanel", UiKit.PanelColor);
+            UiKit.Anchor(bg.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1),
+                         new Vector2(-8, -(MapPanel.Height + 16)), new Vector2(Width, 0));
+            UiKit.Column(bg.gameObject, 6, 10);
+            bg.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            _title = UiKit.Text(bg.transform, "SELECTION", 20, TextAlignmentOptions.MidlineLeft, UiKit.Accent);
+            _title.fontStyle = FontStyles.Bold;
+            UiKit.Size(_title.gameObject, -1, 26);
+            _none = UiKit.Text(bg.transform, "Nothing selected. Click a placed piece.", 16, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
+            _none.enableWordWrapping = true;
+            UiKit.Size(_none.gameObject, -1, 44);
+
+            _body = UiKit.Rect(bg.transform, "Body").gameObject;
+            UiKit.Column(_body, 6, 0);
+            _id = UiKit.Text(_body.transform, "", 15, TextAlignmentOptions.TopLeft, UiKit.DimText);
+            _id.enableWordWrapping = true;
+            _id.overflowMode = TextOverflowModes.Ellipsis;
+            UiKit.Size(_id.gameObject, -1, 40);
+
+            Vector3Row("Position", _pos, CommitPose);
+            Vector3Row("Rotation", _rot, CommitPose);
+            _scaleRow = Vector3Row("Scale", _scale, CommitScale);
+
+            var sl = UiKit.Text(_body.transform, "Surface", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
+            UiKit.Size(sl.gameObject, -1, 20);
+            _surfaceLabel = sl.gameObject;
+            _surface = UiKit.Dropdown(_body.transform, "Surface", OnSurface, -1, 36); // the whole row is the target
+
+            var del = UiKit.Button(_body.transform, "Delete piece", DeleteSelected, -1, 32);
+            ((Image)del.targetGraphic).color = UiKit.Danger;
+            _deleteButton = del.gameObject;
+            _body.SetActive(false);
+        }
+
+        // One width for every label column: the widest of the labels in the UI font.
+        private float _labelColumn;
+        private float LabelColumn(TextMeshProUGUI probe)
+        {
+            if (_labelColumn <= 0)
+                foreach (var s in new[] { "Position", "Rotation", "Scale" })
+                    _labelColumn = Mathf.Max(_labelColumn, UiKit.LabelWidth(probe, s));
+            return _labelColumn;
+        }
+
+        private GameObject Vector3Row(string label, TMP_InputField[] fields, Action commit)
+        {
+            var row = UiKit.Row(_body.transform, label, 30, 4).transform;
+            var l = UiKit.Text(row, label, 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
+            l.overflowMode = TextOverflowModes.Overflow;
+            UiKit.Size(l.gameObject, LabelColumn(l), -1);
+            string[] axes = { "X", "Y", "Z" };
+            for (int i = 0; i < 3; i++)
+                fields[i] = UiKit.Input(row, axes[i], _ => commit(), -1, 30, TMP_InputField.ContentType.DecimalNumber);
+            return row.gameObject;
+        }
+
+        // ------------------------------------------------------------ lifecycle
+
+        public void OnShow(EditorController ctrl)
+        {
+            _ctrl = ctrl;
+            _shownIndex = -2;
+            LoadSurfaces();
+            Tick(ctrl);
+        }
+
+        public void Tick(EditorController ctrl)
+        {
+            _ctrl = ctrl;
+            var s = ctrl.Session;
+            bool focused = AnyFieldFocused();
+            if (!focused) { _editPiece = null; _editMarker = null; }
+            else if (_editPiece == null && _editMarker == null && s != null)
+            {
+                if (s.Selection.Primary is int fs && fs >= 0 && fs < s.Doc.Pieces.Count) _editPiece = s.Doc.Pieces[fs];
+                else _editMarker = SelectedMarker(s);
+            }
+            int sel = Target(s);
+            bool has = s != null && sel >= 0 && sel < s.Doc.Pieces.Count;
+            var marker = has ? null : MarkerTarget(s);
+            bool show = has || marker.HasValue;
+            if (_body.activeSelf != show) _body.SetActive(show);
+            if (_none.gameObject.activeSelf == show) _none.gameObject.SetActive(!show);
+            if (!show) { _shownIndex = -1; if (_title.text != "SELECTION") _title.text = "SELECTION"; return; }
+
+            int count = s.Selection.Total; // pieces and markers
+            string title = count > 1 ? $"{count} selected" : "SELECTION";
+            if (_title.text != title) _title.text = title;
+            if (marker.HasValue) { ShowMarker(s, marker.Value, count <= 1 || _editMarker.HasValue); return; }
+            ShowPieceRows(true);
+
+            var p = s.Doc.Pieces[sel];
+            // Scale is per piece: with several selected the fields show the primary's and are read-only.
+            bool scaleEditable = count <= 1;
+            foreach (var f in _scale) if (f && f.interactable != scaleEditable) f.interactable = scaleEditable;
+            _id.text = $"[{sel}] {p.Piece}";
+            var pos = HostLevelAdapter.ToVec(p.Pos);
+            var e = HostLevelAdapter.ToQuat(p.Rot).eulerAngles;
+            for (int i = 0; i < 3; i++)
+            {
+                UiKit.SetField(_pos[i], F(pos[i]));
+                UiKit.SetField(_rot[i], F(Norm(e[i])));
+                UiKit.SetField(_scale[i], F(p.Scale != null && p.Scale.Length == 3 ? p.Scale[i] : 1f));
+            }
+            if (_surface && !_surface.IsExpanded)
+            {
+                string def = DefaultSurface(p.Piece);
+                if (sel != _shownIndex || def != _shownDefault) SetDefaultLabel(def);
+                int idx = string.IsNullOrEmpty(p.Surface) ? 0 : _surfaceNames.FindIndex(n => string.Equals(n, p.Surface, StringComparison.OrdinalIgnoreCase) ||
+                                                                                             string.Equals(n, p.Surface + "Surface", StringComparison.OrdinalIgnoreCase));
+                if (idx < 0) idx = 0; // unknown name: shown as default
+                if (_surface.value != idx) _surface.SetValueWithoutNotify(idx);
+            }
+            _shownIndex = sel;
+        }
+
+        // Markers have no scale, surface or Delete; their rotation is a yaw (Y) only.
+        private void ShowPieceRows(bool piece)
+        {
+            if (_scaleRow.activeSelf != piece) _scaleRow.SetActive(piece);
+            if (_surfaceLabel.activeSelf != piece) _surfaceLabel.SetActive(piece);
+            if (_surface && _surface.gameObject.activeSelf != piece) _surface.gameObject.SetActive(piece);
+            if (_deleteButton.activeSelf != piece) _deleteButton.SetActive(piece);
+            if (piece) SetInteractable(true, true);
+        }
+
+        private void SetInteractable(bool pos, bool rotXZ, bool rotY = true)
+        {
+            foreach (var f in _pos) if (f && f.interactable != pos) f.interactable = pos;
+            for (int i = 0; i < 3; i++)
+            {
+                bool want = i == 1 ? rotY : rotXZ;
+                if (_rot[i] && _rot[i].interactable != want) _rot[i].interactable = want;
+            }
+        }
+
+        private void ShowMarker(EditSession s, MarkerKind kind, bool editable)
+        {
+            ShowPieceRows(false);
+            SetInteractable(editable, false, editable);
+            var pose = GroupEdits.MarkerPose(s.Doc.Markers, kind);
+            _id.text = $"{kind} marker";
+            var pos = HostLevelAdapter.ToVec(pose.Pos);
+            var e = HostLevelAdapter.ToQuat(pose.Rot).eulerAngles;
+            for (int i = 0; i < 3; i++)
+            {
+                UiKit.SetField(_pos[i], F(pos[i]));
+                UiKit.SetField(_rot[i], F(Norm(e[i])));
+            }
+            _shownIndex = -3;
+        }
+
+        // Only markers selected: the last one selected (that the map has).
+        private static MarkerKind? SelectedMarker(EditSession s)
+        {
+            if (s == null || s.Selection.Primary != null || !(s.Selection.LastMarker is MarkerKind m)) return null;
+            return GroupEdits.MarkerPose(s.Doc.Markers, m) != null ? m : (MarkerKind?)null;
+        }
+
+        // The marker the fields belong to: the recorded one while a field is being edited, else the selection's.
+        private MarkerKind? MarkerTarget(EditSession s)
+        {
+            if (s == null) return null;
+            if (_editMarker is MarkerKind m) return GroupEdits.MarkerPose(s.Doc.Markers, m) != null ? m : (MarkerKind?)null;
+            return _editPiece == null ? SelectedMarker(s) : null;
+        }
+
+        private void CommitMarker(EditSession s, MarkerKind kind)
+        {
+            var markers = s.Doc.Markers;
+            var p = GroupEdits.MarkerPose(markers, kind);
+            if (p == null) return;
+            var oldPos = HostLevelAdapter.ToVec(p.Pos);
+            var oldYaw = HostLevelAdapter.ToQuat(p.Rot).eulerAngles.y;
+            if (!TryRead(_pos, out var pos) || !TryRead(_rot, out var euler))
+            {
+                var e = HostLevelAdapter.ToQuat(p.Rot).eulerAngles;
+                for (int i = 0; i < 3; i++) { _pos[i].SetTextWithoutNotify(F(oldPos[i])); _rot[i].SetTextWithoutNotify(F(Norm(e[i]))); }
+                return;
+            }
+            const float Tol = 0.0011f; // as CommitPose: an untouched axis keeps its exact value
+            bool posChanged = false;
+            for (int i = 0; i < 3; i++)
+            {
+                if (Mathf.Abs(pos[i] - oldPos[i]) > Tol) posChanged = true;
+                else pos[i] = oldPos[i];
+            }
+            bool rotChanged = Mathf.Abs(Mathf.DeltaAngle(Norm(oldYaw), euler.y)) > Tol;
+            if (!posChanged && !rotChanged) return;
+            var rot = Quaternion.Euler(0f, euler.y, 0f);
+            var after = new Pose
+            {
+                Pos = posChanged ? new[] { pos.x, pos.y, pos.z } : p.Pos,
+                Rot = rotChanged ? new[] { rot.x, rot.y, rot.z, rot.w } : p.Rot,
+            };
+            s.Execute(new SetMarkers(markers, GroupEdits.WithMarker(markers, kind, after))); // copies
+            Plugin.Log.LogInfo($"[Editor] {kind.ToString().ToLowerInvariant()} marker set from the inspector");
+        }
+
+        private static float Norm(float a) => a > 180f ? a - 360f : a;
+        private static string F(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+        private static bool TryRead(TMP_InputField[] f, out Vector3 v)
+        {
+            v = default;
+            for (int i = 0; i < 3; i++)
+            {
+                if (!float.TryParse(f[i].text, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) || float.IsNaN(x) || float.IsInfinity(x))
+                    return false;
+                v[i] = x;
+            }
+            return true;
+        }
+
+        // The piece the fields belong to: the recorded edit target while a field is being edited (by reference, so
+        // index shifts are followed; -1 when it was removed), else the selection.
+        private int Target(EditSession s)
+        {
+            if (s == null || _editMarker.HasValue) return -1;
+            if (_editPiece != null) return s.Doc.Pieces.IndexOf(_editPiece);
+            return s.Selection.Primary ?? -1;
+        }
+
+        private bool AnyFieldFocused()
+        {
+            foreach (var arr in new[] { _pos, _rot, _scale })
+                foreach (var f in arr)
+                    if (f && f.isFocused) return true;
+            return false;
+        }
+
+        private bool Selected(out EditSession s, out int sel)
+        {
+            s = _ctrl?.Session;
+            sel = Target(s);
+            bool ok = s != null && sel >= 0 && sel < s.Doc.Pieces.Count;
+            if (!ok && _editPiece != null)
+                Plugin.Log.LogInfo("[Editor] inspector edit dropped: the edited piece no longer exists");
+            return ok;
+        }
+
+        // ------------------------------------------------------------ commits
+
+        private void CommitPose()
+        {
+            if (MarkerTarget(_ctrl?.Session) is MarkerKind mk && Target(_ctrl.Session) < 0)
+            {
+                if (_ctrl.Session.Selection.Total <= 1 || _editMarker.HasValue) CommitMarker(_ctrl.Session, mk);
+                return;
+            }
+            if (!Selected(out var s, out int sel)) return;
+            var p = s.Doc.Pieces[sel];
+            if (!TryRead(_pos, out var pos) || !TryRead(_rot, out var euler)) { _shownIndex = -2; ForceRefresh(); return; }
+            var oldPos = HostLevelAdapter.ToVec(p.Pos);
+            var oldRot = HostLevelAdapter.ToQuat(p.Rot);
+            // Only what the user changed: the fields show values rounded to 0.001, so an axis within that of the
+            // document keeps its exact value (an untouched rotation stays bit-exact; Euler round trips drift).
+            const float Tol = 0.0011f;
+            var oldE = oldRot.eulerAngles;
+            bool rotChanged = false, posChanged = false;
+            for (int i = 0; i < 3; i++)
+            {
+                if (Mathf.Abs(Mathf.DeltaAngle(Norm(oldE[i]), euler[i])) > Tol) rotChanged = true;
+                else euler[i] = oldE[i];
+                if (Mathf.Abs(pos[i] - oldPos[i]) > Tol) posChanged = true;
+                else pos[i] = oldPos[i];
+            }
+            if (!rotChanged && !posChanged) return;
+            var rot = Quaternion.Euler(euler);
+            // A rotation-only edit turns the piece about its visual centre (E7), so it does not swing round its
+            // pivot corner; a typed position is kept as typed.
+            if (rotChanged && !posChanged)
+            {
+                var c = CentrePivot.LocalCentre(PieceCatalog.Instance, p.Piece, HostLevelAdapter.ToVec(p.Scale));
+                var moved = CentrePivot.WithRotation(oldPos, oldRot, c, rot);
+                if ((moved - oldPos).sqrMagnitude > 1e-12f) { pos = moved; posChanged = true; }
+            }
+            var after = new Pose
+            {
+                Pos = posChanged ? new[] { pos.x, pos.y, pos.z } : p.Pos,
+                Rot = rotChanged ? new[] { rot.x, rot.y, rot.z, rot.w } : p.Rot,
+            };
+            s.Execute(new SetPose(sel, new Pose { Pos = p.Pos, Rot = p.Rot }, after));
+        }
+
+        private void CommitScale()
+        {
+            if (!Selected(out var s, out int sel)) return;
+            if (s.Selection.Total > 1) { ForceRefresh(); return; } // scale works on one piece
+            var p = s.Doc.Pieces[sel];
+            if (!TryRead(_scale, out var v) || v.x == 0f || v.y == 0f || v.z == 0f)
+            {
+                Toast.Show("Scale must be a non-zero number on each axis");
+                ForceRefresh();
+                return;
+            }
+            var before = p.Scale != null && p.Scale.Length == 3 ? p.Scale : new[] { 1f, 1f, 1f };
+            bool changed = false;
+            for (int i = 0; i < 3; i++)
+            {
+                if (Mathf.Abs(v[i] - before[i]) > 0.0011f) changed = true;
+                else v[i] = before[i]; // rounded display of an untouched axis
+            }
+            if (!changed) return;
+            s.Execute(new SetScale(sel, before, new[] { v.x, v.y, v.z }));
+        }
+
+        private void ForceRefresh()
+        {
+            if (!Selected(out var s, out int sel)) return;
+            var p = s.Doc.Pieces[sel];
+            var pos = HostLevelAdapter.ToVec(p.Pos);
+            var e = HostLevelAdapter.ToQuat(p.Rot).eulerAngles;
+            for (int i = 0; i < 3; i++)
+            {
+                _pos[i].SetTextWithoutNotify(F(pos[i]));
+                _rot[i].SetTextWithoutNotify(F(Norm(e[i])));
+                _scale[i].SetTextWithoutNotify(F(p.Scale != null && p.Scale.Length == 3 ? p.Scale[i] : 1f));
+            }
+        }
+
+        private void OnSurface(int i)
+        {
+            if (!Selected(out var s, out int sel) || i < 0 || i >= _surfaceNames.Count) return;
+            var before = s.Doc.Pieces[sel].Surface;
+            var after = i == 0 ? null : _surfaceNames[i];
+            if (s.Selection.Count > 1)
+            {
+                // Every selected piece, one undo step.
+                var all = GroupEdits.SetSurfaces(s.Doc, s.Selection.Indexes, after);
+                if (all != null) s.Execute(all);
+                return;
+            }
+            if (string.Equals(before ?? "", after ?? "", StringComparison.Ordinal)) return;
+            s.Execute(new SetSurface(sel, before, after));
+        }
+
+        private void DeleteSelected()
+        {
+            if (!Selected(out var s, out int sel)) return;
+            if (s.Selection.Count > 1)
+            {
+                int n = s.Selection.Count;
+                s.Execute(GroupEdits.RemoveAll(s.Selection.Indexes)); // one undo step
+                Plugin.Log.LogInfo($"[Editor] deleted {n} pieces (inspector)");
+                return;
+            }
+            string id = s.Doc.Pieces[sel].Piece;
+            s.Execute(new RemovePiece(sel));
+            Plugin.Log.LogInfo($"[Editor] deleted [{sel}] {id} (inspector)");
+        }
+
+        // ------------------------------------------------------------ surfaces
+
+        private void LoadSurfaces()
+        {
+            if (!_surface) return;
+            _surfaceNames.Clear();
+            _surfaceNames.Add(null);
+            try
+            {
+                var sm = SurfaceManager.instance;
+                if (sm && sm.surfaces != null)
+                    foreach (var sf in sm.surfaces)
+                        if (sf && !_surfaceNames.Contains(sf.name)) _surfaceNames.Add(sf.name);
+                if (_surfaceNames.Count == 1) UiKit.LogOnce("surfaces", "[Editor] SurfaceManager has no surfaces here: the surface list only offers the default");
+            }
+            catch (Exception e) { UiKit.LogOnce("surfacesErr", $"[Editor] the game's surfaces are unavailable (logged once): {e.Message}"); }
+            _surface.ClearOptions();
+            _surface.AddOptions(_surfaceNames.Select(n => n ?? "(default)").ToList());
+            _shownDefault = null;
+        }
+
+        private void SetDefaultLabel(string def)
+        {
+            _shownDefault = def;
+            if (_surface.options.Count == 0) return;
+            _surface.options[0].text = string.IsNullOrEmpty(def) ? "(default)" : $"(default: {def})";
+            _surface.RefreshShownValue();
+        }
+
+        private static string DefaultSurface(string pieceId) =>
+            PieceCatalog.Instance.TryGet(pieceId, out var t) && t?.Info != null ? t.Info.DefaultSurface : null;
+    }
+}
