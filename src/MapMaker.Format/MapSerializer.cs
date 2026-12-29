@@ -13,7 +13,7 @@ namespace MapMaker.Format
     /// </summary>
     public static class MapSerializer
     {
-        public const int SupportedFormatVersion = 1;
+        public const int SupportedFormatVersion = 2;
         public const int MaxPieces = 20000;
         private const int MaxJsonDepth = 64;
 
@@ -98,6 +98,8 @@ namespace MapMaker.Format
         public static string Save(MapDocument doc)
         {
             if (doc == null) throw new ArgumentNullException(nameof(doc));
+            // The lowest version that can hold the map, so older builds still open maps without presets.
+            doc.FormatVersion = doc.ShouldSerializeSurfaces() ? 2 : 1;
             return JsonConvert.SerializeObject(doc, CreateSettings());
         }
 
@@ -107,6 +109,32 @@ namespace MapMaker.Format
             if (doc.Pieces == null) doc.Pieces = new System.Collections.Generic.List<PieceRef>();
             if (doc.Markers == null) doc.Markers = new Markers();
             if (doc.Markers.Checkpoints == null) doc.Markers.Checkpoints = new System.Collections.Generic.List<Pose>();
+            if (doc.Surfaces == null) doc.Surfaces = new System.Collections.Generic.List<SurfacePreset>();
+            foreach (var s in doc.Surfaces)
+            {
+                if (s == null) continue;
+                s.Acceleration = Clamp(s.Acceleration, 0f, 5f);
+                s.Friction = Clamp(s.Friction, 0f, 1f);
+                s.Grip = Clamp(s.Grip, 0f, 3f);
+                s.DriftFriction = Clamp(s.DriftFriction, 0f, 5f);
+                s.Bounce = Clamp(s.Bounce, 0f, 1f);
+                s.Magnet = Clamp(s.Magnet, 0f, 3f);
+                s.MagnetGrab = Clamp(s.MagnetGrab, 0.5f, 5f);
+                s.MagnetRelease = Clamp(s.MagnetRelease, 0f, 1f);
+            }
+        }
+
+        // NaN and Infinity pass through so that Validate can reject them.
+        private static float Clamp(float v, float min, float max) =>
+            float.IsNaN(v) || float.IsInfinity(v) ? v : Math.Min(Math.Max(v, min), max);
+
+        private static float? Clamp(float? v, float min, float max) =>
+            v.HasValue ? Clamp(v.Value, min, max) : (float?)null;
+
+        private static void CheckFinite(float? v, string path)
+        {
+            if (v.HasValue && (float.IsNaN(v.Value) || float.IsInfinity(v.Value)))
+                throw new MapFormatException("Values must be finite numbers.", path);
         }
 
         private static void Validate(MapDocument doc)
@@ -129,6 +157,21 @@ namespace MapMaker.Format
 
             if (float.IsNaN(doc.DeathDepth) || float.IsInfinity(doc.DeathDepth))
                 throw new MapFormatException("deathDepth must be a finite number.", "deathDepth");
+
+            for (int i = 0; i < doc.Surfaces.Count; i++)
+            {
+                var s = doc.Surfaces[i];
+                string path = "surfaces[" + i + "]";
+                if (s == null) throw new MapFormatException("Surface entry is null.", path);
+                CheckFinite(s.Acceleration, path + ".acceleration");
+                CheckFinite(s.Friction, path + ".friction");
+                CheckFinite(s.Grip, path + ".grip");
+                CheckFinite(s.DriftFriction, path + ".driftFriction");
+                CheckFinite(s.Bounce, path + ".bounce");
+                CheckFinite(s.Magnet, path + ".magnet");
+                CheckFinite(s.MagnetGrab, path + ".magnetGrab");
+                CheckFinite(s.MagnetRelease, path + ".magnetRelease");
+            }
         }
 
         private static void CheckPose(Pose pose, string path, bool allowNull)

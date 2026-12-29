@@ -1,0 +1,31 @@
+namespace MapMaker.Format
+{
+    /// <summary>A map's own road surface: a game surface (<see cref="Base"/>) with some values replaced.</summary>
+    public class SurfacePreset
+    {
+        public const int MaxPerMap = 32;
+        public const int MaxNameLength = 32;
+
+        public string Name { get; set; }
+        /// <summary>Game surface this one starts from.</summary>
+        public string Base { get; set; }
+        /// <summary><c>#RRGGBB</c>.</summary>
+        public string Tint { get; set; }
+
+        // Null means the base surface's value.
+        public float? Acceleration { get; set; }
+        public float? Friction { get; set; }
+        public float? Grip { get; set; }
+        public float? DriftFriction { get; set; }
+        public float? Bounce { get; set; }
+
+        public float Magnet { get; set; }
+        public float MagnetGrab { get; set; } = 1.5f;
+        public float MagnetRelease { get; set; } = 0.25f;
+
+        public SurfacePreset Clone() => (SurfacePreset)MemberwiseClone();
+
+        public static SurfacePreset BuiltInMagnet() =>
+            new SurfacePreset { Name = "Magnet", Base = "Asphalt", Tint = "#B040FF", Magnet = 1f };
+    }
+}

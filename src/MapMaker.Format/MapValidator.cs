@@ -32,6 +32,7 @@ namespace MapMaker.Format
         public const int MaxDescriptionLength = 200;
         // No control characters, at most MaxPieceIdLength chars (the lookahead), then one of the id forms.
         private static readonly Regex PieceRegex = new Regex(@"\A(?=\P{Cc}{1," + MaxPieceIdLength + @"}\z)(?:tile/[^/]+/[^/]+/[^/]+/[^/]+|biome/[^/]+/.+|obstacle/[^/]+|[^/]+/(tile|prop)/.+)\z", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+        private static readonly Regex TintRegex = new Regex(@"\A#[0-9a-fA-F]{6}\z", RegexOptions.CultureInvariant);
         private const float MinQuatSqrLen = 1e-6f;
 
         /// <summary>True for an id the validator accepts: 3-64 characters of a-z, 0-9, '_', '.', '-'.</summary>
@@ -81,6 +82,9 @@ namespace MapMaker.Format
                 for (int i = 0; i < doc.Pieces.Count; i++)
                     ValidatePiece(r, doc.Pieces[i], "pieces[" + i + "]");
 
+            if (doc.Surfaces != null)
+                ValidateSurfaces(r, doc.Surfaces);
+
             var m = doc.Markers;
             if (m == null)
             {
@@ -127,6 +131,32 @@ namespace MapMaker.Format
                 Add(r, sp, "Scale contains NaN or Infinity.", true);
             else if (piece.Scale.Any(s => s == 0f))
                 Add(r, sp, "Scale components must be non-zero.", true);
+        }
+
+        private static void ValidateSurfaces(ValidationResult r, List<SurfacePreset> surfaces)
+        {
+            if (surfaces.Count > SurfacePreset.MaxPerMap)
+                Add(r, "surfaces", "A map can have at most " + SurfacePreset.MaxPerMap + " surfaces.", true);
+
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < surfaces.Count; i++)
+            {
+                var s = surfaces[i];
+                string path = "surfaces[" + i + "]";
+                if (s == null)
+                {
+                    Add(r, path, "Surface entry is null.", true);
+                    continue;
+                }
+                if (string.IsNullOrWhiteSpace(s.Name) || s.Name.Length > SurfacePreset.MaxNameLength || s.Name.Any(char.IsControl))
+                    Add(r, path + ".name", "Surface name must be 1-" + SurfacePreset.MaxNameLength + " characters, no control characters.", true);
+                else if (!names.Add(s.Name))
+                    Add(r, path + ".name", "Another surface is already named '" + s.Name + "'.", true);
+                if (string.IsNullOrWhiteSpace(s.Base))
+                    Add(r, path + ".base", "Surface needs a base surface.", true);
+                if (s.Tint == null || !TintRegex.IsMatch(s.Tint))
+                    Add(r, path + ".tint", "Tint must look like #RRGGBB.", true);
+            }
         }
 
         private static void ValidatePose(ValidationResult r, Pose pose, string path)

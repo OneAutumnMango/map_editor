@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace MapMaker.Format
 {
-    /// <summary>In-memory form of a <c>*.ssmap.json</c> file (formatVersion 1).</summary>
+    /// <summary>In-memory form of a <c>*.ssmap.json</c> file (formatVersion 1, or 2 with surface presets).</summary>
     public class MapDocument
     {
         public int FormatVersion { get; set; } = 1;
@@ -31,6 +31,20 @@ namespace MapMaker.Format
         public int AuthorTimeMs { get; set; }
         /// <summary>Layout hash the author time was set on.</summary>
         public string AuthorLayout { get; set; } = "";
+        /// <summary>The map's own surfaces, at most <see cref="SurfacePreset.MaxPerMap"/>.</summary>
+        public List<SurfacePreset> Surfaces { get; set; } = new List<SurfacePreset>();
+
+        /// <summary>The preset of that name (ignoring case), or null.</summary>
+        public SurfacePreset FindSurface(string name)
+        {
+            if (name == null || Surfaces == null) return null;
+            foreach (var s in Surfaces)
+                if (s != null && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) return s;
+            return null;
+        }
+
+        // Json.NET convention: keeps maps without presets as they were.
+        public bool ShouldSerializeSurfaces() => Surfaces != null && Surfaces.Count > 0;
     }
 
     /// <summary>One placed piece. Piece id is <c>tile/...</c>, <c>biome/...</c>, <c>obstacle/&lt;name&gt;</c> or (legacy) <c>&lt;level&gt;/(tile|prop)/&lt;key&gt;</c>.</summary>

@@ -24,7 +24,10 @@ namespace MapMaker.Format.Records
                 Numbers(s, p.Pos);
                 Numbers(s, p.Rot);
                 Numbers(s, p.Scale);
-                Text(s, p.Surface);
+                // A preset counts by what it does, not by its name or colour.
+                var preset = d.FindSurface(p.Surface);
+                if (preset == null) Text(s, p.Surface);
+                else Preset(s, preset);
             }
             Marker(s, 'S', d.Markers.Start);
             Marker(s, 'F', d.Markers.Finish);
@@ -45,9 +48,20 @@ namespace MapMaker.Format.Records
 
         private static void Numbers(StringBuilder s, float[] values)
         {
-            // Whole thousandths; adding 0.0 turns -0 into 0.
             foreach (float v in values)
-                s.Append((Math.Round(v * 1000.0) + 0.0).ToString("F0", CultureInfo.InvariantCulture)).Append(',');
+                s.Append(Thousandths(v)).Append(',');
+        }
+
+        // Whole thousandths; adding 0.0 turns -0 into 0.
+        private static string Thousandths(float v) =>
+            (Math.Round(v * 1000.0) + 0.0).ToString("F0", CultureInfo.InvariantCulture);
+
+        private static void Preset(StringBuilder s, SurfacePreset p)
+        {
+            s.Append('Q');
+            Text(s, p.Base);
+            foreach (float? v in new[] { p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Bounce, p.Magnet, p.MagnetGrab, p.MagnetRelease })
+                Text(s, v.HasValue ? Thousandths(v.Value) : "");
         }
 
         private static void Marker(StringBuilder s, char tag, Pose pose)
