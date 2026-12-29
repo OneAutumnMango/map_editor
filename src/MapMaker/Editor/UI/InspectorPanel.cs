@@ -30,7 +30,8 @@ namespace MapMaker.Editor.UI
         public const float Width = 370;
 
         private readonly GameObject _body;
-        private readonly TextMeshProUGUI _title, _id, _none;
+        private readonly TextMeshProUGUI _title, _id;
+        private readonly GameObject _panel;
         private readonly TMP_InputField[] _pos = new TMP_InputField[3], _rot = new TMP_InputField[3], _scale = new TMP_InputField[3];
         private readonly TMP_Dropdown _surface;
         private readonly List<string> _surfaceNames = new List<string>(); // index 0 = default (null)
@@ -64,16 +65,13 @@ namespace MapMaker.Editor.UI
             var bg = UiKit.Panel(root, "InspectorPanel", UiKit.PanelColor);
             UiKit.Anchor(bg.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1),
                          new Vector2(-8, -(MapPanel.Height + 16)), new Vector2(Width, 0));
+            _panel = bg.gameObject;
             UiKit.Column(bg.gameObject, 6, 10);
             bg.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             _title = UiKit.Text(bg.transform, "SELECTION", 20, TextAlignmentOptions.MidlineLeft, UiKit.Accent);
             _title.fontStyle = FontStyles.Bold;
             UiKit.Size(_title.gameObject, -1, 26);
-            _none = UiKit.Text(bg.transform, "Nothing selected. Click a placed piece.", 16, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
-            _none.enableWordWrapping = true;
-            UiKit.Size(_none.gameObject, -1, 44);
-
             _body = UiKit.Rect(bg.transform, "Body").gameObject;
             UiKit.Column(_body, 6, 0);
             _id = UiKit.Text(_body.transform, "", 15, TextAlignmentOptions.TopLeft, UiKit.DimText);
@@ -95,7 +93,7 @@ namespace MapMaker.Editor.UI
             ((Image)del.targetGraphic).color = UiKit.Danger;
             _deleteButton = del.gameObject;
             _body.SetActive(false);
-            UiKit.Button(bg.transform, $"Surfaces ({Plugin.PresetPanelKey.Value})", () => EditorCanvas.Instance.TogglePresets(), -1, 32);
+            _panel.SetActive(false); // only up while there is something to show
         }
 
         // One width for every label column: the widest of the labels in the UI font.
@@ -166,9 +164,9 @@ namespace MapMaker.Editor.UI
             bool has = s != null && sel >= 0 && sel < s.Doc.Pieces.Count;
             var marker = has ? null : MarkerTarget(s);
             bool show = held != null || has || marker.HasValue;
+            if (_panel.activeSelf != show) _panel.SetActive(show);
             if (_body.activeSelf != show) _body.SetActive(show);
-            if (_none.gameObject.activeSelf == show) _none.gameObject.SetActive(!show);
-            if (!show) { _shownIndex = -1; if (_title.text != "SELECTION") _title.text = "SELECTION"; return; }
+            if (!show) { _shownIndex = -1; return; }
 
             if (held != null) { ShowHeld(held); return; }
             if (!_posRow.activeSelf) _posRow.SetActive(true);

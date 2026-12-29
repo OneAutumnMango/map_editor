@@ -102,6 +102,8 @@ namespace MapMaker.Editor.UI
             _angle = UiKit.Button(r2, "Angle", () => WithCursor(c => c.AngleOn = !c.AngleOn), 70);
             var st = UiKit.Button(r2, "15°", () => WithCursor(NextAngle), 60);
             _angleStep = st.GetComponentInChildren<TextMeshProUGUI>();
+            Gap(r2);
+            UiKit.Button(r2, $"Surfaces ({Plugin.PresetPanelKey.Value})", () => EditorCanvas.Instance.TogglePresets(), 130);
 
             // Row 3: description, view tools, test (row 2 has no room for the test buttons at 16:10 or 4:3).
             var r3 = UiKit.Row(bg.transform, "Extra", 32, 6).transform;
