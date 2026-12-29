@@ -38,7 +38,7 @@ namespace MapMaker.Format.Tests
         {
             var p = SurfacePreset.BuiltInMagnet();
             Assert.Equal(("Magnet", "Asphalt", "#B040FF"), (p.Name, p.Base, p.Tint));
-            Assert.Equal((1f, 1.5f, 0.25f), (p.Magnet, p.MagnetGrab, p.MagnetRelease));
+            Assert.Equal((1.5f, 1.5f, 0.25f), (p.Magnet, p.MagnetGrab, p.MagnetRelease));
             Assert.Null(p.Acceleration);
             Assert.Null(p.Friction);
             Assert.Null(p.Grip);

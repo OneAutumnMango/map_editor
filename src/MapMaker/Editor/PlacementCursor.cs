@@ -144,6 +144,7 @@ namespace MapMaker.Editor
         private Vector2 _scaleMouse0;
         public const float ScaleSnapStep = 0.25f;
 
+        private bool _heldGizmo;                // Place: B shows the scale handles on the held piece
         private int _drivenIndex = -1;          // Select / Scale: the primary piece; the cursor drives its pose
         private Vector3 _lastPos;               // ... and its last committed / seen pose
         private Quaternion _lastRot;
@@ -310,6 +311,7 @@ namespace MapMaker.Editor
                 _anchored = false;
                 _anchorLive = false;
                 if (value != CursorMode.Scale) _gizmo.Hide();
+                _heldGizmo = false;
                 if (IsMarkerMode(value))
                 {
                     var p = MarkerAt((int)KindOf(value));
@@ -379,7 +381,13 @@ namespace MapMaker.Editor
                 Speed = Speed == CursorSpeed.Slow ? CursorSpeed.Standard : Speed == CursorSpeed.Standard ? CursorSpeed.Fast : CursorSpeed.Slow;
                 Plugin.Log.LogInfo($"[Editor] speed: {Speed} ({MoveSpeed} m/s)");
             }
-            if (_in.ScaleTogglePressed) Mode = _mode == CursorMode.Scale ? CursorMode.Select : CursorMode.Scale;
+            // B with a piece in hand puts the handles on it; otherwise it is the scale tool for the selection.
+            if (_in.ScaleTogglePressed)
+            {
+                if (_mode == CursorMode.Place) { CancelScaleDrag(); _heldGizmo = !_heldGizmo; if (!_heldGizmo) _gizmo.Hide(); }
+                else Mode = _mode == CursorMode.Scale ? CursorMode.Select : CursorMode.Scale;
+            }
+            if (_in.MiddleClicked() && !Picker.PointerOverUi() && _scaleHandle == ScaleGizmo.None) { EndDrags(); Eyedrop(); }
             if (_in.EscapePressed)
             {
                 if (_boxing) CancelBox(); // the selection stays
@@ -390,8 +398,9 @@ namespace MapMaker.Editor
             if (_in.ClickPressed && !_in.RotateHeld) // while rotating, LMB is the sphere's Grab
             {
                 if (Picker.PointerOverUi()) Plugin.Log.LogInfo("[Editor] click ignored: the pointer is over UI");
+                else if ((_mode == CursorMode.Scale || (_mode == CursorMode.Place && _heldGizmo)) &&
+                         _gizmo.HitTest(_in.MousePos, ViewCamera) is int h && h != ScaleGizmo.None) BeginScaleDrag(h);
                 else if (Holding) PickFromHand(); // only Enter places
-                else if (_mode == CursorMode.Scale && _gizmo.HitTest(_in.MousePos, ViewCamera) is int h && h != ScaleGizmo.None) BeginScaleDrag(h);
                 else Pick();
             }
 
@@ -401,6 +410,15 @@ namespace MapMaker.Editor
             SyncEmptyHands();
 
             _dt = dt;
+            if (_scaleHandle != ScaleGizmo.None && _mode == CursorMode.Place)
+            {
+                ScaleDrag();
+                ComputeOutput(dt);
+                Ease(dt);
+                Apply();
+                UpdateGizmo();
+                return;
+            }
             if (_scaleHandle != ScaleGizmo.None)
             {
                 ScaleDrag(); // the piece is frozen in place while a handle is dragged
@@ -1948,7 +1966,8 @@ namespace MapMaker.Editor
         private bool GizmoAxes(out Vector3[] axes, out int[] colorAxis, out Vector3 centre)
         {
             axes = null; colorAxis = null; centre = default;
-            if (!DrivingPiece || !_cat.TryGet(_s.Doc.Pieces[_drivenIndex].Piece, out var t) || t?.Info == null) return false;
+            string id = _mode == CursorMode.Place ? _pieceId : DrivingPiece ? _s.Doc.Pieces[_drivenIndex].Piece : null;
+            if (string.IsNullOrEmpty(id) || !_cat.TryGet(id, out var t) || t?.Info == null) return false;
             axes = new Vector3[3];
             colorAxis = new int[3];
             for (int k = 0; k < 3; k++)
@@ -1966,7 +1985,8 @@ namespace MapMaker.Editor
 
         private void UpdateGizmo()
         {
-            if (_mode != CursorMode.Scale || !GizmoAxes(out var axes, out var colors, out var centre)) { _gizmo.Hide(); return; }
+            bool shown = _mode == CursorMode.Scale || (_mode == CursorMode.Place && _heldGizmo);
+            if (!shown || !GizmoAxes(out var axes, out var colors, out var centre)) { _gizmo.Hide(); return; }
             if (_scaleHandle != ScaleGizmo.None) centre = _scaleOrigin; // the centre stays put while scaling
             var cam = ViewCamera;
             _hoverHandle = _scaleHandle != ScaleGizmo.None ? _scaleHandle
@@ -1976,16 +1996,21 @@ namespace MapMaker.Editor
 
         private void BeginScaleDrag(int handle)
         {
-            if (!DrivingPiece) return;
+            bool held = _mode == CursorMode.Place;
+            if (!held && !DrivingPiece) return;
             EndSphere();
-            CommitDragNow(); // any pending move goes to the document first
-            if (_userMoved && !Same(_outPos, _outRot, _lastPos, _lastRot)) CommitDriven(_outPos, _outRot);
-            var piece = _s.Doc.Pieces[_drivenIndex];
-            if (!_cat.TryGet(piece.Piece, out var t) || t?.Info == null) return;
-            _scalePos0 = _scalePosNow = HostLevelAdapter.ToVec(piece.Pos);
-            _scaleRot0 = HostLevelAdapter.ToQuat(piece.Rot);
-            _scale0 = _scaleNow = HostLevelAdapter.ToVec(piece.Scale);
-            _scaleOrigin = _scalePos0 + _scaleRot0 * CentrePivot.LocalCentre(_cat, piece.Piece, _scale0);
+            if (!held)
+            {
+                CommitDragNow(); // any pending move goes to the document first
+                if (_userMoved && !Same(_outPos, _outRot, _lastPos, _lastRot)) CommitDriven(_outPos, _outRot);
+            }
+            var piece = held ? null : _s.Doc.Pieces[_drivenIndex];
+            string id = held ? _pieceId : piece.Piece;
+            if (!_cat.TryGet(id, out var t) || t?.Info == null) return;
+            _scalePos0 = _scalePosNow = held ? _rawPos : HostLevelAdapter.ToVec(piece.Pos);
+            _scaleRot0 = held ? _rawRot : HostLevelAdapter.ToQuat(piece.Rot);
+            _scale0 = _scaleNow = held ? _heldScale : HostLevelAdapter.ToVec(piece.Scale);
+            _scaleOrigin = (held ? _shownPos : _scalePos0) + _scaleRot0 * CentrePivot.LocalCentre(_cat, id, _scale0);
             _scaleMouse0 = _in.MousePos;
             _scaleHandle = handle;
             _scaleIndex = _drivenIndex;
@@ -2007,8 +2032,9 @@ namespace MapMaker.Editor
         // Mouse ray projected on the handle's axis line: the extent grows by the distance dragged along the axis.
         private void ScaleDrag()
         {
-            if (!DrivingPiece || _drivenIndex != _scaleIndex) { CancelScaleDrag(); return; }
-            var piece = _s.Doc.Pieces[_drivenIndex];
+            bool held = _mode == CursorMode.Place;
+            if (!held && (!DrivingPiece || _drivenIndex != _scaleIndex)) { CancelScaleDrag(); return; }
+            string id = held ? _pieceId : _s.Doc.Pieces[_drivenIndex].Piece;
             if (!_in.ClickHeld) { CommitScaleDrag(); return; }
             bool snap = _in.ShiftHeld;
             var s = _scale0;
@@ -2033,8 +2059,14 @@ namespace MapMaker.Editor
                 else s = _scaleNow;
             }
             _scaleNow = s;
-            _scalePosNow = ToV(PoseMath.ScaleAbout(ToVec3(_scalePos0), ToQ(_scaleRot0), ToVec3(CentrePivot.NativeCentre(_cat, piece.Piece)),
-                ToQ(NativeRotation(piece.Piece)), ToVec3(_scale0), ToVec3(s)));
+            _scalePosNow = ScaledAbout(id, _scalePos0, _scaleRot0, _scale0, s);
+            if (held)
+            {
+                _heldScale = s;
+                _rawPos = _scalePosNow;
+                _easedC = LocalCentre();
+                return;
+            }
             ScaleLive(_drivenIndex, _scalePosNow, _scaleRot0, s);
         }
 
@@ -2042,6 +2074,7 @@ namespace MapMaker.Editor
         {
             int i = _drivenIndex;
             _scaleHandle = ScaleGizmo.None;
+            if (_mode == CursorMode.Place) return; // nothing in the document yet
             if (i < 0 || i >= _s.Doc.Pieces.Count || i != _scaleIndex) return;
             if (_scaleNow == _scale0) { ScaleLive(i, _scalePos0, _scaleRot0, _scale0); return; }
             var rotArr = ToArr(_scaleRot0);
@@ -2057,6 +2090,13 @@ namespace MapMaker.Editor
         {
             if (_scaleHandle == ScaleGizmo.None) return;
             _scaleHandle = ScaleGizmo.None;
+            if (_mode == CursorMode.Place)
+            {
+                _heldScale = _scale0;
+                _rawPos = _scalePos0;
+                _easedC = LocalCentre();
+                return;
+            }
             int i = _scaleIndex; // back to whatever the document holds at that index (it may have changed under the drag)
             if (i >= 0 && i < _s.Doc.Pieces.Count)
             {
@@ -2064,6 +2104,20 @@ namespace MapMaker.Editor
                 ScaleLive(i, HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), HostLevelAdapter.ToVec(p.Scale));
             }
             Plugin.Log.LogInfo("[Editor] scale drag cancelled");
+        }
+
+        private Vector3 ScaledAbout(string id, Vector3 pos, Quaternion rot, Vector3 from, Vector3 to) =>
+            ToV(PoseMath.ScaleAbout(ToVec3(pos), ToQ(rot), ToVec3(CentrePivot.NativeCentre(_cat, id)),
+                ToQ(NativeRotation(id)), ToVec3(from), ToVec3(to)));
+
+        /// <summary>The inspector's scale of the held piece; its visual centre stays put, as with the handles.</summary>
+        public void SetHeldScale(Vector3 scale)
+        {
+            if (_mode != CursorMode.Place || string.IsNullOrEmpty(_pieceId) || scale == _heldScale) return;
+            CancelScaleDrag();
+            _rawPos = ScaledAbout(_pieceId, _rawPos, _rawRot, _heldScale, scale);
+            _heldScale = scale;
+            _easedC = LocalCentre();
         }
 
         private Quaternion NativeRotation(string pieceId) =>

@@ -65,7 +65,8 @@ Editor keys (mouse and keyboard):
 | Select every piece and both markers | Ctrl+A |
 | Drop the held piece or marker; with empty hands, clear the selection | Escape (LMB on empty space also clears the selection) |
 | Mirror the held piece or the selection across X / Y / Z | H / J / K |
-| Scale tool on / off (needs a selected piece) | B |
+| Scale tool on / off (the held or the selected piece) | B |
+| Pick the piece under the mouse into hand | middle click (drag still orbits), or P |
 | Lock the rotation sphere to the world X / Y / Z axis (while the sphere is shown; the same key unlocks) | 1 / 2 / 3 |
 | Reset the rotation of the held or selected item | 0 |
 | Orbit the camera | hold MMB and move |
@@ -101,7 +102,7 @@ There are no separate place and select modes: what you can do depends on what is
 
 **Repeat step (Ctrl+R)** applies the step between the last two placed or duplicated copies of the same piece once more, so straights and curves chain; the new copy takes the last one's scale and surface. The steps are not saved with the map: after loading one, place two pieces first. **Eyedropper (P)** takes the piece under the mouse into your hand, with its rotation, scale and surface.
 
-**Scale tool (B, or the Scale button; press again to leave):** three arrows with square tips are drawn on top of everything at the selected piece's centre, along its own axes (red, green, blue for its X, Y, Z, coloured by the direction they point in), with a square in the middle for uniform scale. They stay the same size on screen (about 110 px at 1080p) and light up under the mouse. Drag an arrow to stretch or shrink the piece along that axis, or drag the middle square to scale it evenly. The piece's centre stays where it is. Hold Shift to snap the scale to steps of 0.25. Each drag is one undo step; Escape during a drag cancels it. The scale is kept between 0.05 and 100 (negative scales keep their sign). W A S D and the other move keys still move the piece in this mode.
+**Scale tool (B, or the Scale button; press again to leave):** three arrows with square tips are drawn on top of everything at the centre of the held or selected piece, along its own axes (red, green, blue for its X, Y, Z, coloured by the direction they point in), with a square in the middle for uniform scale. They stay the same size on screen (about 110 px at 1080p) and light up under the mouse. Drag an arrow to stretch or shrink the piece along that axis, or drag the middle square to scale it evenly. The piece's centre stays where it is. Hold Shift to snap the scale to steps of 0.25. Each drag is one undo step; Escape during a drag cancels it. The scale is kept between 0.05 and 100 (negative scales keep their sign). W A S D and the other move keys still move the piece in this mode.
 
 **Grid snap** is on by default with a 1 m step (N toggles it, [ and ] change the step; the choice is kept while the editor stays open).
 

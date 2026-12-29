@@ -250,6 +250,16 @@ namespace MapMaker.Editor.UI
             ShowPieceRows(false);
             if (_posRow.activeSelf) _posRow.SetActive(false);
             SetInteractable(true, !c.HoldingMarker);
+            if (!c.HoldingMarker)
+            {
+                if (!_scaleRow.activeSelf) _scaleRow.SetActive(true);
+                var scale = c.HeldExtras.Scale;
+                for (int i = 0; i < 3; i++)
+                {
+                    if (_scale[i] && !_scale[i].interactable) _scale[i].interactable = true;
+                    UiKit.SetField(_scale[i], F(scale[i]));
+                }
+            }
             _id.text = c.HeldName;
             var e = HeldShown(c);
             for (int i = 0; i < 3; i++) ShowRot(i, e[i]);
@@ -513,6 +523,12 @@ namespace MapMaker.Editor.UI
 
         private void CommitScale()
         {
+            if (Held() is PlacementCursor held)
+            {
+                if (TryRead(_scale, out var h) && h.x != 0f && h.y != 0f && h.z != 0f) held.SetHeldScale(h);
+                else Toast.Show("Scale must be a non-zero number on each axis");
+                return;
+            }
             if (!Selected(out var s, out int sel)) return;
             if (s.Selection.Total > 1) { ForceRefresh(); return; } // scale works on one piece
             var p = s.Doc.Pieces[sel];

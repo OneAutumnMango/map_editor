@@ -154,6 +154,18 @@ namespace MapMaker.Editor
         /// <summary>MMB held: the camera orbits only then, because LMB picks (spec, spike §8 notes).</summary>
         public bool OrbitHeld => Mouse.current != null && Mouse.current.middleButton.isPressed;
 
+        private float _middleTravel;
+
+        /// <summary>MMB released without dragging (a drag orbits). Read once per frame: it follows the travel.</summary>
+        public bool MiddleClicked()
+        {
+            var m = Mouse.current;
+            if (m == null || _uiHasTextFocus) return false;
+            if (m.middleButton.wasPressedThisFrame) _middleTravel = 0f;
+            _middleTravel += m.delta.ReadValue().magnitude;
+            return m.middleButton.wasReleasedThisFrame && _middleTravel < 6f;
+        }
+
         private bool Blocked => _uiHasTextFocus || _inputs == null;
 
         /// <summary>The borrowed player's action <c>ObstaclePlacement/name</c> (effective bindings, for the hints row); null when detached or missing.</summary>
