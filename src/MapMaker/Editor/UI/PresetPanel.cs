@@ -29,6 +29,7 @@ namespace MapMaker.Editor.UI
             public float Min, Max;
             public Func<SurfacePreset, float?> Get;
             public Action<SurfacePreset, float> Set;
+            public Action<SurfacePreset> Reset; // back to the base surface's value, or the magnet setting's default
             public Func<Surface, float> OfBase;
             public Slider Slider;
         }
@@ -36,13 +37,13 @@ namespace MapMaker.Editor.UI
         // The ranges MapSerializer clamps to.
         private readonly Value[] _values =
         {
-            new Value { Label = "Acceleration", Max = 5, Get = p => p.Acceleration, Set = (p, v) => p.Acceleration = v, OfBase = s => s.accelerationModifier },
-            new Value { Label = "Friction", Max = 1, Get = p => p.Friction, Set = (p, v) => p.Friction = v, OfBase = s => s.friction },
-            new Value { Label = "Grip", Max = 3, Get = p => p.Grip, Set = (p, v) => p.Grip = v, OfBase = s => s.stickyness },
-            new Value { Label = "Drift friction", Max = 5, Get = p => p.DriftFriction, Set = (p, v) => p.DriftFriction = v, OfBase = s => s.driftFriction },
-            new Value { Label = "Magnet", Max = 3, Get = p => p.Magnet, Set = (p, v) => p.Magnet = v },
-            new Value { Label = "Magnet grab", Min = 0.5f, Max = 5, Get = p => p.MagnetGrab, Set = (p, v) => p.MagnetGrab = v },
-            new Value { Label = "Magnet release", Max = 1, Get = p => p.MagnetRelease, Set = (p, v) => p.MagnetRelease = v },
+            new Value { Label = "Acceleration", Max = 5, Get = p => p.Acceleration, Set = (p, v) => p.Acceleration = v, Reset = p => p.Acceleration = null, OfBase = s => s.accelerationModifier },
+            new Value { Label = "Friction", Max = 1, Get = p => p.Friction, Set = (p, v) => p.Friction = v, Reset = p => p.Friction = null, OfBase = s => s.friction },
+            new Value { Label = "Grip", Max = 3, Get = p => p.Grip, Set = (p, v) => p.Grip = v, Reset = p => p.Grip = null, OfBase = s => s.stickyness },
+            new Value { Label = "Drift friction", Max = 5, Get = p => p.DriftFriction, Set = (p, v) => p.DriftFriction = v, Reset = p => p.DriftFriction = null, OfBase = s => s.driftFriction },
+            new Value { Label = "Magnet", Max = 3, Get = p => p.Magnet, Set = (p, v) => p.Magnet = v, Reset = p => p.Magnet = new SurfacePreset().Magnet },
+            new Value { Label = "Magnet grab", Min = 0.5f, Max = 5, Get = p => p.MagnetGrab, Set = (p, v) => p.MagnetGrab = v, Reset = p => p.MagnetGrab = new SurfacePreset().MagnetGrab },
+            new Value { Label = "Magnet release", Max = 1, Get = p => p.MagnetRelease, Set = (p, v) => p.MagnetRelease = v, Reset = p => p.MagnetRelease = new SurfacePreset().MagnetRelease },
         };
 
         private readonly GameObject _panel, _body;
@@ -120,7 +121,7 @@ namespace MapMaker.Editor.UI
             }
             foreach (var value in _values)
                 value.Slider = UiKit.Slider(_body.transform, value.Label, value.Min, value.Max,
-                    v => Change(p => value.Set(p, v)), () => { }, () => { });
+                    v => Change(p => value.Set(p, v)), () => { }, () => { }, () => Change(value.Reset));
             _magma = UiKit.Button(_body.transform, "Magma [  ]", () => Change(p => p.Magma = !p.Magma));
             _locked = UiKit.Button(_body.transform, "Locked from traps [  ]", () => Change(p => p.Locked = !p.Locked));
             _reset = UiKit.Button(_body.transform, "Reset to default", ResetToDefault);

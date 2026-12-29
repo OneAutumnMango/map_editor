@@ -246,13 +246,19 @@ namespace MapMaker.Editor.UI
         /// A label, a slider and its value, which can also be typed, as one row. <paramref name="onChanged"/> gets the value
         /// in steps of 0.01.
         /// <paramref name="onBegin"/> comes before the first change of a press or drag, <paramref name="onEnd"/> after
-        /// the last one (also when the slider is hidden during it).
+        /// the last one (also when the slider is hidden during it). <paramref name="onReset"/>: a middle click on the
+        /// name or the track.
         /// </summary>
-        public static Slider Slider(Transform parent, string label, float min, float max, Action<float> onChanged, Action onBegin, Action onEnd)
+        public static Slider Slider(Transform parent, string label, float min, float max, Action<float> onChanged, Action onBegin, Action onEnd, Action onReset = null)
         {
             var row = Row(parent, "Slider " + label, 26, 8).transform;
             var name = Text(row, label, 15, TextAlignmentOptions.MidlineLeft, DimText);
             Size(name.gameObject, 120, -1);
+            if (onReset != null)
+            {
+                name.raycastTarget = true;
+                row.gameObject.AddComponent<MiddleClick>().Clicked = () => Safe("reset " + label, onReset);
+            }
 
             var hit = Panel(row, "Track", new Color(0, 0, 0, 0.001f)); // the whole height can be pressed
             Size(hit.gameObject, -1, -1, 1);
@@ -708,6 +714,17 @@ namespace MapMaker.Editor.UI
                 t.color = new Color(0.1f, 0.08f, 0.02f, 1f);
                 t.fontStyle = FontStyles.Bold;
             }
+        }
+    }
+
+    /// <summary>Calls <see cref="Clicked"/> on a middle click on this object or a child that takes no clicks itself.</summary>
+    internal sealed class MiddleClick : MonoBehaviour, UnityEngine.EventSystems.IPointerClickHandler
+    {
+        public Action Clicked;
+
+        public void OnPointerClick(UnityEngine.EventSystems.PointerEventData e)
+        {
+            if (e.button == UnityEngine.EventSystems.PointerEventData.InputButton.Middle) Clicked?.Invoke();
         }
     }
 }
