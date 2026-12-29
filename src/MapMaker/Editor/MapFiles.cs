@@ -27,6 +27,9 @@ namespace MapMaker.Editor
         private readonly EditorController _ctrl;
         private readonly ConfirmGate _confirm = new ConfirmGate(() => Time.unscaledTime);
 
+        // 0.5 s minimum: a double click must not overwrite a map.
+        private readonly ConfirmGate _overwrite = new ConfirmGate(() => Time.unscaledTime, minDelay: 0.5);
+
         public MapFiles(EditorController ctrl)
         {
             _ctrl = ctrl;
@@ -295,7 +298,19 @@ namespace MapMaker.Editor
             }
 
             var refused = MapFileRules.CheckSaveTarget(id, userDir, origin, repoPath, File.Exists, out var target);
-            if (refused != null) { Toast.Show("Can't save: " + refused, 6); return false; }
+            string replaced = null; // another map the user has agreed to overwrite
+            if (refused != null)
+            {
+                replaced = MapFileRules.OverwriteTarget(id, userDir, origin, repoPath, File.Exists);
+                if (replaced == null) { Toast.Show("Can't save: " + refused, 6); return false; }
+                if (!_overwrite.Confirm("overwrite:" + replaced))
+                {
+                    string other = repo != null && repo.TryGet(id, out var o) ? o.Doc?.Name : null;
+                    Toast.Show($"Warning: this would overwrite a different map, '{other ?? Path.GetFileName(replaced)}'. Press Save again within 4 s to replace it", 4);
+                    return false;
+                }
+                target = replaced;
+            }
 
             // Write a copy carrying the new id (and the build stamp); the edited document changes only after the
             // write succeeded, so a failed save leaves it exactly as it was.
@@ -312,6 +327,8 @@ namespace MapMaker.Editor
                     Toast.Show($"Can't save: the map is over {MapFileScanner.MaxFileBytes / (1024 * 1024)} MB and could not be loaded again; remove some pieces", 8);
                     return false;
                 }
+                if (replaced != null) // recoverable: it moves to maps/deleted/ with its author ghost
+                    Plugin.Log.LogInfo($"[Editor] overwriting '{id}': the old map moved to {MapFileRules.Delete(replaced, userDir, id)}");
                 MapFileRules.WriteAtomic(target, json);
             }
             catch (Exception e)

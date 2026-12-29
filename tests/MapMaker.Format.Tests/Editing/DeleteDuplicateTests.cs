@@ -236,6 +236,50 @@ namespace MapMaker.Format.Tests.Editing
         }
 
         [Fact]
+        public void Rename_KeepsAutosavesAbleToSaveOverTheMap()
+        {
+            var file = Write("my-map");
+            var auto = Autosaves.Write(_dir, Doc(), file, null);
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(-2));
+            File.SetLastWriteTimeUtc(auto, DateTime.UtcNow.AddHours(-1));
+
+            MapFileRules.Rename(Doc(), file, "New Name", _dir);
+
+            var left = Assert.Single(Autosaves.List(_dir));
+            Assert.Equal("New Name", left.Doc.Name);
+            Assert.True(MapFileRules.SamePath(left.OriginPath, file));
+        }
+
+        [Fact]
+        public void Rename_LeavesAStaleAutosaveAlone()
+        {
+            var file = Write("my-map");
+            var auto = Autosaves.Write(_dir, Doc(), file, null);
+            File.SetLastWriteTimeUtc(auto, DateTime.UtcNow.AddHours(-2));
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(-1));
+            var before = File.ReadAllText(auto);
+
+            MapFileRules.Rename(Doc(), file, "New Name", _dir);
+
+            Assert.Equal(before, File.ReadAllText(auto));
+            Assert.Null(Assert.Single(Autosaves.List(_dir)).OriginPath);
+        }
+
+        [Fact]
+        public void OverwriteTarget_IsOnlyAnotherMapInTheUserFolder()
+        {
+            var other = Write("my-map");
+            string Target(string origin, string owner) =>
+                MapFileRules.OverwriteTarget("my-map", _dir, origin, _ => owner, File.Exists);
+
+            Assert.Equal(other, Target(null, other));
+            Assert.Equal(other, Target(Path.Combine(_dir, "mine.ssmap.json"), null));
+            Assert.Null(Target(other, other));
+            Assert.Null(Target(null, Path.Combine(_dir, "package", "my-map.ssmap.json")));
+            Assert.Null(MapFileRules.OverwriteTarget("free-id", _dir, null, _ => null, File.Exists));
+        }
+
+        [Fact]
         public void ConfirmGate_IgnoresADoubleClick()
         {
             double now = 0;

@@ -87,6 +87,20 @@ namespace MapMaker.Format.Editing
         }
 
         /// <summary>
+        /// The other map's file that saving <paramref name="id"/> would replace once the user confirms. Null when
+        /// there is nothing to replace, or the clash is with a map outside the user folder.
+        /// </summary>
+        public static string OverwriteTarget(string id, string userDir, string originPath,
+            Func<string, string> repositoryPathOf, Func<string, bool> fileExists)
+        {
+            if (!MapValidator.IsValidId(id) || IsReservedName(id) || string.IsNullOrEmpty(userDir)) return null;
+            string target = TargetPath(userDir, id);
+            string owner = repositoryPathOf?.Invoke(id);
+            if (SamePath(target, originPath) || (owner != null && !SamePath(owner, target))) return null;
+            return fileExists(target) ? target : null;
+        }
+
+        /// <summary>
         /// Where a deleted map goes: <c>deleted/&lt;id&gt;.ssmap.json</c>, then <c>-2</c>, <c>-3</c>. The scan never
         /// reads that folder. An id that cannot name a file becomes "untitled".
         /// </summary>
@@ -204,7 +218,14 @@ namespace MapMaker.Format.Editing
             renamed.Name = name;
             var errors = SaveBlockingErrors(MapValidator.Validate(renamed), false);
             if (errors.Count > 0) throw new InvalidOperationException(errors[0].Path + ": " + errors[0].Message);
+            // Found before the write: afterwards every autosave of this map would look older than it.
+            var autosaves = Autosaves.List(userDir).Where(a => SamePath(a.OriginPath, file)).ToList();
             WriteAtomic(file, MapSerializer.Save(renamed));
+            foreach (var a in autosaves) // rewritten, so newer than the map and still able to save over it
+            {
+                if (a.Doc.Name == doc.Name) a.Doc.Name = name;
+                WriteAtomic(a.FilePath, MapSerializer.Save(a.Doc));
+            }
         }
 
         /// <summary>
