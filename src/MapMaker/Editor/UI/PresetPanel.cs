@@ -149,7 +149,10 @@ namespace MapMaker.Editor.UI
             Tick(ctrl);
         }
 
-        public void Close() => _panel.SetActive(false);
+        public void Close()
+        {
+            if (_panel) _panel.SetActive(false); // the canvas may be going down with it
+        }
 
         private static Vector2 Home => new Vector2(-(InspectorPanel.Width + 16), -(MapPanel.Height + 16));
 

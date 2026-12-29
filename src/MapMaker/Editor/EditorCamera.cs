@@ -81,6 +81,21 @@ namespace MapMaker.Editor
             _distance = DefaultZoom;
         }
 
+        /// <summary>
+        /// Every editing frame: a round restart (after Load or New) puts the game's driving camera back, which would
+        /// leave the view on the parked car while the cursor moves.
+        /// </summary>
+        public void Reassert()
+        {
+            if (!_rig || !_switcher || !_target) return;
+            if (_switcher.ActiveObstacleCamera.Priority == 1 && _switcher.ActiveDrivingCamera.Priority == 0 &&
+                _switcher.ObstacleFollow == _target) return;
+            _switcher.ObstacleFollow = _target;
+            _switcher.ObstacleLookAt = _target;
+            _switcher.EnableObstacleMode();
+            Plugin.Log.LogInfo("[Editor] the game had taken the camera: took it back");
+        }
+
         public void Disable(bool instant)
         {
             if (_rig) RestoreRig(instant);

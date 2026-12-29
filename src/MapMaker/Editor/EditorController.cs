@@ -155,6 +155,7 @@ namespace MapMaker.Editor
                     Input.Reassert();
                     SetCarMuted(true); // every frame: a disabled source comes back unmuted
                     Placement?.Tick(Time.unscaledDeltaTime);
+                    Camera?.Reassert();
                     Camera?.Tick(Input);
                     Drive.EditTick();
                     if (Input.ClearTrail) Drive.ClearTrail();
