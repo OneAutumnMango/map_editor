@@ -133,7 +133,7 @@ FreeName_numbers_from_2
 
 **Does NOT cover:** finding the contact (Task 5).
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```csharp
 Touching_a_magnet_activates_with_its_normal_and_strength
@@ -144,10 +144,10 @@ Jump_releases_and_ignores_contact_for_0_25_s
 Reset_clears_everything_including_the_jump_block
 ```
 
-- [ ] **Step 2:** `dotnet test tests/MapMaker.Format.Tests --filter MagnetState` → FAIL.
-- [ ] **Step 3: Implement** as above.
-- [ ] **Step 4:** `dotnet test tests/MapMaker.Format.Tests` → PASS.
-- [ ] **Step 5: Commit** `git commit -m "Magnet state"` (after `git add`)
+- [x] **Step 2:** `dotnet test tests/MapMaker.Format.Tests --filter MagnetState` → FAIL.
+- [x] **Step 3: Implement** as above.
+- [x] **Step 4:** `dotnet test tests/MapMaker.Format.Tests` → PASS.
+- [x] **Step 5: Commit** `git commit -m "Magnet state"` (after `git add`)
 
 ### Task 4: Runtime surface copies
 
