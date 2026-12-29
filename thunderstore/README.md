@@ -111,10 +111,25 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 
 ### Panels
 
-- **Map panel (top):** name, id (follows the name until you type your own), author, version, death depth and laps; New, Load, Scenery, Save, Save As, Exit; **Scale**, **Start**, **Finish**, **Podium**; grid and angle snap with their step sizes; description (up to 200 characters, shown on Edit Map), **Death plane** (draws a translucent red plane at the height where cars die), Clear replay, Export and Share; **Test drive**, **Drive from here** and **Validate**.
+- **Map panel (top):** name, id (follows the name until you type your own), author, version, death depth and laps; New, Load, Scenery, Save, Save As, Exit; **Scale**, **Start**, **Finish**, **Podium**; grid and angle snap with their step sizes; **Surfaces** (the surface editor); description (up to 200 characters, shown on Edit Map), **Death plane** (draws a translucent red plane at the height where cars die), Clear replay, Export and Share; **Test drive**, **Drive from here** and **Validate**.
 - **Palette (left):** the piece tree with a search box, and a card for each piece. Click a card to place that piece. The star on a card adds it to **Favourites**; **Favourites** and **Recent** (the last 12 pieces picked, by card or eyedropper) are branches at the top of the tree, shown when not empty and remembered. The options row sets **Columns** (2 to 6, default 3) and **Scroll** speed (1 to 5), and **Expand** widens the palette, with the tree full height on the left and the cards beside it. All three are remembered.
-- **Selection (right):** position, rotation, scale and surface of the selected piece, **Reset angles** and Delete. While you hold a piece or marker it shows only the rotation. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
+- **Selection (right, shown while something is selected; drag it by its title):** position, rotation, scale and surface of the selected piece, **Reset angles** and Delete. While you hold a piece or marker it shows only the rotation. The Surface list has a large click target; in the opened list the hovered and the current surface are highlighted.
 - **Tree arrows:** branches in the piece tree (and other sections that fold, such as PIECES) show an arrow pointing right when folded and down when open.
+
+### Surface editor (new in 0.9.0)
+
+**Surfaces** in the Map panel, or **F6** (`PresetPanelKey` in the config file), opens the map's own road surfaces. **New** makes one, **Duplicate** copies it and **Delete** removes it (its pieces go back to its base). Give a piece one with the Selection panel's Surface list. Drag the editor by its title.
+
+| Setting | Range | What it does |
+|---|---|---|
+| Base | the game's surfaces | the look and handling it starts from |
+| Tint | six colours | a Magma-based surface keeps its lava look, untinted |
+| Acceleration, Friction, Grip, Drift friction | 0 to 5, 1, 3, 5 | the car's handling; "base" means the base surface's value |
+| Magnet | 0 to 3 | above 0, pulls the car onto the surface, also on walls and ceilings |
+| Magnet grab / release | 0.5 to 5 m / 0 to 1 s | how near it grabs, and how long it holds after contact is lost |
+| Magma | on / off | kills like the game's magma, with its countdown, which carries on from one magma surface to the next |
+
+Drag a slider or type the number, then press **Save**; one undo takes it back. A test drive closes the editor, and F6 brings it back to tune while you drive. Surfaces are saved in the map, count towards its records, and go to other players with it.
 
 ### Checkpoints and traps
 

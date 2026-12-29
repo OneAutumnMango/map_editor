@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0
+
+### New: the surface editor
+
+Make your own road surfaces and put them on your pieces. Open it with **Surfaces** in the Map panel, or F6.
+
+- Start from any game surface, then tune acceleration, friction, grip and drift friction with sliders or typed values, and pick a tint.
+- **Magnet**: a new kind of surface that holds the car on walls and ceilings. One is built in, ready to tune.
+- **Magma**: tick it to give any surface the game's magma countdown. It keeps running from one magma surface to the next.
+- Changes apply when you press Save, also during a test drive (F6).
+
+### Also
+
+- The Selection panel only shows when something is selected. Drag it, or the surface editor, by its title.
+- Maps that use these surfaces need 0.9.0: older versions can't open them. Online, everyone needs the same build.
+
 ## 0.8.0
 
 - Editor: no separate place and select modes. You either hold something (Enter places it) or your hands are empty; a click selects.
