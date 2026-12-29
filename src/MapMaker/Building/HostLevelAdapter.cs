@@ -1,3 +1,4 @@
+using Obstacles;
 using System;
 using System.Collections.Generic;
 using Game;
@@ -50,6 +51,7 @@ namespace MapMaker.Building
         private List<(CheckPoint cp, bool active)> _hostCheckpoints;
         private readonly List<GameObject> _createdCheckpoints = new List<GameObject>();
         private RandomPositionPlayerSpawner _spawner;
+        private readonly List<PoseRecord> _finishZones = new List<PoseRecord>(); // no-trap boxes that follow the finish
 
         /// <summary>World-space minimum Y of the spawned pieces; set by the builder before <see cref="ApplyMarkers"/>.
         /// Null means no piece bounds are known (the start marker is used instead).</summary>
@@ -105,11 +107,47 @@ namespace MapMaker.Building
                 if (tt) _ttSpawn = PoseRecord.Of(tt);
             }
 
+            CaptureFinishZones();
+
             _captured = true;
             Plugin.Log.LogInfo($"Host '{_def.gameObject.scene.name}' captured: {_hostTiles.Count} tiles, {_collisionMeshes.Count} CollisionMesh, " +
                                $"{_hostCheckpoints.Count} checkpoints, {_spawns.Count} spawn points, timeTrialSpawn={(_ttSpawn.HasValue ? V(_ttSpawn.Value.Pos) : "none")}, " +
                                $"start={(_start.HasValue ? V(_start.Value.Pos) : "none")}, finish={(_finish.HasValue ? V(_finish.Value.Pos) : "none")}, " +
                                $"fogY={(_fog.HasValue ? _fog.Value.Pos.y.ToString("F2") : "none")}");
+        }
+
+        // The host's no-trap boxes are level objects of their own, not parts of the start and finish gates: the ones
+        // at the host's finish are remembered, to be carried along with it.
+        private void CaptureFinishZones()
+        {
+            _finishZones.Clear();
+            if (!_finish.HasValue) return;
+            ObstacleLevelDefinition zones = null;
+            foreach (var root in _def.gameObject.scene.GetRootGameObjects())
+                if (zones == null) zones = root.GetComponentInChildren<ObstacleLevelDefinition>(true);
+            if (zones == null || zones.forbiddenObstacleZones == null) return;
+            foreach (var box in zones.forbiddenObstacleZones)
+            {
+                if (!box) continue;
+                var t = box.transform;
+                var centre = t.TransformPoint(box.center);
+                float toFinish = Vector3.Distance(centre, _finish.Value.Pos);
+                float toStart = _start.HasValue ? Vector3.Distance(centre, _start.Value.Pos) : float.MaxValue;
+                bool gatePart = t.IsChildOf(_finish.Value.T) || (_start.HasValue && t.IsChildOf(_start.Value.T));
+                bool atFinish = !gatePart && toFinish < toStart && toFinish < 30f;
+                if (atFinish) _finishZones.Add(PoseRecord.Of(t));
+                Plugin.Log.LogInfo($"No-trap zone '{t.name}': {toStart:F1} m from start, {toFinish:F1} m from finish" +
+                                   (gatePart ? " (part of a gate)" : atFinish ? " (follows the finish)" : ""));
+            }
+        }
+
+        // Same offset and turn from the finish as in the host level.
+        private void MoveFinishZones()
+        {
+            var finish = _finish.Value;
+            var turn = finish.T.rotation * Quaternion.Inverse(finish.Rot);
+            foreach (var z in _finishZones)
+                if (z.T) z.T.SetPositionAndRotation(finish.T.position + turn * (z.Pos - finish.Pos), turn * z.Rot);
         }
 
         public void HideHostTiles()
@@ -165,7 +203,10 @@ namespace MapMaker.Building
             // --- Finish / podium ---
             if (!_finish.HasValue) Warn("Host has no finish line.");
             else if (m.Finish != null)
+            {
                 _finish.Value.T.SetPositionAndRotation(ToVec(m.Finish.Pos), ToQuat(m.Finish.Rot) * HeadingFree(_finish.Value.Rot));
+                MoveFinishZones();
+            }
             else _def.finishLine.gameObject.SetActive(false);
             if (m.Podium != null && _end.HasValue)
                 _end.Value.T.SetPositionAndRotation(ToVec(m.Podium.Pos), ToQuat(m.Podium.Rot) * HeadingFree(_end.Value.Rot));
@@ -246,6 +287,7 @@ namespace MapMaker.Building
             var r = rot * HeadingFree(_finish.Value.Rot);
             if ((t.position - pos).sqrMagnitude > 1e-8f || Quaternion.Angle(t.rotation, r) > 0.01f) { t.SetPositionAndRotation(pos, r); _markersApplied = true; }
             if (!t.gameObject.activeSelf) { t.gameObject.SetActive(true); _markersApplied = true; }
+            MoveFinishZones();
             // Disarmed while previewed, so dragging it over the parked car can't finish a race; armed again by the
             // next ApplyMarkers or Restore.
             if (_def.finishLine && _def.finishLine.enabled) { _def.finishLine.enabled = false; _finishDisarmed = true; }
@@ -267,6 +309,7 @@ namespace MapMaker.Building
             var t = _finish.Value.T;
             if (!t.gameObject.activeSelf && !_finishDisarmed) return;
             _finish.Value.Restore();
+            foreach (var z in _finishZones) z.Restore();
             t.gameObject.SetActive(false);
             ArmFinish();
             _markersApplied = true;
@@ -303,6 +346,7 @@ namespace MapMaker.Building
                 }
                 _start?.Restore();
                 _finish?.Restore();
+                foreach (var z in _finishZones) z.Restore();
                 if (_finish.HasValue && _finish.Value.T) _finish.Value.T.gameObject.SetActive(_finishActive);
                 _end?.Restore();
                 _fog?.Restore();

@@ -15,7 +15,7 @@ using UObject = UnityEngine.Object;
 namespace MapMaker.Editor.UI
 {
     /// <summary>
-    /// Left panel: the catalog tree (<see cref="IPieceCatalog.Tree"/>: Family &gt; shape &gt; variant &gt; track) as
+    /// Left panel: the catalog tree (<see cref="IPieceCatalog.Tree"/>: All &gt; family) as
     /// collapsible rows, a search box (label, code, track, id), and a grid of piece cards for the selected node,
     /// styled as the game's obstacle cards when the prefab is loaded. Card thumbnails are rendered lazily, as cards
     /// scroll into view, by <see cref="PieceThumbnails"/>; a family icon stands in when that is not possible.
@@ -25,7 +25,7 @@ namespace MapMaker.Editor.UI
     public sealed class PalettePanel
     {
         public const float Width = 410;
-        public const int MaxCards = 120, MaxRows = 400;
+        public const int MaxCards = 1000, MaxRows = 400;
         private const float CardAspect = 150f / 116f;
         private const float Pad = 8, HeaderH = 30, SearchH = 30, OptionsH = 30, TreeH = 250, InfoH = 22, Gap = 6;
         // Pixels moved per mouse-wheel notch, by Scroll speed 1-5 (the ScrollRect's own wheel scrolling is off).
@@ -225,7 +225,8 @@ namespace MapMaker.Editor.UI
                 _expanded.Clear();
                 _expanded.Add(tree);
                 _selectedNode = tree.Children.FirstOrDefault() ?? tree;
-                if (_selectedNode != tree) _expanded.Add(_selectedNode);
+                if (_selectedNode != tree) _expanded.Add(_selectedNode); // "All": open, with its first category shown
+                _selectedNode = _selectedNode.Children.FirstOrDefault() ?? _selectedNode; // not every card at once
                 _dirtyTree = _dirtyGrid = true;
             }
             _shownPiece = null;
@@ -432,7 +433,7 @@ namespace MapMaker.Editor.UI
             int total = ids.Count;
             foreach (var id in ids.Take(MaxCards)) _cards.Add(MakeCard(id));
             string where = node == _tree ? "All pieces" : node.Name;
-            _info.text = total > MaxCards ? $"{where}: first {MaxCards} of {total} (pick a deeper node or search)" : $"{where}: {total} piece{(total == 1 ? "" : "s")}";
+            _info.text = total > MaxCards ? $"{where}: first {MaxCards} of {total} (pick a category or search)" : $"{where}: {total} piece{(total == 1 ? "" : "s")}";
             var sr = _gridContent.GetComponentInParent<ScrollRect>();
             if (sr) sr.verticalNormalizedPosition = 1;
         }

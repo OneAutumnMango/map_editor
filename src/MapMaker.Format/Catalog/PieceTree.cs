@@ -128,66 +128,21 @@ namespace MapMaker.Format.Catalog
     }
 
     /// <summary>
-    /// The catalog's tree layout:
-    /// tiles <c>Family &gt; "code · label" &gt; "usage · border · scale[ · label]" &gt; source track[ ~n]</c>;
-    /// scenery <c>Scenery &gt; biome &gt; group</c> (ids on the group node);
-    /// obstacles <c>Traps &gt; type</c> (their <see cref="PieceTreeItem.ShapeLabel"/>; ids on the type node).
+    /// The catalog's tree layout: <c>All &gt; family</c> (Straight, Curve, ..., Traps, Scenery), ids on the family node.
     /// Tiles placed vertical, upside-down or tilted are stage structures (bridge supports, walls, arches): they are
     /// filed under Structure unless their shape family is already Obstacle or Structure. Ids are unaffected.
     /// </summary>
     public static class PieceTreeLayout
     {
-        public const string Dot = " · ";
+        public const string AllName = "All";
 
-        private static readonly string[] UsageOrder = { PieceUsage.Road, PieceUsage.UpsideDown, PieceUsage.Vertical, PieceUsage.Other };
-
-        public static PieceTreeNode Build(IEnumerable<PieceTreeItem> items)
-        {
-            var list = items.Where(i => i != null && !string.IsNullOrEmpty(i.Id)).ToList();
-            // Code label per (tree family, code): the label with the most instances; ties -> ordinal smallest.
-            var codeLabel = list.Where(i => !i.IsScenery && i.Family != PieceFamilies.Traps)
-                .GroupBy(i => (TreeFamily(i), i.ShapeCode))
-                .ToDictionary(g => g.Key, g => g.GroupBy(i => i.ShapeLabel ?? "")
-                    .Select(lg => (label: lg.Key, n: lg.Sum(i => i.Instances)))
-                    .OrderByDescending(t => t.n).ThenBy(t => t.label, StringComparer.Ordinal).First().label);
-
-            var entries = new List<PieceTreeEntry>();
-            foreach (var i in list)
+        public static PieceTreeNode Build(IEnumerable<PieceTreeItem> items) =>
+            PieceTreeBuilder.Build(items.Where(i => i != null && !string.IsNullOrEmpty(i.Id)).Select(i =>
             {
                 string fam = TreeFamily(i);
                 string famKey = PieceFamilies.Rank(fam).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
-                if (fam == PieceFamilies.Traps)
-                {
-                    entries.Add(new PieceTreeEntry { PieceId = i.Id, Path = new[] { fam, i.ShapeLabel ?? "?" }, SortKeys = new[] { famKey, null } });
-                    continue;
-                }
-                if (i.IsScenery)
-                {
-                    entries.Add(new PieceTreeEntry
-                    {
-                        PieceId = i.Id,
-                        Path = new[] { fam, i.ShapeCode ?? "?", i.ShapeLabel ?? "?" },
-                        SortKeys = new[] { famKey, null, null },
-                    });
-                    continue;
-                }
-                string label = codeLabel[(fam, i.ShapeCode)];
-                string codeNode = string.IsNullOrEmpty(label) ? i.ShapeCode : i.ShapeCode + Dot + label;
-                string border = !string.IsNullOrEmpty(i.Mesh) && i.Mesh.StartsWith(i.ShapeCode ?? "", StringComparison.Ordinal)
-                    ? i.Mesh.Substring((i.ShapeCode ?? "").Length) : "";
-                string variant = (i.Usage ?? PieceUsage.Road) + (border.Length > 0 ? Dot + border : "") + Dot + i.ScaleKey;
-                if (!string.IsNullOrEmpty(i.ShapeLabel) && i.ShapeLabel != label) variant += Dot + i.ShapeLabel;
-                int u = Array.IndexOf(UsageOrder, i.Usage);
-                string variantKey = (u < 0 ? UsageOrder.Length : u) + "|" + variant;
-                entries.Add(new PieceTreeEntry
-                {
-                    PieceId = i.Id,
-                    Path = new[] { fam, codeNode, variant, (i.Level ?? "?") + LayoutSuffix(i.Id) },
-                    SortKeys = new[] { famKey, i.ShapeCode, variantKey, null },
-                });
-            }
-            return PieceTreeBuilder.Build(entries);
-        }
+                return new PieceTreeEntry { PieceId = i.Id, Path = new[] { AllName, fam }, SortKeys = new[] { null, famKey } };
+            }));
 
         /// <summary>Family node a piece is filed under (see the class summary).</summary>
         public static string TreeFamily(PieceTreeItem i)
@@ -196,13 +151,6 @@ namespace MapMaker.Format.Catalog
             if (i.IsScenery || fam == PieceFamilies.Traps || fam == PieceFamilies.Obstacle || fam == PieceFamilies.Structure) return fam;
             bool structural = i.Usage == PieceUsage.Vertical || i.Usage == PieceUsage.UpsideDown || i.Usage == PieceUsage.Other;
             return structural ? PieceFamilies.Structure : fam;
-        }
-
-        // "tile/.../Aqueduc~2" (a second nested-tile layout of the same mesh) -> " ~2".
-        private static string LayoutSuffix(string id)
-        {
-            int slash = id.LastIndexOf('/'), tilde = id.LastIndexOf('~');
-            return tilde > slash ? " " + id.Substring(tilde) : "";
         }
     }
 }
