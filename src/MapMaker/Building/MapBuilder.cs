@@ -52,6 +52,7 @@ namespace MapMaker.Building
             try { adapter?.Restore(); }
             catch (Exception e) { Plugin.Log.LogError($"Restoring host level failed: {e}"); }
             if (root) { root.SetActive(false); UObject.Destroy(root); }
+            SurfaceRegistry.Clear();
         }
 
         /// <summary>
@@ -62,6 +63,7 @@ namespace MapMaker.Building
         {
             LastAdapter = null;
             LastRoot = null;
+            SurfaceRegistry.Clear();
         }
 
         /// <summary>Builds on an already initialised level: also rebuilds the tile id lookup and calls RefreshScene.</summary>
@@ -96,6 +98,7 @@ namespace MapMaker.Building
                     throw new InvalidOperationException($"Map has {doc.Pieces.Count} pieces; the limit is {MapSerializer.MaxPieces}.");
 
                 CheckGameBuild(doc, report);
+                SurfaceRegistry.Sync(doc.Surfaces);
 
                 adapter.Capture();
                 adapter.HideHostTiles();
@@ -196,6 +199,7 @@ namespace MapMaker.Building
                 report.Warnings.Add("Build failed: " + e.Message);
                 report.Succeeded = false;
                 if (root != null) { root.SetActive(false); UObject.Destroy(root); }
+                SurfaceRegistry.Clear();
                 try
                 {
                     adapter.Restore();
@@ -252,14 +256,17 @@ namespace MapMaker.Building
             tile.AddToMaterialInstances(material);
         }
 
-        internal static Surface FindSurface(string name)
+        internal static Surface FindSurface(string name) =>
+            FindSurface(name, SurfaceManager.instance != null ? SurfaceManager.instance.surfaces : null);
+
+        /// <summary>The surface called <paramref name="name"/>, else the one called that plus "Surface", else null.</summary>
+        internal static Surface FindSurface(string name, IReadOnlyList<Surface> surfaces)
         {
-            var surfaces = SurfaceManager.instance != null ? SurfaceManager.instance.surfaces : null;
             if (surfaces == null) return null;
-            foreach (var s in surfaces)
-                if (s && (string.Equals(s.name, name, StringComparison.OrdinalIgnoreCase) ||
-                          string.Equals(s.name, name + "Surface", StringComparison.OrdinalIgnoreCase)))
-                    return s;
+            // Exact names first: a map may have both a "Road" and a "RoadSurface" preset.
+            foreach (string wanted in new[] { name, name + "Surface" })
+                foreach (var s in surfaces)
+                    if (s && string.Equals(s.name, wanted, StringComparison.OrdinalIgnoreCase)) return s;
             return null;
         }
 

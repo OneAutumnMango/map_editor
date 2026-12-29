@@ -608,7 +608,11 @@ namespace MapMaker.Editor
                 var built = MapBuilder.LastRoot;
                 var builtRoot = built ? built.transform : null;
                 bool sameSession = ReferenceEquals(Scene.Session, Session);
-                if (sameSession && Scene.Root && (Scene.Adopted ? Scene.Root == builtRoot : !built)) return; // unchanged
+                if (sameSession && Scene.Root && (Scene.Adopted ? Scene.Root == builtRoot : !built)) // unchanged
+                {
+                    Scene.SyncSurfaces(); // without a build the level start cleared the map's surfaces
+                    return;
+                }
 
                 // Not the editor's build and nothing to keep (editor closed, no unsaved edits): let the session go; the
                 // next open starts from whatever the level has now.

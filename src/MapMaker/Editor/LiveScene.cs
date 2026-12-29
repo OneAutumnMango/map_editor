@@ -81,6 +81,8 @@ namespace MapMaker.Editor
                 Adopted = false;
             }
 
+            SyncSurfaces();
+
             int spawned = 0, adopted = 0;
             for (int i = 0; i < _objects.Count; i++)
             {
@@ -115,6 +117,29 @@ namespace MapMaker.Editor
 
         // ------------------------------------------------------------ sync
 
+        /// <summary>
+        /// Brings the game's surface list in line with the document's presets and shows them on the pieces that use
+        /// them. Also needed when a level rebuild that left the live objects alone has cleared the list.
+        /// </summary>
+        internal void SyncSurfaces()
+        {
+            if (_session == null || !Root) return;
+            if (!Adopted && MapBuilder.LastRoot) return; // another map is built and being driven: the list is that map's
+            try
+            {
+                var doc = _session.Doc;
+                SurfaceRegistry.Sync(doc.Surfaces);
+                if (doc.Surfaces == null || doc.Surfaces.Count == 0) return;
+                for (int i = 0; i < _objects.Count && i < doc.Pieces.Count; i++)
+                {
+                    string name = doc.Pieces[i].Surface;
+                    if (_objects[i] && !string.IsNullOrEmpty(name) && SurfaceRegistry.IsCopy(MapBuilder.FindSurface(name)))
+                        ApplySurface(_objects[i], name);
+                }
+            }
+            catch (Exception e) { LogOnce("presets:" + e.Message, $"[Editor] surface presets not applied (logged once): {e.Message}"); }
+        }
+
         private void OnChanged(EditChange c)
         {
             try
@@ -145,6 +170,9 @@ namespace MapMaker.Editor
                         foreach (var go in _objects) DestroyPiece(go);
                         _objects.Clear();
                         for (int i = 0; i < doc.Pieces.Count; i++) _objects.Add(Spawn(i));
+                        break;
+                    case EditChangeKind.PresetsChanged:
+                        SyncSurfaces();
                         break;
                 }
                 if (_objects.Count != doc.Pieces.Count) // never expected; resync rather than drift
@@ -214,22 +242,19 @@ namespace MapMaker.Editor
             }
         }
 
-        // Visual-only surface: the material swap of MapBuilder.ApplySurface, without the tile bookkeeping.
+        // MapBuilder.ApplySurface without the tile bookkeeping. The surface is set as well as the material: a built
+        // piece can still be driven on, and must not keep a preset's copy that has been destroyed.
         private static void ApplySurface(GameObject go, string surfaceName)
         {
             try
             {
-                var surfaces = SurfaceManager.instance != null ? SurfaceManager.instance.surfaces : null;
-                Surface surface = null;
-                if (surfaces != null)
-                    foreach (var s in surfaces)
-                        if (s && (string.Equals(s.name, surfaceName, StringComparison.OrdinalIgnoreCase) ||
-                                  string.Equals(s.name, surfaceName + "Surface", StringComparison.OrdinalIgnoreCase)))
-                        { surface = s; break; }
+                var surface = MapBuilder.FindSurface(surfaceName);
                 var tile = go.GetComponent<LevelTileObject>();
                 if (tile == null || surface == null || surface.effects?.material == null) return;
                 var material = surface.effects.material; // shared: no instance to free
                 foreach (var info in tile.GetComponents<SurfaceInfo>())
+                {
+                    info.surface = surface;
                     foreach (var mr in info.GetComponents<MeshRenderer>())
                     {
                         var mats = mr.sharedMaterials;
@@ -237,6 +262,7 @@ namespace MapMaker.Editor
                             if (mats[m] != null && SurfaceManager.IsSwappableMaterial(mats[m])) mats[m] = material;
                         mr.sharedMaterials = mats;
                     }
+                }
             }
             catch (Exception e) { LogOnce("surface", $"[Editor] live surface swap failed (logged once): {e.Message}"); }
         }
