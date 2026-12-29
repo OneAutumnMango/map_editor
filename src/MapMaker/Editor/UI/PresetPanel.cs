@@ -40,7 +40,6 @@ namespace MapMaker.Editor.UI
             new Value { Label = "Friction", Max = 1, Get = p => p.Friction, Set = (p, v) => p.Friction = v, OfBase = s => s.friction },
             new Value { Label = "Grip", Max = 3, Get = p => p.Grip, Set = (p, v) => p.Grip = v, OfBase = s => s.stickyness },
             new Value { Label = "Drift friction", Max = 5, Get = p => p.DriftFriction, Set = (p, v) => p.DriftFriction = v, OfBase = s => s.driftFriction },
-            new Value { Label = "Bounce", Max = 1, Get = p => p.Bounce, Set = (p, v) => p.Bounce = v, OfBase = s => s.bouncyness },
             new Value { Label = "Magnet", Max = 3, Get = p => p.Magnet, Set = (p, v) => p.Magnet = v },
             new Value { Label = "Magnet grab", Min = 0.5f, Max = 5, Get = p => p.MagnetGrab, Set = (p, v) => p.MagnetGrab = v },
             new Value { Label = "Magnet release", Max = 1, Get = p => p.MagnetRelease, Set = (p, v) => p.MagnetRelease = v },
@@ -311,6 +310,9 @@ namespace MapMaker.Editor.UI
 
         private void OnBase(int i)
         {
+            // Logged while a report that picking a base does nothing is open.
+            Plugin.Log.LogInfo($"[Editor] surface base picked: {i} of {_bases.Count} ({(i >= 0 && i < _bases.Count ? _bases[i] : "?")}), " +
+                               $"draft {(_draft == null ? "missing" : _draft.Base)}; bases: {string.Join(", ", _bases)}");
             if (i >= 0 && i < _bases.Count) Change(p => p.Base = _bases[i]);
         }
 

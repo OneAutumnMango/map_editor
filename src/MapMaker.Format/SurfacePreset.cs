@@ -20,7 +20,6 @@ namespace MapMaker.Format
         public float? Friction { get; set; }
         public float? Grip { get; set; }
         public float? DriftFriction { get; set; }
-        public float? Bounce { get; set; }
 
         public float Magnet { get; set; }
         public float MagnetGrab { get; set; } = 1.5f;

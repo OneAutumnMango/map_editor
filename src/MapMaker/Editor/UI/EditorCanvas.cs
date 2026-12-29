@@ -89,12 +89,9 @@ namespace MapMaker.Editor.UI
                 else
                 {
                     Hide();
+                    _presets?.Close(); // F6 brings it back during a drive
+                    _hold.Release();
                     if (m == EditorMode.TestDrive) ShowDriveHints();
-                    else
-                    {
-                        _presets?.Close();
-                        _hold.Release();
-                    }
                 }
             }
             catch (Exception e)

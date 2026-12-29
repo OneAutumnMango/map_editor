@@ -117,7 +117,6 @@ namespace MapMaker.Format
                 s.Friction = Clamp(s.Friction, 0f, 1f);
                 s.Grip = Clamp(s.Grip, 0f, 3f);
                 s.DriftFriction = Clamp(s.DriftFriction, 0f, 5f);
-                s.Bounce = Clamp(s.Bounce, 0f, 1f);
                 s.Magnet = Clamp(s.Magnet, 0f, 3f);
                 s.MagnetGrab = Clamp(s.MagnetGrab, 0.5f, 5f);
                 s.MagnetRelease = Clamp(s.MagnetRelease, 0f, 1f);
@@ -175,7 +174,6 @@ namespace MapMaker.Format
                 CheckFinite(s.Friction, path + ".friction");
                 CheckFinite(s.Grip, path + ".grip");
                 CheckFinite(s.DriftFriction, path + ".driftFriction");
-                CheckFinite(s.Bounce, path + ".bounce");
                 CheckFinite(s.Magnet, path + ".magnet");
                 CheckFinite(s.MagnetGrab, path + ".magnetGrab");
                 CheckFinite(s.MagnetRelease, path + ".magnetRelease");

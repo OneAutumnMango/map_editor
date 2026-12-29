@@ -43,7 +43,6 @@ namespace MapMaker.Format.Tests
             Assert.Null(p.Friction);
             Assert.Null(p.Grip);
             Assert.Null(p.DriftFriction);
-            Assert.Null(p.Bounce);
         }
 
         [Fact]
@@ -52,7 +51,7 @@ namespace MapMaker.Format.Tests
             var src = new SurfacePreset
             {
                 Name = "Ice", Base = "Asphalt", Tint = "#00ffAA",
-                Acceleration = 2f, Friction = null, Grip = 0.5f, DriftFriction = 4f, Bounce = 0.75f,
+                Acceleration = 2f, Friction = null, Grip = 0.5f, DriftFriction = 4f,
                 Magnet = 2f, MagnetGrab = 3f, MagnetRelease = 0.5f,
             };
             var json = MapSerializer.Save(With(src));
@@ -60,8 +59,8 @@ namespace MapMaker.Format.Tests
 
             var p = Assert.Single(MapSerializer.Load(json).Surfaces);
             Assert.Equal(("Ice", "Asphalt", "#00ffAA"), (p.Name, p.Base, p.Tint));
-            Assert.Equal((2f, (float?)null, 0.5f, 4f, 0.75f),
-                (p.Acceleration.Value, p.Friction, p.Grip.Value, p.DriftFriction.Value, p.Bounce.Value));
+            Assert.Equal((2f, (float?)null, 0.5f, 4f),
+                (p.Acceleration.Value, p.Friction, p.Grip.Value, p.DriftFriction.Value));
             Assert.Equal((2f, 3f, 0.5f), (p.Magnet, p.MagnetGrab, p.MagnetRelease));
         }
 
@@ -133,21 +132,21 @@ namespace MapMaker.Format.Tests
         public void Out_of_range_values_are_clamped()
         {
             var high = Preset();
-            high.Acceleration = 9f; high.Friction = 5f; high.Grip = 9f; high.DriftFriction = 9f; high.Bounce = 9f;
+            high.Acceleration = 9f; high.Friction = 5f; high.Grip = 9f; high.DriftFriction = 9f;
             high.Magnet = 9f; high.MagnetGrab = 9f; high.MagnetRelease = 9f;
             var low = Preset("low");
-            low.Acceleration = -1f; low.Friction = -1f; low.Grip = -1f; low.DriftFriction = -1f; low.Bounce = -1f;
+            low.Acceleration = -1f; low.Friction = -1f; low.Grip = -1f; low.DriftFriction = -1f;
             low.Magnet = -1f; low.MagnetGrab = 0f; low.MagnetRelease = -1f;
 
             var s = MapSerializer.Load(MapSerializer.Save(With(high, low))).Surfaces;
 
-            Assert.Equal(new float?[] { 5f, 1f, 3f, 5f, 1f, 3f, 5f, 1f }, Values(s[0]));
-            Assert.Equal(new float?[] { 0f, 0f, 0f, 0f, 0f, 0f, 0.5f, 0f }, Values(s[1]));
+            Assert.Equal(new float?[] { 5f, 1f, 3f, 5f, 3f, 5f, 1f }, Values(s[0]));
+            Assert.Equal(new float?[] { 0f, 0f, 0f, 0f, 0f, 0.5f, 0f }, Values(s[1]));
         }
 
         private static float?[] Values(SurfacePreset p) => new[]
         {
-            p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Bounce, p.Magnet, p.MagnetGrab, p.MagnetRelease,
+            p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Magnet, p.MagnetGrab, p.MagnetRelease,
         };
 
         [Theory]
@@ -276,7 +275,6 @@ namespace MapMaker.Format.Tests
                 p => p.Friction = 0f,
                 p => p.Grip = 0f,
                 p => p.DriftFriction = 0f,
-                p => p.Bounce = 0f,
                 p => p.Magnet = 2f,
                 p => p.MagnetGrab = 2f,
                 p => p.MagnetRelease = 0.5f,

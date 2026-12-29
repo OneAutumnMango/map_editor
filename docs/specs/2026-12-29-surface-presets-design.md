@@ -23,7 +23,7 @@ Not included: a preset library shared across maps, magnet as a separate mod, cus
 | `name` | unique in the map; must not match a game surface name; `PieceRef.Surface` refers to it |
 | `base` | game surface that supplies look, sounds, car modifiers and unchanged values |
 | `tint` | colour applied to the copied material |
-| `acceleration`, `friction`, `grip`, `driftFriction`, `bounce` | map to `accelerationModifier`, `friction`, `stickyness`, `driftFriction`, `bouncyness`; omitted = the base value. Whether `bounce` has any effect is untested (no game code found that reads it) |
+| `acceleration`, `friction`, `grip`, `driftFriction` | map to `accelerationModifier`, `friction`, `stickyness`, `driftFriction`; omitted = the base value. `bounce` was removed: it had no effect in game |
 | `magnet` | pull strength, 0 = off, 1 = as strong as normal gravity |
 | `magnetGrab` | how far from a surface the pull still holds, in metres |
 | `magnetRelease` | how long the pull lasts after losing contact, in seconds |

@@ -139,7 +139,6 @@ namespace MapMaker.Building
             s.friction = p.Friction ?? from.friction;
             s.stickyness = p.Grip ?? from.stickyness;
             s.driftFriction = p.DriftFriction ?? from.driftFriction;
-            s.bouncyness = p.Bounce ?? from.bouncyness;
 
             var material = s.effects?.material;
             if (material == null || !ColorUtility.TryParseHtmlString(p.Tint, out var tint)) return;

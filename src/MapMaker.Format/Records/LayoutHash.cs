@@ -60,7 +60,7 @@ namespace MapMaker.Format.Records
         {
             s.Append('Q');
             Text(s, p.Base);
-            foreach (float? v in new[] { p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Bounce, p.Magnet, p.MagnetGrab, p.MagnetRelease })
+            foreach (float? v in new[] { p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Magnet, p.MagnetGrab, p.MagnetRelease })
                 Text(s, v.HasValue ? Thousandths(v.Value) : "");
             if (p.Magma) s.Append('M'); // only when set, so older presets keep their hash
         }

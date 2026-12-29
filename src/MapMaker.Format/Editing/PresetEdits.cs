@@ -170,7 +170,7 @@ namespace MapMaker.Format.Editing
         {
             var r = new ValidationResult();
             MapValidator.ValidateSurfaces(r, new List<SurfacePreset> { p });
-            var values = new[] { p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Bounce, p.Magnet, p.MagnetGrab, p.MagnetRelease };
+            var values = new[] { p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Magnet, p.MagnetGrab, p.MagnetRelease };
             return r.IsValid && values.All(v => !v.HasValue || !float.IsNaN(v.Value) && !float.IsInfinity(v.Value));
         }
     }
