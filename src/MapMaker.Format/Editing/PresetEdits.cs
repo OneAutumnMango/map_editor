@@ -76,6 +76,43 @@ namespace MapMaker.Format.Editing
             return set == null ? add : new Batch(new[] { add, set });
         }
 
+        /// <summary>
+        /// Appends copies of <paramref name="pieces"/>, moved by <paramref name="offset"/>, with only surfaces the map
+        /// can have: a held or copied piece may name a preset that was renamed, deleted or undone since. The built-in
+        /// Magnet is added to the map first when it is named and missing; any other unknown name becomes no surface and
+        /// is listed in <paramref name="missing"/>.
+        /// </summary>
+        public static IEditCommand Paste(MapDocument d, IEnumerable<PieceRef> pieces, Vec3 offset, Func<string, bool> isGameSurface,
+            out IReadOnlyList<string> missing)
+        {
+            if (d == null) throw new ArgumentNullException(nameof(d));
+            if (isGameSurface == null) throw new ArgumentNullException(nameof(isGameSurface));
+            var copies = (pieces ?? throw new ArgumentNullException(nameof(pieces))).Select(Copies.Of).ToList();
+            var unknown = new List<string>();
+            missing = unknown;
+            // Too many pieces: Paste does nothing, so no preset may be added either.
+            if (d.Pieces.Count + copies.Count > MapSerializer.MaxPieces) return new Paste(copies, offset);
+
+            var magnet = SurfacePreset.BuiltInMagnet();
+            IEditCommand add = null;
+            foreach (var p in copies)
+            {
+                if (string.IsNullOrEmpty(p.Surface)) continue;
+                var preset = d.FindSurface(p.Surface);
+                if (preset != null) { p.Surface = preset.Name; continue; }
+                if (isGameSurface(p.Surface)) continue;
+                if (string.Equals(p.Surface, magnet.Name, StringComparison.OrdinalIgnoreCase) && (add = add ?? Add(d, magnet)) != null)
+                {
+                    p.Surface = magnet.Name;
+                    continue;
+                }
+                if (!unknown.Contains(p.Surface, StringComparer.OrdinalIgnoreCase)) unknown.Add(p.Surface);
+                p.Surface = null;
+            }
+            var paste = new Paste(copies, offset);
+            return add == null ? (IEditCommand)paste : new Batch(new[] { add, paste });
+        }
+
         /// <summary><paramref name="wanted"/>, or it with the first free number from 2, cut to fit the name limit.</summary>
         public static string FreeName(MapDocument d, string wanted)
         {

@@ -230,6 +230,8 @@ namespace MapMaker.Editor
         private void FollowBuild(Transform builtRoot)
         {
             var settings = Placement != null ? CursorSettings.From(Placement) : null;
+            settings?.ForgetSurface();
+            _suspended?.ForgetSurface(); // rebuilt during a test drive
             var placement = Placement;
             Placement = null;
             Step("placement", () => placement?.Dispose());
@@ -461,9 +463,12 @@ namespace MapMaker.Editor
             private CursorSpeed _speed;
             private bool _gridOn, _angleOn, _deathPlane;
             private float _gridSize, _angleStep;
-            private (Vector3, string, bool) _held;
+            private (Vector3 Scale, string Surface, bool ExactRot) _held;
             public Quaternion Rotation;
             public Vector3 Pivot;
+
+            /// <summary>Another document is edited now: the held surface may be a preset of the old one.</summary>
+            public void ForgetSurface() => _held.Surface = null;
 
             public static CursorSettings From(PlacementCursor c) => c == null ? null : new CursorSettings
             {
@@ -559,6 +564,7 @@ namespace MapMaker.Editor
         {
             if (Mode != EditorMode.Editing) throw new InvalidOperationException("not editing");
             var settings = CursorSettings.From(Placement);
+            settings?.ForgetSurface();
             var placement = Placement;
             Placement = null;
             Step("placement", () => placement?.Dispose());

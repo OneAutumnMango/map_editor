@@ -186,7 +186,7 @@ namespace MapMaker.Patches
                 if (!Physics.Raycast(position, direction, out var hit, length, controller.floorLayerMask, QueryTriggerInteraction.Ignore))
                     return false;
                 var hitSurface = hit.collider.TryGetComponent<SurfaceInfo>(out var info) ? info.surface : null;
-                bool magnet = IsMagnet(SurfaceRegistry.PresetOf(hitSurface));
+                bool magnet = IsMagnet(hitSurface);
                 if (normal == null || magnet)
                 {
                     normal = hit.normal;
@@ -203,6 +203,8 @@ namespace MapMaker.Patches
             surface = found;
             return normal;
         }
+
+        internal static bool IsMagnet(Surface surface) => IsMagnet(SurfaceRegistry.PresetOf(surface));
 
         private static bool IsMagnet(SurfacePreset preset) => preset != null && preset.Magnet > 0;
 

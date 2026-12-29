@@ -31,6 +31,7 @@ namespace MapMaker.Editor
         private readonly GameRecap _recap = new GameRecap();
         private Vector3 _origin;      // where this drive began: R goes back here on a map with no Start marker
         private Quaternion _originRot;
+        private bool _originOnMagnet;
 
         public TestDrive(EditorController ctrl) { _ctrl = ctrl; }
 
@@ -65,14 +66,23 @@ namespace MapMaker.Editor
             // Where the car goes: the cursor (yaw only, a little above) or the Start marker.
             Vector3 pos;
             Quaternion rot;
+            bool onMagnet = false;
             var cursor = c.Placement;
             if (snap.Markers.Start == null) fromCursor = true;
             // From here: on whatever the screen centre looks at, facing the camera's way; the cursor if it sees nothing.
-            if (fromCursor && cursor != null && cursor.SightHit(out var hit, out var normal, out var look))
+            if (fromCursor && cursor != null && cursor.SightHit(out var hit, out var normal, out var look, out var surface))
             {
                 var fwd = Vector3.ProjectOnPlane(look, Vector3.up);
                 rot = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
                 pos = hit + normal * CursorLift; // off the face, so a wall hit does not put the car inside it
+                onMagnet = MagnetPatch.IsMagnet(surface); // asked before the build, which can replace the surfaces
+                if (onMagnet)
+                {
+                    rot = OnFace(look, normal);
+                    // The magnet is looked for no farther than the car's ground ray: halfway between that and touching.
+                    var car = c.Player.controller;
+                    pos = hit + normal * Mathf.Min(CursorLift, (car.SphereRadius + car.floorRaycastDistance) / 2f);
+                }
             }
             else if (fromCursor && cursor != null)
             {
@@ -97,7 +107,8 @@ namespace MapMaker.Editor
             MarkRunForbidden();
             _origin = pos;
             _originRot = rot;
-            PlaceCar(c.Player, pos, rot);
+            _originOnMagnet = onMagnet;
+            PlaceCar(c.Player, pos, rot, onMagnet);
             _recap.BeginCapture(c.Player);
             UI.Toast.Show($"Test drive from {(fromCursor ? "here" : "the start")}: press {Plugin.EditorTestDriveKey.Value} to return to the editor", 5);
             Plugin.Log.LogInfo($"[Editor] test drive of '{snap.Id}' ({snap.Pieces.Count} pieces) from {(fromCursor ? "the cursor" : "the start")} at {pos}");
@@ -256,7 +267,7 @@ namespace MapMaker.Editor
             Try("Timer.Reset", () => GameManager.instance.Timer.Reset());
             MarkRunForbidden();
             if (start != null) PlaceCar(c.Player, HostLevelAdapter.ToVec(start.Pos), HostLevelAdapter.ToQuat(start.Rot));
-            else PlaceCar(c.Player, _origin, _originRot);
+            else PlaceCar(c.Player, _origin, _originRot, _originOnMagnet);
             _recap.BeginCapture(c.Player); // forgets the aborted run
             UI.Toast.Show("Restarted at the start", 2);
         }
@@ -478,8 +489,17 @@ namespace MapMaker.Editor
             foreach (var o in Obstacles.ObstacleManager.CurrentObstacles) o.ToggleStaticState(isStatic: false);
         }
 
+        // Wheels on the face, looking the camera's way along it (up the face when the camera looks straight at it).
+        private static Quaternion OnFace(Vector3 look, Vector3 normal)
+        {
+            var fwd = Vector3.ProjectOnPlane(look, normal);
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.ProjectOnPlane(Vector3.up, normal);
+            if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.ProjectOnPlane(Vector3.forward, normal);
+            return Quaternion.LookRotation(fwd.normalized, normal);
+        }
+
         // GameManager.PlacePlayerAtSpawn's call (GameManager.cs:648-654) + Revive, as the spike's F5 probe did.
-        private static void PlaceCar(Player.PlayerData player, Vector3 pos, Quaternion rot)
+        private static void PlaceCar(Player.PlayerData player, Vector3 pos, Quaternion rot, bool onMagnet = false)
         {
             var car = player.controller;
             Try("Revive", car.Revive);
@@ -487,6 +507,8 @@ namespace MapMaker.Editor
             Try("AllowBoost", car.AllowBoost);
             car.jumpPhase = 0;
             Try("Teleport", () => car.Teleport(pos, rot, rot * Vector3.forward, Vector3.zero, Vector3.zero));
+            // Teleport sets only the car's forward: a magnet wall is found along the car's own down.
+            if (onMagnet) Try("car rotation", () => car.car.rotation = rot);
             Try("ResetInputsToPlayer", player.ResetInputsToPlayer);
             Try("ResetOrbitalInputs", CameraUtils.CameraManager.ResetOrbitalInputs);
         }

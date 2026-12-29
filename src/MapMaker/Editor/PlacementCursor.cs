@@ -613,8 +613,17 @@ namespace MapMaker.Editor
             var off = at - p0;
             Mode = CursorMode.Select; // drops a held item; the pasted pieces are selected
             int before = _s.Doc.Pieces.Count;
-            _s.Execute(new Paste(clip, new Vec3(off.x, off.y, off.z)));
+            AddWithKnownSurfaces(clip, off);
             AfterAdd(before, "pasted");
+        }
+
+        /// <summary>Adds held or copied pieces; a surface this map no longer has is dropped with a toast. False when one was.</summary>
+        private bool AddWithKnownSurfaces(IEnumerable<PieceRef> pieces, Vector3 off)
+        {
+            _s.Execute(PresetEdits.Paste(_s.Doc, pieces, new Vec3(off.x, off.y, off.z), SurfaceRegistry.IsGameSurfaceName, out var missing));
+            if (missing.Count == 0) return true;
+            UI.Toast.Show($"Placed without its surface: this map has no {string.Join(", ", missing.Select(n => $"'{n}'"))}", 4);
+            return false;
         }
 
         // Every selected piece, keeping their layout, one step to the camera's right (at least the selection's width).
@@ -1784,14 +1793,15 @@ namespace MapMaker.Editor
                 if (string.IsNullOrEmpty(_pieceId) || !_cat.TryGet(_pieceId, out _)) { Plugin.Log.LogWarning("[Editor] place: no current piece"); return; }
                 if (IsInvalid) { Plugin.Log.LogWarning("[Editor] place refused: below the death plane"); return; }
                 int before = _s.Doc.Pieces.Count;
-                _s.Execute(new AddPiece(new PieceRef
+                var piece = new PieceRef
                 {
                     Piece = _pieceId,
                     Pos = ToArr(_outPos),
                     Rot = ToArr(_outRot),
                     Scale = ToArr(_heldScale),
                     Surface = _heldSurface,
-                }, null));
+                };
+                if (!AddWithKnownSurfaces(new[] { piece }, Vector3.zero)) _heldSurface = null; // one toast, not one per piece
                 if (_s.Doc.Pieces.Count > before) _s.Repeats.Add(_s.Doc.Pieces[before], _s.Doc.Pieces);
                 AfterAdd(before, $"placed {_pieceId} at {HostLevelAdapter.V(_outPos)}:", select: false);
                 return;
@@ -1831,17 +1841,20 @@ namespace MapMaker.Editor
 
         private Camera ViewCamera => _cam != null && _cam.Camera ? _cam.Camera : Camera.main;
 
-        /// <summary>What the line of sight through the screen centre hits, and the way the camera looks.</summary>
-        public bool SightHit(out Vector3 point, out Vector3 normal, out Vector3 forward)
+        /// <summary>What the line of sight through the screen centre hits, its road surface (null when it has none), and the way the camera looks.</summary>
+        public bool SightHit(out Vector3 point, out Vector3 normal, out Vector3 forward, out World.Surface surface)
         {
             point = normal = forward = default;
+            surface = null;
+            Collider collider = null;
             var cam = ViewCamera;
             if (!cam) return false;
             var ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             float nearest = float.MaxValue;
             foreach (var h in Physics.RaycastAll(ray, Picker.MaxDistance, Picker.PickMask, QueryTriggerInteraction.Ignore))
-                if (h.distance < nearest && !Picker.IsGhostCar(h.collider)) { nearest = h.distance; point = h.point; normal = h.normal; }
+                if (h.distance < nearest && !Picker.IsGhostCar(h.collider)) { nearest = h.distance; point = h.point; normal = h.normal; collider = h.collider; }
             forward = cam.transform.forward;
+            if (collider && collider.TryGetComponent<World.SurfaceInfo>(out var info)) surface = info.surface;
             return nearest < float.MaxValue;
         }
 

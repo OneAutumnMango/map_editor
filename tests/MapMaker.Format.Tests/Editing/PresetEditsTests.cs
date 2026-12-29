@@ -175,6 +175,61 @@ namespace MapMaker.Format.Tests.Editing
             Assert.Null(PresetEdits.Assign(s.Doc, new[] { 0 }, "Glue"));
         }
 
+        private static IEditCommand Paste(EditSession s, out IReadOnlyList<string> missing, params string[] surfaces) =>
+            PresetEdits.Paste(s.Doc, surfaces.Select(n => new PieceRef { Piece = "obstacle/d", Surface = n }), new Vec3(1f, 2f, 3f),
+                name => name == "Ice", out missing);
+
+        [Fact]
+        public void Paste_keeps_known_surfaces_and_drops_unknown_ones()
+        {
+            var s = Session(Preset("Glue"));
+            var source = new PieceRef { Piece = "obstacle/d", Surface = "Gone" };
+            Run(s, PresetEdits.Paste(s.Doc, new[] { source }, new Vec3(1f, 2f, 3f), _ => false, out var missing));
+            Assert.Equal(new[] { "Gone" }, missing);
+            Assert.Null(s.Doc.Pieces[3].Surface);
+            Assert.Equal(new[] { 1f, 2f, 3f }, s.Doc.Pieces[3].Pos);
+            Assert.Equal("Gone", source.Surface); // the clipboard's own piece is not changed
+
+            _now = 10;
+            Run(s, Paste(s, out missing, null, "", "Ice", "glue", "Gone", "GONE", "Lost"));
+            Assert.Equal(new[] { "Gone", "Lost" }, missing);
+            Assert.Equal(new[] { null, "", "Ice", "Glue", null, null, null }, OnPieces(s).Skip(4));
+            Assert.Equal("Glue", Names(s));
+        }
+
+        [Fact]
+        public void Paste_adds_a_missing_Magnet_once_in_the_same_undo_step()
+        {
+            var s = Session();
+            Run(s, Paste(s, out var missing, "Magnet", "magnet"));
+            Assert.Empty(missing);
+            Assert.Equal("Magnet", Names(s));
+            Assert.Equal(new[] { "Magnet", "Magnet" }, OnPieces(s).Skip(3));
+            s.Undo();
+            Assert.Empty(s.Doc.Surfaces);
+            Assert.Equal(3, s.Doc.Pieces.Count);
+            Assert.False(s.Undo());
+        }
+
+        [Fact]
+        public void Paste_drops_Magnet_when_the_map_has_no_room_for_a_preset()
+        {
+            var s = Session(Enumerable.Range(0, SurfacePreset.MaxPerMap).Select(i => Preset("p" + i)).ToArray());
+            Run(s, Paste(s, out var missing, "Magnet"));
+            Assert.Equal(new[] { "Magnet" }, missing);
+            Assert.Null(s.Doc.Pieces[3].Surface);
+        }
+
+        [Fact]
+        public void Paste_into_a_full_map_adds_no_preset()
+        {
+            var s = Session();
+            while (s.Doc.Pieces.Count < MapSerializer.MaxPieces) s.Doc.Pieces.Add(new PieceRef { Piece = "obstacle/a" });
+            s.Execute(Paste(s, out _, "Magnet"));
+            Assert.Empty(s.Doc.Surfaces);
+            Assert.False(s.Dirty);
+        }
+
         [Fact]
         public void Changes_in_one_gesture_undo_as_one_step()
         {
