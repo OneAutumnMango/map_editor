@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.1
+
+- Editor: middle click a block to take it into your hand (dragging still orbits).
+- Editor: scale a block before placing it, with B or in the Holding panel.
+- Test drive: magma immunity (P).
+- A surface chosen for a piece now covers its borders too.
+- The built-in Magnet surface defaults to strength 1.5.
+
 ## 0.9.0
 
 ### New: the surface editor
