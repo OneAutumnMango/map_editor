@@ -183,14 +183,14 @@ Reset_clears_everything_including_the_jump_block
 
 **Does NOT cover:** camera behaviour upside down; ghost cars (they replay positions).
 
-- [ ] **Step 1: Implement**, one `MagnetState` per `SphereCarController` (`ConditionalWeakTable`):
+- [x] **Step 1: Implement**, one `MagnetState` per `SphereCarController` (`ConditionalWeakTable`):
   - Prefix `SphereCarController.Simulate(float delta)`: find the contact. While active, first ray from `sphereRigidbody.position` along `-Normal`, length `MagnetGrab`; otherwise, or on a miss, rays along `-car.up` then `Vector3.down`, length `floorRaycastDistance`. Use `floorLayerMask` and ignore triggers. Preset = `PresetOf(SurfaceInfo.surface)`. Call `Step`. `Reset` first if the sphere moved more than 5 m since the last tick (restart, respawn).
   - Postfix `Simulate`: while active with a magnet hit, set `FloorNormal` and `CurrentSurface` to that hit (both through `AccessTools.PropertySetter`), so a floor below a wall does not win.
   - Postfix `PerformJump(Vector3, Vector3)`: `Jumped()`.
   - Prefix `GravityShapeRigidbody.ApplyGravity`, `ref Vector3 ____gravity`: if that body is `sphereGravityShapeRigidbody` of an active car, `____gravity = -Normal * Strength * ____gravity.magnitude`.
-- [ ] **Step 2:** Run both build commands → `0 Error(s)`.
+- [x] **Step 2:** Run both build commands → `0 Error(s)`.
 - [ ] **Step 3: In game**, with a hand-written `Magnet` preset on flat road, a wall ride and a loop: the car drives up the wall and stays; jumping leaves it; Restart on the wall returns to Start and falls normally; other roads feel unchanged. Record what jitters.
-- [ ] **Step 4: Commit** `git commit -m "Magnet surfaces"` (after `git add`)
+- [x] **Step 4: Commit** `git commit -m "Magnet surfaces"` (after `git add`)
 
 ### Task 6: Preset panel
 
