@@ -54,7 +54,7 @@
 
 **Does NOT cover:** whether `Base` or `Name` exist among game surfaces (Task 4; this library has no game list).
 
-- [ ] **Step 1: Write failing tests** (`m` = a valid `MapDocument` from the existing test helpers):
+- [x] **Step 1: Write failing tests** (`m` = a valid `MapDocument` from the existing test helpers):
 
 ```csharp
 Round_trip_keeps_every_field            // omitted Friction stays null and is absent from the JSON
@@ -73,13 +73,13 @@ Hash_ignores_name_tint_and_unused_presets    // rename preset and the pieces' Su
 
 For the literal in `Hash_of_map_without_presets_is_unchanged`, run that test against untouched `LayoutHash` first and paste the value.
 
-- [ ] **Step 2:** Run `dotnet test tests/MapMaker.Format.Tests --filter SurfacePreset`. Expected: FAIL (type `SurfacePreset` missing).
+- [x] **Step 2:** Run `dotnet test tests/MapMaker.Format.Tests --filter SurfacePreset`. Expected: FAIL (type `SurfacePreset` missing).
 
-- [ ] **Step 3: Implement.** `MapSerializer`: `SupportedFormatVersion = 2`; `Save` writes version 2 when `Surfaces.Count > 0`, else 1, without mutating anything but `doc.FormatVersion`; add `MapDocument.ShouldSerializeSurfaces()`; `Normalize` fills a null list and clamps; `Validate` rejects null entries and non-finite values. Name, base, tint (`#RRGGBB`) and count checks go in `MapValidator` with paths `surfaces[i].<field>`. In `LayoutHash`, a piece whose `Surface` names a preset appends `'Q'`, `Base`, then each physics value (an omitted one as an empty string) in place of `Text(s, p.Surface)`.
+- [x] **Step 3: Implement.** `MapSerializer`: `SupportedFormatVersion = 2`; `Save` writes version 2 when `Surfaces.Count > 0`, else 1, without mutating anything but `doc.FormatVersion`; add `MapDocument.ShouldSerializeSurfaces()`; `Normalize` fills a null list and clamps; `Validate` rejects null entries and non-finite values. Name, base, tint (`#RRGGBB`) and count checks go in `MapValidator` with paths `surfaces[i].<field>`. In `LayoutHash`, a piece whose `Surface` names a preset appends `'Q'`, `Base`, then each physics value (an omitted one as an empty string) in place of `Text(s, p.Surface)`.
 
-- [ ] **Step 4:** Run `dotnet test tests/MapMaker.Format.Tests`. Expected: PASS.
+- [x] **Step 4:** Run `dotnet test tests/MapMaker.Format.Tests`. Expected: PASS.
 
-- [ ] **Step 5: Commit** `git add docs src tests && git commit -m "Map format: surface presets"`
+- [x] **Step 5: Commit** `git add docs src tests && git commit -m "Map format: surface presets"`
 
 ### Task 2: Preset edit commands
 
