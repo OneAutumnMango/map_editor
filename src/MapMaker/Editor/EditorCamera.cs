@@ -162,7 +162,7 @@ namespace MapMaker.Editor
 
         private void SetDistance(float d)
         {
-            d = Mathf.Clamp(d, 2f, 600f);
+            d = Mathf.Clamp(d, 2f, 300f);
             if (_free) { _distance = d; return; }
             var body = ActiveBody();
             if (body) body.m_CameraDistance = d;
