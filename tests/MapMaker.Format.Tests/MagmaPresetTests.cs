@@ -52,7 +52,9 @@ namespace MapMaker.Format.Tests
         [Fact]
         public void Locked_tick_saves_and_changes_the_hash()
         {
-            var s = new EditSession(Doc());
+            var doc = Doc();
+            doc.Surfaces[0].Locked = false; // the built-in magnet starts locked
+            var s = new EditSession(doc);
             string before = LayoutHash.Of(s.Doc);
             Assert.Null(JObject.Parse(MapSerializer.Save(s.Doc))["surfaces"][0]["locked"]);
 

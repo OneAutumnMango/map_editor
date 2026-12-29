@@ -40,6 +40,6 @@ namespace MapMaker.Format
         public SurfacePreset Clone() => (SurfacePreset)MemberwiseClone();
 
         public static SurfacePreset BuiltInMagnet() =>
-            new SurfacePreset { Name = "Magnet", Base = "Asphalt", Tint = "#B040FF", Magnet = 1.5f };
+            new SurfacePreset { Name = "Magnet", Base = "Asphalt", Tint = "#B040FF", Magnet = 1.5f, Locked = true };
     }
 }
