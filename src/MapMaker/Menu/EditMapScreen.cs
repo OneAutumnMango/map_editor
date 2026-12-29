@@ -495,6 +495,8 @@ namespace MapMaker.Menu
         internal static bool CancelRename()
         {
             if (!_renameField) return false;
+            // The menu binds Backspace to cancel too; while a name is typed it only deletes a letter.
+            if (UnityEngine.InputSystem.Keyboard.current?.backspaceKey.isPressed == true) return true;
             Object.Destroy(_renameField.gameObject);
             _renameField = null;
             _renameOver = false;
