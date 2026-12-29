@@ -344,6 +344,14 @@ namespace MapMaker.Editor.UI
                 else if (img.name == "Handle") img.color = Accent;
             }
             StyleDropdown(dd);
+            // The default caption is 13 px shorter than the box: in a 30 px one the line does not fit, and an ellipsis
+            // overflow then draws nothing.
+            if (dd.captionText)
+            {
+                var caption = dd.captionText.rectTransform;
+                caption.offsetMin = new Vector2(caption.offsetMin.x, 0);
+                caption.offsetMax = new Vector2(caption.offsetMax.x, 0);
+            }
             if (onChanged != null) dd.onValueChanged.AddListener(i => Safe("dropdown " + name, () => onChanged(i)));
             return dd;
         }

@@ -142,6 +142,8 @@ namespace MapMaker.Building
 
             var material = s.effects?.material;
             if (material == null || !ColorUtility.TryParseHtmlString(p.Tint, out var tint)) return;
+            // Some materials (magma's) have no colour to set: the copy then gets another surface's material.
+            if (!CanTint(material)) material = Borrow(s, game) ?? material;
             bool tinted = false;
             foreach (var property in TintProperties)
             {
@@ -151,6 +153,21 @@ namespace MapMaker.Building
                 tinted = true;
             }
             if (!tinted) LogOnce("tint:" + from.name, $"Surface '{from.name}' cannot be tinted: its material has no {string.Join(" or ", TintProperties)}");
+        }
+
+        private static bool CanTint(Material material) => TintProperties.Any(material.HasProperty);
+
+        /// <summary>Gives the copy a tintable game material, asphalt's first; null when the game has none.</summary>
+        private static Material Borrow(Surface copy, List<Surface> game)
+        {
+            var from = new[] { MapBuilder.FindSurface("Asphalt", game) }.Concat(game)
+                .Select(g => g ? g.effects?.material : null)
+                .FirstOrDefault(m => m != null && CanTint(m));
+            if (from == null) return null;
+            UObject.Destroy(copy.effects.material); // the copy's own, see Copy
+            copy.effects.material = UObject.Instantiate(from);
+            copy.effects.material.name = from.name; // IsSwappableMaterial goes by name
+            return copy.effects.material;
         }
 
         // Magma is the game's own magma: its car modifiers (the kill timer and countdown), and the same set of the

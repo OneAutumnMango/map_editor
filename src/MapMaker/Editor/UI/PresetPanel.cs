@@ -310,9 +310,6 @@ namespace MapMaker.Editor.UI
 
         private void OnBase(int i)
         {
-            // Logged while a report that picking a base does nothing is open.
-            Plugin.Log.LogInfo($"[Editor] surface base picked: {i} of {_bases.Count} ({(i >= 0 && i < _bases.Count ? _bases[i] : "?")}), " +
-                               $"draft {(_draft == null ? "missing" : _draft.Base)}; bases: {string.Join(", ", _bases)}");
             if (i >= 0 && i < _bases.Count) Change(p => p.Base = _bases[i]);
         }
 
