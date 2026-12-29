@@ -206,13 +206,13 @@ Reset_clears_everything_including_the_jump_block
 
 **Does NOT cover:** presets shared between maps.
 
-- [ ] **Step 1: Surface dropdown.** `InspectorPanel.LoadSurfaces` lists game surfaces (skip `IsCopy`), then the map's presets, then `Magnet` if the map has none; reload on `PresetsChanged` and map change. Choosing a preset executes `PresetEdits.Assign`.
-- [ ] **Step 2: `UiKit.Slider(Transform parent, string label, float min, float max, Action<float> onChanged, Action onBegin, Action onEnd)`** returning the Unity `Slider`, styled like the other controls, with the value shown beside it.
-- [ ] **Step 3: `PresetPanel`.** Opened by a `Surfaces` button in the inspector and by `Plugin.PresetPanelKey` (config `Editor/PresetPanelKey`, default F6). Contents: preset dropdown; `New`, `Duplicate`, `Delete`; name field; base dropdown (game surfaces); tint as six colour buttons; sliders for the eight values with the ranges in Global Constraints (an omitted value shows the base's and stays omitted until moved); `Reset to default` (only for `Magnet`: restores `BuiltInMagnet()`). Each change executes `PresetEdits.Change` (a slider drag is one gesture) then `SurfaceRegistry.Sync`. `Delete` of a used preset asks for a second click. A name matching a game surface is refused with a toast.
-- [ ] **Step 4: Test drive.** The panel stays available (`ShowDriveHints` must not hide it). Opening it shows and unlocks the cursor; closing restores both. It refuses to open while `GhostRecords.Validating`, and Validate closes it. Add `F6 Surfaces` to the hints row.
-- [ ] **Step 5:** Run both build commands → `0 Error(s)`; `dotnet test tests/MapMaker.Format.Tests` → PASS.
+- [x] **Step 1: Surface dropdown.** `InspectorPanel.LoadSurfaces` lists game surfaces (skip `IsCopy`), then the map's presets, then `Magnet` if the map has none; reload on `PresetsChanged` and map change. Choosing a preset executes `PresetEdits.Assign`.
+- [x] **Step 2: `UiKit.Slider(Transform parent, string label, float min, float max, Action<float> onChanged, Action onBegin, Action onEnd)`** returning the Unity `Slider`, styled like the other controls, with the value shown beside it.
+- [x] **Step 3: `PresetPanel`.** Opened by a `Surfaces` button in the inspector and by `Plugin.PresetPanelKey` (config `Editor/PresetPanelKey`, default F6). Contents: preset dropdown; `New`, `Duplicate`, `Delete`; name field; base dropdown (game surfaces); tint as six colour buttons; sliders for the eight values with the ranges in Global Constraints (an omitted value shows the base's and stays omitted until moved); `Reset to default` (only for `Magnet`: restores `BuiltInMagnet()`). Each change executes `PresetEdits.Change` (a slider drag is one gesture) then `SurfaceRegistry.Sync`. `Delete` of a used preset asks for a second click. A name matching a game surface is refused with a toast.
+- [x] **Step 4: Test drive.** The panel stays available (`ShowDriveHints` must not hide it). Opening it shows and unlocks the cursor; closing restores both. It refuses to open while `GhostRecords.Validating`, and Validate closes it. Add `F6 Surfaces` to the hints row.
+- [x] **Step 5:** Run both build commands → `0 Error(s)`; `dotnet test tests/MapMaker.Format.Tests` → PASS.
 - [ ] **Step 6: In game.** Place Magnet on a wall, press F5, F6, drag magnet and release time: the car reacts without restarting. Save, reload, values persist. Undo restores them. A preset named `Ice` is refused.
-- [ ] **Step 7: Commit** `git commit -m "Surface preset panel"` (after `git add`)
+- [x] **Step 7: Commit** `git commit -m "Surface preset panel"` (after `git add`)
 
 ## After the tasks
 
