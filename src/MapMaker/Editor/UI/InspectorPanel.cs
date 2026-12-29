@@ -32,6 +32,7 @@ namespace MapMaker.Editor.UI
         private readonly GameObject _body;
         private readonly TextMeshProUGUI _title, _id;
         private readonly GameObject _panel;
+        private readonly RectTransform _root, _rect;
         private readonly TMP_InputField[] _pos = new TMP_InputField[3], _rot = new TMP_InputField[3], _scale = new TMP_InputField[3];
         private readonly TMP_Dropdown _surface;
         private readonly List<string> _surfaceNames = new List<string>(); // index 0 = default (null)
@@ -63,8 +64,10 @@ namespace MapMaker.Editor.UI
         public InspectorPanel(RectTransform root)
         {
             var bg = UiKit.Panel(root, "InspectorPanel", UiKit.PanelColor);
-            UiKit.Anchor(bg.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1),
-                         new Vector2(-8, -(MapPanel.Height + 16)), new Vector2(Width, 0));
+            _root = root;
+            _rect = bg.rectTransform;
+            UiKit.Anchor(_rect, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), Home, new Vector2(Width, 0));
+            Place(Home + new Vector2(Plugin.InspectorX.Value, Plugin.InspectorY.Value));
             _panel = bg.gameObject;
             UiKit.Column(bg.gameObject, 6, 10);
             bg.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -72,6 +75,15 @@ namespace MapMaker.Editor.UI
             _title = UiKit.Text(bg.transform, "SELECTION", 20, TextAlignmentOptions.MidlineLeft, UiKit.Accent);
             _title.fontStyle = FontStyles.Bold;
             UiKit.Size(_title.gameObject, -1, 26);
+            _title.raycastTarget = true; // the panel is dragged by it
+            var drag = _title.gameObject.AddComponent<PanelDrag>();
+            drag.Moved = delta => Place(_rect.anchoredPosition + delta);
+            drag.Dropped = () =>
+            {
+                var moved = _rect.anchoredPosition - Home;
+                Plugin.InspectorX.Value = moved.x;
+                Plugin.InspectorY.Value = moved.y;
+            };
             _body = UiKit.Rect(bg.transform, "Body").gameObject;
             UiKit.Column(_body, 6, 0);
             _id = UiKit.Text(_body.transform, "", 15, TextAlignmentOptions.TopLeft, UiKit.DimText);
@@ -94,6 +106,17 @@ namespace MapMaker.Editor.UI
             _deleteButton = del.gameObject;
             _body.SetActive(false);
             _panel.SetActive(false); // only up while there is something to show
+        }
+
+        private static Vector2 Home => new Vector2(-8, -(MapPanel.Height + 16));
+
+        // Anchored top right. The title must stay on screen, also after a change of window size.
+        private void Place(Vector2 at)
+        {
+            var screen = _root.rect.size;
+            if (screen.x > Width && screen.y > 40)
+                at = new Vector2(Mathf.Clamp(at.x, Width - screen.x, 0), Mathf.Clamp(at.y, 40 - screen.y, 0));
+            _rect.anchoredPosition = at;
         }
 
         // One width for every label column: the widest of the labels in the UI font.
@@ -143,6 +166,7 @@ namespace MapMaker.Editor.UI
             _shownIndex = -2;
             _listedDoc = null;
             _surfaceNames.Clear();
+            Place(_rect.anchoredPosition); // the canvas has its size by now
             Tick(ctrl);
         }
 
@@ -606,5 +630,22 @@ namespace MapMaker.Editor.UI
 
         private static string DefaultSurface(string pieceId) =>
             PieceCatalog.Instance.TryGet(pieceId, out var t) && t?.Info != null ? t.Info.DefaultSurface : null;
+    }
+
+    /// <summary>Reports drags on this element, in canvas units.</summary>
+    public sealed class PanelDrag : MonoBehaviour, IDragHandler, IEndDragHandler
+    {
+        public Action<Vector2> Moved;
+        public Action Dropped;
+
+        public void OnDrag(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left) return;
+            var canvas = GetComponentInParent<Canvas>();
+            float scale = canvas && canvas.scaleFactor > 0 ? canvas.scaleFactor : 1;
+            UiKit.Safe("panel drag", () => Moved?.Invoke(e.delta / scale));
+        }
+
+        public void OnEndDrag(PointerEventData e) => UiKit.Safe("panel drop", () => Dropped?.Invoke());
     }
 }

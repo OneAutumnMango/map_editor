@@ -31,6 +31,8 @@ namespace MapMaker
         public static ConfigEntry<string> PaletteFavourites;
         public static ConfigEntry<string> PaletteRecent;
         public static ConfigEntry<float> SnapRange;
+        public static ConfigEntry<float> InspectorX;
+        public static ConfigEntry<float> InspectorY;
         public static ConfigEntry<bool> TestDriveInfiniteJumps;
         public static ConfigEntry<bool> TestDriveInfiniteDashes;
 
@@ -54,6 +56,8 @@ namespace MapMaker
             PresetPanelKey = Config.Bind("Editor", "PresetPanelKey", new KeyboardShortcut(KeyCode.F6),
                 "In the editor and while test driving: opens and closes the Surfaces panel, where the map's own surfaces are made and tuned.");
 
+            InspectorX = Config.Bind("Editor", "SelectionPanelX", 0f, "How far the Selection panel was dragged sideways.");
+            InspectorY = Config.Bind("Editor", "SelectionPanelY", 0f, "How far the Selection panel was dragged up or down.");
             SnapRange = Config.Bind("Editor", "SnapRange", 10f,
                 new ConfigDescription("Snaps (G anchor snap, Shift surface snap) only join something within this many metres of the piece; farther away the piece doesn't snap.",
                     new AcceptableValueRange<float>(1f, 100f)));
