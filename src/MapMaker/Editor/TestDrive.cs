@@ -276,7 +276,7 @@ namespace MapMaker.Editor
         public void Stop()
         {
             if (_ctrl.Mode != EditorMode.TestDrive) return;
-            bool cancelled = GhostRecords.AwaitingAuthorRun;
+            bool cancelled = GhostRecords.NothingValidated;
             GhostRecords.CancelValidation();
             _recap.EndCapture(_ctrl.Player);
             Try("close the results", CloseResults);

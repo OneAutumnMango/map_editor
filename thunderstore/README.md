@@ -163,7 +163,7 @@ A custom map has its own records, and a run on it never reads or writes the stoc
 
 The **author time** is the time to beat: its ghost races you. Only **Validate** sets it; Time Trial runs and test drives never change it. **Reset time** in the Map panel (press twice, on a saved map) deletes it and its ghost.
 
-Validating again keeps the faster time. Save the map in your own maps folder (with Start and Finish), then press Validate in the Map panel: the round restarts with a full countdown, without infinite jumps or dashes. Finish to save the time and the author ghost, or press F5 to cancel. The ghost file sits next to the map file, so share both. Edit Map shows the author time and medal times, and a Time Trial finish on a validated map shows the medal earned:
+Every round you finish while validating counts, and the fastest time is kept, also when you validate again. Save the map in your own maps folder (with Start and Finish), then press Validate in the Map panel: the round restarts with a full countdown, without infinite jumps or dashes. Finish to save the time and the author ghost, or press F5 to cancel. The ghost file sits next to the map file, so share both. Edit Map shows the author time and medal times, and a Time Trial finish on a validated map shows the medal earned:
 
 | Medal | Time to beat or equal |
 |---|---|

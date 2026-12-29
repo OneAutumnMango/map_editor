@@ -44,23 +44,26 @@ namespace MapMaker.Patches
             _loaded = null; // the next countdown reloads, also for a second validation of the same layout
         }
 
-        // The author ghost is written but its run is still on screen (results panel).
-        private static bool _authorRunOnScreen;
+        // A run finished since validation began.
+        private static bool _authorRunDone;
 
         /// <summary>The ghost files changed: the next countdown reads them again.</summary>
         internal static void Reload() => _loaded = null;
 
-        /// <summary>The next finished run is the author run.</summary>
+        /// <summary>Every finished run counts as an author run until the validation is left.</summary>
         internal static bool AwaitingAuthorRun => _onFinished != null;
 
-        /// <summary>An author run is awaited or not yet left: no cheats, restarts or forbidding.</summary>
-        internal static bool Validating => AwaitingAuthorRun || _authorRunOnScreen;
+        /// <summary>Validating: no cheats, restarts or forbidding.</summary>
+        internal static bool Validating => AwaitingAuthorRun;
+
+        /// <summary>Validating and no run finished yet: leaving now loses nothing but the attempt.</summary>
+        internal static bool NothingValidated => Validating && !_authorRunDone;
 
         public static void CancelValidation()
         {
             _authorFile = _authorLayout = null;
             _onFinished = null;
-            _authorRunOnScreen = false;
+            _authorRunDone = false;
         }
 
         /// <summary>The document being driven, or null when no map is built (stock behaviour).</summary>
@@ -124,8 +127,7 @@ namespace MapMaker.Patches
                 // A validation slower than the author run still validates, but replaces nothing.
                 if (onFinished != null && !AuthorRun.Beats(doc, ms))
                 {
-                    CancelValidation();
-                    _authorRunOnScreen = true;
+                    _authorRunDone = true;
                     Finish(onFinished, ms);
                     return notSaved;
                 }
@@ -136,8 +138,8 @@ namespace MapMaker.Patches
                 Plugin.Log.LogInfo($"[Records] saved {path} ({ghost.finishTime} ms)");
                 if (onFinished != null)
                 {
-                    CancelValidation();
-                    _authorRunOnScreen = true;
+                    _authorRunDone = true;
+                    _loaded = null; // the next round races the new author ghost, and any time reaches Save
                     Finish(onFinished, ms);
                 }
                 return (true, ghost, path);
@@ -265,7 +267,6 @@ namespace MapMaker.Patches
                 if (state != GameManager.GameState.RaceCountdown ||
                     (lastState != GameManager.GameState.WaitingForPlayerToBeReady && lastState != GameManager.GameState.ResetPlayers))
                     return;
-                _authorRunOnScreen = false; // the next round starts: the author run is left
                 try
                 {
                     if (Key(Driven()) == _loaded) return;
