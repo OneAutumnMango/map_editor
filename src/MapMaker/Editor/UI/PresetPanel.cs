@@ -48,7 +48,7 @@ namespace MapMaker.Editor.UI
         private readonly GameObject _panel, _body;
         private readonly TMP_Dropdown _preset, _base;
         private readonly TMP_InputField _name;
-        private readonly Button _duplicate, _delete, _reset;
+        private readonly Button _duplicate, _delete, _magma, _reset;
         private readonly GameObject[] _tintMarks = new GameObject[Tints.Length];
 
         private readonly List<string> _entries = new List<string>(); // null: nothing chosen
@@ -109,6 +109,7 @@ namespace MapMaker.Editor.UI
             foreach (var value in _values)
                 value.Slider = UiKit.Slider(_body.transform, value.Label, value.Min, value.Max,
                     v => Change(p => value.Set(p, v)), BeginGesture, EndGesture);
+            _magma = UiKit.Button(_body.transform, "Magma [  ]", () => Change(p => p.Magma = !p.Magma));
             _reset = UiKit.Button(_body.transform, "Reset to default", ResetToDefault);
             _panel.SetActive(false);
         }
@@ -183,6 +184,9 @@ namespace MapMaker.Editor.UI
                 var own = value.Get(p);
                 UiKit.SetSlider(value.Slider, own ?? (from ? value.OfBase(from) : value.Min), inherited: !own.HasValue);
             }
+            var magma = _magma.GetComponentInChildren<TextMeshProUGUI>();
+            string tick = p.Magma ? "Magma [x]" : "Magma [  ]";
+            if (magma.text != tick) { magma.text = tick; UiKit.SetOn(_magma, p.Magma); }
             bool magnet = Same(p.Name, MagnetName);
             if (_reset.gameObject.activeSelf != magnet) _reset.gameObject.SetActive(magnet);
         }

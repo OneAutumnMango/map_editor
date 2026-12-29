@@ -244,28 +244,6 @@ namespace MapMaker.Format.Editing
         }
     }
 
-    public sealed class SetLava : IEditCommand
-    {
-        private readonly int _index;
-        private readonly bool _before, _after;
-
-        public SetLava(int index, bool before, bool after)
-        {
-            _index = index;
-            _before = before;
-            _after = after;
-        }
-
-        public void Do(MapDocument d, List<EditChange> ch) => Apply(d, _after, ch);
-        public void Undo(MapDocument d, List<EditChange> ch) => Apply(d, _before, ch);
-
-        private void Apply(MapDocument d, bool lava, List<EditChange> ch)
-        {
-            d.Pieces[_index].Lava = lava;
-            ch.Add(new EditChange(EditChangeKind.Updated, _index));
-        }
-    }
-
     /// <summary>Sets a piece's scale (the inspector's scale fields).</summary>
     public sealed class SetScale : IEditCommand
     {
@@ -504,7 +482,6 @@ namespace MapMaker.Format.Editing
             Rot = Of(p.Rot),
             Scale = Of(p.Scale),
             Surface = p.Surface,
-            Lava = p.Lava,
         };
 
         public static List<SurfacePreset> Of(IReadOnlyList<SurfacePreset> presets) => presets.Select(p => p.Clone()).ToList();

@@ -28,7 +28,6 @@ namespace MapMaker.Format.Records
                 var preset = d.FindSurface(p.Surface);
                 if (preset == null) Text(s, p.Surface);
                 else Preset(s, preset);
-                if (p.Lava) s.Append('L'); // only when set, so older maps keep their hash
             }
             Marker(s, 'S', d.Markers.Start);
             Marker(s, 'F', d.Markers.Finish);
@@ -63,6 +62,7 @@ namespace MapMaker.Format.Records
             Text(s, p.Base);
             foreach (float? v in new[] { p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Bounce, p.Magnet, p.MagnetGrab, p.MagnetRelease })
                 Text(s, v.HasValue ? Thousandths(v.Value) : "");
+            if (p.Magma) s.Append('M'); // only when set, so older presets keep their hash
         }
 
         private static void Marker(StringBuilder s, char tag, Pose pose)

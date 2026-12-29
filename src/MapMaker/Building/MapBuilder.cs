@@ -98,7 +98,7 @@ namespace MapMaker.Building
                     throw new InvalidOperationException($"Map has {doc.Pieces.Count} pieces; the limit is {MapSerializer.MaxPieces}.");
 
                 CheckGameBuild(doc, report);
-                SurfaceRegistry.Sync(doc.Surfaces, doc.HasLava);
+                SurfaceRegistry.Sync(doc.Surfaces);
 
                 adapter.Capture();
                 adapter.HideHostTiles();
@@ -155,8 +155,8 @@ namespace MapMaker.Building
 
                     string surface = !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : info.DefaultSurface;
                     // An obstacle proxy has no tile: ObstacleSpawner applies its surface to the real obstacle.
-                    if ((!string.IsNullOrEmpty(surface) || piece.Lava) && !ObstacleCatalog.TryGetDescription(info.Id, out _))
-                        ApplySurface(rootTile, surface, piece.Lava, i, report);
+                    if (!string.IsNullOrEmpty(surface) && !ObstacleCatalog.TryGetDescription(info.Id, out _))
+                        ApplySurface(rootTile, surface, i, report);
 
                     var b = WorldBounds(go);
                     if (b.HasValue) lowest = lowest.HasValue ? Mathf.Min(lowest.Value, b.Value.min.y) : b.Value.min.y;
@@ -225,10 +225,9 @@ namespace MapMaker.Building
         }
 
         // Same steps as LevelManager.SwapSurfaceLocal (private), applied to the piece's root tile.
-        private static void ApplySurface(LevelTileObject tile, string surfaceName, bool lava, int index, BuildReport report)
+        private static void ApplySurface(LevelTileObject tile, string surfaceName, int index, BuildReport report)
         {
-            var surface = string.IsNullOrEmpty(surfaceName) ? OwnSurface(tile) : FindSurface(surfaceName);
-            if (lava) surface = SurfaceRegistry.LavaOf(surface);
+            var surface = FindSurface(surfaceName);
             if (tile == null || surface == null || surface.effects?.material == null)
             {
                 string w = $"Piece [{index}]: surface '{surfaceName}' " + (tile == null ? "ignored (piece has no tile)" : "not found; keeping the piece's own");
@@ -260,12 +259,6 @@ namespace MapMaker.Building
             foreach (Transform child in tile.transform)
                 if (child.name.StartsWith("RoadCombined_", StringComparison.Ordinal))
                     foreach (var copyInfo in child.GetComponents<SurfaceInfo>()) copyInfo.surface = surface;
-        }
-
-        internal static Surface OwnSurface(LevelTileObject tile)
-        {
-            var info = tile ? tile.GetComponent<SurfaceInfo>() : null;
-            return info && info.surface ? info.surface : SurfaceManager.DefaultSurface;
         }
 
         internal static Surface FindSurface(string name) =>

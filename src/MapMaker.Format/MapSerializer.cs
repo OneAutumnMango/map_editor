@@ -99,7 +99,7 @@ namespace MapMaker.Format
         {
             if (doc == null) throw new ArgumentNullException(nameof(doc));
             // The lowest version that can hold the map, so older builds still open maps without presets.
-            doc.FormatVersion = doc.ShouldSerializeSurfaces() || doc.HasLava ? 2 : 1;
+            doc.FormatVersion = doc.ShouldSerializeSurfaces() ? 2 : 1;
             return JsonConvert.SerializeObject(doc, CreateSettings());
         }
 

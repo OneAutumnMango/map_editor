@@ -71,8 +71,8 @@ At most 32 presets per map. Numbers must be finite and are clamped to fixed rang
 - **Loops and wall transitions.** The game's floor check tries straight down first and reaches 1 m, so the car may jitter or detach. Camera and steering upside down are untested. Because magnet is now built with the editor rather than prototyped first, a failure here is found later; presets still ship without it.
 - **Round modifiers** that the game adds to a base surface do not apply to presets built on it.
 
-## Lava pieces (added 2026-12-29)
+## Magma (added 2026-12-29)
 
-A track piece has an **Is Lava** tick (`PieceRef.Lava`). Its surface (own, chosen or preset) is replaced at load by a copy that also carries the game's magma kill modifier, so the time and on-screen countdown are the game's. The copy is tinted red. Lava counts in the layout hash and needs format version 2. Not offered for obstacles.
+A surface preset has a **Magma** tick (`SurfacePreset.Magma`): its copy takes the game Magma surface's car modifiers, so the kill timer and countdown are the game's. Driving between magma surfaces keeps one countdown running (`MagmaCarryOverPatch`). The tick counts in the layout hash. Tint is the preset's own.
 
-To test in game: the countdown appears and kills; leaving the piece cancels and hides it; death in a test drive behaves; a lava Ice piece still handles like ice; moving between lava pieces of different surfaces restarts the countdown.
+To test in game: the countdown appears and kills; leaving cancels it; magma to a magma preset and back keeps counting; death in a test drive behaves.

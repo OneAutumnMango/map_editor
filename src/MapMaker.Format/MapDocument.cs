@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace MapMaker.Format
 {
-    /// <summary>In-memory form of a <c>*.ssmap.json</c> file (formatVersion 1, or 2 with surface presets or lava pieces).</summary>
+    /// <summary>In-memory form of a <c>*.ssmap.json</c> file (formatVersion 1, or 2 with surface presets).</summary>
     public class MapDocument
     {
         public int FormatVersion { get; set; } = 1;
@@ -44,10 +44,6 @@ namespace MapMaker.Format
         }
 
         // Json.NET convention: keeps maps without presets as they were.
-        /// <summary>True when any piece is lava.</summary>
-        [Newtonsoft.Json.JsonIgnore]
-        public bool HasLava => Pieces != null && Pieces.Exists(p => p != null && p.Lava);
-
         public bool ShouldSerializeSurfaces() => Surfaces != null && Surfaces.Count > 0;
     }
 
@@ -63,9 +59,6 @@ namespace MapMaker.Format
         public float[] Scale { get; set; } = new float[] { 1f, 1f, 1f };
         /// <summary>Optional Surface asset name; null means the piece's own.</summary>
         public string Surface { get; set; }
-        /// <summary>Staying on the piece kills, with the game's own magma timer and countdown.</summary>
-        public bool Lava { get; set; }
-        public bool ShouldSerializeLava() => Lava;
     }
 
     public class Pose

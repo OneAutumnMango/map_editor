@@ -26,6 +26,10 @@ namespace MapMaker.Format
         public float MagnetGrab { get; set; } = 1.5f;
         public float MagnetRelease { get; set; } = 0.25f;
 
+        /// <summary>Kills like the game's magma, with its timer and countdown.</summary>
+        public bool Magma { get; set; }
+        public bool ShouldSerializeMagma() => Magma;
+
         // The layout hash copies Base once per piece, so it must stay short.
         internal static bool IsBaseTooLongOrControl(string value) =>
             value != null && (value.Length > MaxBaseLength || value.Any(char.IsControl));
