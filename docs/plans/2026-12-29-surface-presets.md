@@ -101,7 +101,7 @@ For the literal in `Hash_of_map_without_presets_is_unchanged`, run that test aga
 
 **Does NOT cover:** name clashes with game surfaces (the editor panel checks those).
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```csharp
 Add_then_undo_leaves_no_preset
@@ -114,10 +114,10 @@ History_does_not_share_preset_objects         // mutate the passed object after 
 FreeName_numbers_from_2
 ```
 
-- [ ] **Step 2:** `dotnet test tests/MapMaker.Format.Tests --filter PresetEdits` → FAIL.
-- [ ] **Step 3: Implement.** `SetSurfacePresets` stores clones and reports `PresetsChanged`. Rename and Delete are a `Batch` of it plus `SetSurface`. `EditSession.TryMerge` merges two `SetSurfacePresets` with the same name sequence (absorb `after`).
-- [ ] **Step 4:** `dotnet test tests/MapMaker.Format.Tests` → PASS.
-- [ ] **Step 5: Commit** `git commit -am "Editor commands for surface presets"` (after `git add` of the new files)
+- [x] **Step 2:** `dotnet test tests/MapMaker.Format.Tests --filter PresetEdits` → FAIL.
+- [x] **Step 3: Implement.** `SetSurfacePresets` stores clones and reports `PresetsChanged`. Rename and Delete are a `Batch` of it plus `SetSurface`. `EditSession.TryMerge` merges two `SetSurfacePresets` with the same name sequence (absorb `after`).
+- [x] **Step 4:** `dotnet test tests/MapMaker.Format.Tests` → PASS.
+- [x] **Step 5: Commit** `git commit -am "Editor commands for surface presets"` (after `git add` of the new files)
 
 ### Task 3: Magnet state
 
