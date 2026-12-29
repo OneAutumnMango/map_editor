@@ -118,17 +118,19 @@ namespace MapMaker.Editor
         // ------------------------------------------------------------ sync
 
         /// <summary>
-        /// Brings the game's surface list in line with the document's presets and shows them on the pieces that use
+        /// Brings the game's surface list in line with the document's presets and gives them to the pieces that use
         /// them. Also needed when a level rebuild that left the live objects alone has cleared the list.
         /// </summary>
-        internal void SyncSurfaces()
+        /// <param name="always">False: only when a copy was created, replaced or removed. New values reach the
+        /// pieces by themselves, and a slider drag changes them many times a second.</param>
+        internal void SyncSurfaces(bool always = true)
         {
             if (_session == null || !Root) return;
             if (!Adopted && MapBuilder.LastRoot) return; // another map is built and being driven: the list is that map's
             try
             {
                 var doc = _session.Doc;
-                SurfaceRegistry.Sync(doc.Surfaces);
+                if (!SurfaceRegistry.Sync(doc.Surfaces) && !always) return;
                 if (doc.Surfaces == null || doc.Surfaces.Count == 0) return;
                 for (int i = 0; i < _objects.Count && i < doc.Pieces.Count; i++)
                 {
@@ -137,7 +139,11 @@ namespace MapMaker.Editor
                         ApplySurface(_objects[i], name);
                 }
             }
-            catch (Exception e) { LogOnce("presets:" + e.Message, $"[Editor] surface presets not applied (logged once): {e.Message}"); }
+            catch (Exception e)
+            {
+                LogOnce("presets:" + e.Message, $"[Editor] surface presets not applied (logged once): {e.Message}");
+                UI.Toast.Show($"Surface presets not applied: {e.Message}", 6);
+            }
         }
 
         private void OnChanged(EditChange c)
@@ -172,7 +178,7 @@ namespace MapMaker.Editor
                         for (int i = 0; i < doc.Pieces.Count; i++) _objects.Add(Spawn(i));
                         break;
                     case EditChangeKind.PresetsChanged:
-                        SyncSurfaces();
+                        SyncSurfaces(always: false);
                         break;
                 }
                 if (_objects.Count != doc.Pieces.Count) // never expected; resync rather than drift
@@ -263,6 +269,7 @@ namespace MapMaker.Editor
                         mr.sharedMaterials = mats;
                     }
                 }
+                MapBuilder.SetRoadCombinedSurface(tile, surface);
             }
             catch (Exception e) { LogOnce("surface", $"[Editor] live surface swap failed (logged once): {e.Message}"); }
         }

@@ -31,13 +31,15 @@ namespace MapMaker.Building
         /// <summary>
         /// Makes the copies match <paramref name="presets"/>. A preset that keeps its name and base keeps its object,
         /// so new values apply at once to whatever already uses it. Changes nothing when it throws.
+        /// True when a copy was created, replaced or removed, so pieces must be given their surface again.
         /// </summary>
-        public static void Sync(IReadOnlyList<SurfacePreset> presets)
+        public static bool Sync(IReadOnlyList<SurfacePreset> presets)
         {
             if (presets == null || presets.Count == 0)
             {
+                bool any = _entries.Count > 0;
                 Clear();
-                return;
+                return any;
             }
             var sm = SurfaceManager.instance;
             if (!sm || sm.surfaces == null) throw new InvalidOperationException("the game's surface list is not loaded");
@@ -66,8 +68,14 @@ namespace MapMaker.Building
             }
             _entries = wanted;
             sm.surfaces = game.Concat(wanted.Select(e => e.Copy)).ToArray();
+            bool changed = wanted.Any(e => !old.Exists(o => ReferenceEquals(o.Copy, e.Copy)));
             foreach (var o in old)
-                if (!IsCopy(o.Copy)) Remove(o.Copy);
+            {
+                if (IsCopy(o.Copy)) continue;
+                Remove(o.Copy);
+                changed = true;
+            }
+            return changed;
         }
 
         /// <summary>Takes the copies out of the game's list and destroys them.</summary>
