@@ -89,6 +89,9 @@ namespace MapMaker.Building
             foreach (var e in old) Remove(e.Copy);
         }
 
+        /// <summary>True when the current map has no presets in the game.</summary>
+        public static bool IsEmpty => _entries.Count == 0;
+
         /// <summary>The preset <paramref name="s"/> was made from, or null for a game surface.</summary>
         public static SurfacePreset PresetOf(Surface s) => Find(s)?.Preset;
 
