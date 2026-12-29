@@ -78,3 +78,5 @@ A surface preset has a **Magma** tick (`SurfacePreset.Magma`): its copy takes th
 To test in game: the countdown appears and kills; leaving cancels it; magma to a magma preset and back keeps counting; death in a test drive behaves.
 
 Surface editor edits are a draft until **Save** (one undo step); New, Duplicate and Delete act at once. Death and the finish drop the car back to the default surface so magma applies again.
+
+A surface based on Magma is not tinted: its material has no colour property, so it keeps the lava look.
