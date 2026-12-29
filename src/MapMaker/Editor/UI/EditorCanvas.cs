@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MapMaker.Catalog;
+using MapMaker.Patches;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.InputSystem.Utilities;
 using UnityEngine.UI;
 
 namespace MapMaker.Editor.UI
@@ -13,8 +16,8 @@ namespace MapMaker.Editor.UI
     /// <summary>
     /// The editor's Screen Space Overlay canvas (sorted above the game HUD) and its panels: palette (left),
     /// inspector (right), map panel (top), hints row (bottom). Shown while the editor is in
-    /// <see cref="EditorMode.Editing"/>, hidden otherwise (a test drive keeps the hints row); built on the first show
-    /// and kept afterwards.
+    /// <see cref="EditorMode.Editing"/>, hidden otherwise (a test drive keeps the hints row and the surface preset
+    /// panel); built on the first show and kept afterwards.
     /// <para>
     /// Uses the game's <see cref="EventSystem"/> when one is active with a working
     /// <see cref="InputSystemUIInputModule"/>; otherwise its own (Input System module, default actions).
@@ -40,6 +43,8 @@ namespace MapMaker.Editor.UI
         private PalettePanel _palette;
         private InspectorPanel _inspector;
         private HintsRow _hints;
+        private PresetPanel _presets;
+        private readonly DriveHold _hold = new DriveHold();
         private GameObject _selectedSince;
         private int _selectedFrames;
         private readonly List<RaycastResult> _hits = new List<RaycastResult>();
@@ -69,6 +74,7 @@ namespace MapMaker.Editor.UI
         {
             if (_ctrl) _ctrl.ModeChanged -= OnModeChanged;
             _hud.Restore();
+            _hold.Release();
             if (_root) Destroy(_root);
             if (_ownEventSystem) Destroy(_ownEventSystem);
             _palette?.Dispose();
@@ -84,6 +90,11 @@ namespace MapMaker.Editor.UI
                 {
                     Hide();
                     if (m == EditorMode.TestDrive) ShowDriveHints();
+                    else
+                    {
+                        _presets?.Close();
+                        _hold.Release();
+                    }
                 }
             }
             catch (Exception e)
@@ -125,12 +136,13 @@ namespace MapMaker.Editor.UI
 
         private readonly List<GameObject> _offForDrive = new List<GameObject>();
 
-        // The canvas comes back with only the hints row on it; the game HUD stays restored.
+        // The canvas comes back with only the hints row on it, and the preset panel if it is open; the game HUD stays
+        // restored.
         private void ShowDriveHints()
         {
             if (!_built) return;
             foreach (Transform child in _rootRect)
-                if (child.gameObject != _hints.Panel && child.gameObject.activeSelf)
+                if (child.gameObject != _hints.Panel && child.gameObject != _presets.Panel && child.gameObject.activeSelf)
                 {
                     child.gameObject.SetActive(false);
                     _offForDrive.Add(child.gameObject);
@@ -157,8 +169,32 @@ namespace MapMaker.Editor.UI
             _palette = new PalettePanel(_rootRect);
             _inspector = new InspectorPanel(_rootRect);
             _hints = new HintsRow(_rootRect);
+            _presets = new PresetPanel(_rootRect);
             _built = true;
             Plugin.Log.LogInfo($"[Editor] UI built (font '{(UiKit.Font ? UiKit.Font.name : "none")}', {PieceCatalog.Instance.Count} pieces in the palette)");
+        }
+
+        // ------------------------------------------------------------ surface presets
+
+        /// <summary>Opens or closes the surface preset panel, while editing or test driving.</summary>
+        public void TogglePresets()
+        {
+            if (!_built || !_ctrl || _ctrl.Mode == EditorMode.Off) return;
+            if (_presets.IsOpen)
+            {
+                _presets.Close();
+                if (_ctrl.Mode == EditorMode.TestDrive) _hold.Release();
+            }
+            else if (GhostRecords.Validating) Toast.Show("Surfaces are locked while validating");
+            else _presets.Open(_ctrl);
+        }
+
+        /// <summary>The test drive is ending: the cursor and input go back as the game had them. The panel stays open.</summary>
+        internal void ReleaseDrive() => _hold.Release();
+
+        private void PresetKey()
+        {
+            if (!_ctrl.Input.UiHasTextFocus && !Menus.SettingsMenu.IsOpen && MapMaker.Input.Keys.WasPressed(Plugin.PresetPanelKey.Value)) TogglePresets();
         }
 
         // ------------------------------------------------------------ box select
@@ -261,13 +297,20 @@ namespace MapMaker.Editor.UI
 
         // ------------------------------------------------------------ frame
 
-        // The strip's buttons need an EventSystem only while the game shows the cursor.
+        // The strip's buttons need an EventSystem only while the game shows the cursor; the preset panel always does (the
+        // game hides the cursor again and again, and an EventSystem that is switched off drops a slider drag).
         private void DriveTick()
         {
             try
             {
-                if (Cursor.visible && !Menus.SettingsMenu.IsOpen) EnsureEventSystem();
+                PresetKey();
+                if (_presets.IsOpen && GhostRecords.Validating) _presets.Close();
+                if ((Cursor.visible || _presets.IsOpen) && !Menus.SettingsMenu.IsOpen) EnsureEventSystem();
                 else if (_ownEventSystem && _ownEventSystem.activeSelf) _ownEventSystem.SetActive(false);
+                TextFocusAndSelection();
+                _presets.Tick(_ctrl);
+                if (_presets.IsOpen) _hold.Tick(_ctrl.Player ? _ctrl.Player.inputs : null, _ctrl.Input.UiHasTextFocus);
+                else _hold.Release();
                 _hints.DriveTick();
             }
             catch (Exception e) { UiKit.LogOnce("driveTick", $"[Editor] test-drive strip frame failed (logged once): {e}"); }
@@ -282,6 +325,7 @@ namespace MapMaker.Editor.UI
                 EnsureEventSystem();
                 _hud.Tick();
                 TextFocusAndSelection();
+                PresetKey();
                 var input = _ctrl.Input;
                 if (input.ToggleHints) _hints.Toggle();
                 if (input.TogglePalette) _palette.ToggleCollapsed();
@@ -289,6 +333,7 @@ namespace MapMaker.Editor.UI
                 _hints.Tick();
                 _palette.Tick(_ctrl);
                 _inspector.Tick(_ctrl);
+                _presets.Tick(_ctrl);
             }
             catch (Exception e)
             {
@@ -299,10 +344,11 @@ namespace MapMaker.Editor.UI
         private void LateUpdate()
         {
             if (Visible) _hud.LateTick();
+            _hold.LateTick();
         }
 
-        // Step 6: a focused TMP field suppresses every editor and game action. Buttons and closed dropdowns are
-        // deselected (Enter would click them again, W/A/S/D would navigate); an unfocused field is deselected after
+        // Step 6: a focused TMP field suppresses every editor and game action. Buttons, sliders and closed dropdowns are
+        // deselected (Enter would click them again, W/A/S/D would navigate or move the slider); an unfocused field is deselected after
         // a few frames (Enter would re-open it), which leaves time for a click to focus it.
         private void TextFocusAndSelection()
         {
@@ -331,7 +377,7 @@ namespace MapMaker.Editor.UI
                     _selectAllPending = null;
                 }
                 _focused = focus ? field : null;
-                bool drop = (sel.GetComponent<Button>() && !sel.GetComponentInParent<TMP_Dropdown>()) ||
+                bool drop = sel.GetComponent<Slider>() || (sel.GetComponent<Button>() && !sel.GetComponentInParent<TMP_Dropdown>()) ||
                             (dd && !dd.IsExpanded && _selectedFrames > 1) ||
                             (field && !field.isFocused && _selectedFrames > 3);
                 if (drop) { es.SetSelectedGameObject(null); _selectedSince = null; }
@@ -342,6 +388,87 @@ namespace MapMaker.Editor.UI
             // press, which would also drop, deselect or place.
             _ctrl.Input.UiHasTextFocus = focus || _hadTextFocus;
             _hadTextFocus = focus;
+        }
+    }
+
+    /// <summary>
+    /// The preset panel open during a test drive: the cursor is shown, and the mouse belongs to the panel (a click is
+    /// also Jump or Boost, and moving it turns the camera). Keyboard and gamepad keep driving, except while a text field
+    /// is being typed in.
+    /// </summary>
+    internal sealed class DriveHold
+    {
+        private bool _held, _typing, _prevVisible;
+        private CursorLockMode _prevLock;
+        private PlayerInput _inputs;
+        private InputActionMap _map;
+        private InputDevice[] _devices; // what the driving controls still listen to
+
+        /// <summary>Every test-drive frame while the panel is open.</summary>
+        public void Tick(PlayerInput inputs, bool typing)
+        {
+            if (!inputs) { Release(); return; }
+            if (_held && inputs != _inputs) Release();
+            if (!_held)
+            {
+                _held = true;
+                _prevVisible = Cursor.visible;
+                _prevLock = Cursor.lockState;
+                _inputs = inputs;
+                _map = inputs.actions.FindActionMap("Player");
+            }
+            // Again when the player's devices change: the game switches between keyboard and gamepad by itself.
+            IEnumerable<InputDevice> all = inputs.devices.Count > 0 ? inputs.devices : InputSystem.devices;
+            var devices = all.Where(d => !(d is Mouse)).ToArray();
+            if (_map != null && (_devices == null || !devices.SequenceEqual(_devices)))
+            {
+                _devices = devices;
+                Listen(new ReadOnlyArray<InputDevice>(devices));
+            }
+            if (typing == _typing) return;
+            _typing = typing;
+            if (typing) inputs.DeactivateInput(); else inputs.ActivateInput();
+        }
+
+        /// <summary>The game hides the cursor many times a second: show it again.</summary>
+        public void LateTick()
+        {
+            if (!_held) return;
+            if (!Cursor.visible) Cursor.visible = true;
+            if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
+        }
+
+        public void Release()
+        {
+            if (!_held) return;
+            _held = false;
+            if (!Menus.SettingsMenu.IsOpen) // it needs the cursor, and hides it when it closes
+            {
+                Cursor.visible = _prevVisible;
+                Cursor.lockState = _prevLock;
+            }
+            try
+            {
+                if (_inputs)
+                {
+                    if (_devices != null) Listen(null);
+                    if (_typing) _inputs.ActivateInput();
+                }
+            }
+            catch (Exception e) { Plugin.Log.LogError($"[Editor] giving the driving controls back failed: {e}"); }
+            _inputs = null;
+            _map = null;
+            _devices = null;
+            _typing = false;
+        }
+
+        // Null: the player's own devices again. Off and on, so that nothing held on a dropped device stays pressed.
+        private void Listen(ReadOnlyArray<InputDevice>? devices)
+        {
+            bool on = _map.enabled;
+            if (on) _map.Disable();
+            _map.devices = devices;
+            if (on) _map.Enable();
         }
     }
 

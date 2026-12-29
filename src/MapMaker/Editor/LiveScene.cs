@@ -25,6 +25,7 @@ namespace MapMaker.Editor
         private readonly List<GameObject> _objects = new List<GameObject>();
         private readonly Dictionary<GameObject, string> _surfaces = new Dictionary<GameObject, string>(); // last applied
         private EditSession _session;
+        private string _surfaceError; // the failure last shown; null after a sync that worked
         private IPieceCatalog _catalog;
         private static readonly HashSet<string> Logged = new HashSet<string>();
 
@@ -130,18 +131,21 @@ namespace MapMaker.Editor
             try
             {
                 var doc = _session.Doc;
-                if (!SurfaceRegistry.Sync(doc.Surfaces) && !always) return;
-                if (doc.Surfaces == null || doc.Surfaces.Count == 0) return;
-                for (int i = 0; i < _objects.Count && i < doc.Pieces.Count; i++)
-                {
-                    string name = doc.Pieces[i].Surface;
-                    if (_objects[i] && !string.IsNullOrEmpty(name) && SurfaceRegistry.IsCopy(MapBuilder.FindSurface(name)))
-                        ApplySurface(_objects[i], name);
-                }
+                bool apply = SurfaceRegistry.Sync(doc.Surfaces) || always;
+                if (apply && doc.Surfaces != null && doc.Surfaces.Count > 0)
+                    for (int i = 0; i < _objects.Count && i < doc.Pieces.Count; i++)
+                    {
+                        string name = doc.Pieces[i].Surface;
+                        if (_objects[i] && !string.IsNullOrEmpty(name) && SurfaceRegistry.IsCopy(MapBuilder.FindSurface(name)))
+                            ApplySurface(_objects[i], name);
+                    }
+                _surfaceError = null;
             }
             catch (Exception e)
             {
                 LogOnce("presets:" + e.Message, $"[Editor] surface presets not applied (logged once): {e.Message}");
+                if (e.Message == _surfaceError) return; // a slider drag would repeat it many times a second
+                _surfaceError = e.Message;
                 UI.Toast.Show($"Surface presets not applied: {e.Message}", 6);
             }
         }

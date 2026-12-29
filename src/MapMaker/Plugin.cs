@@ -23,6 +23,7 @@ namespace MapMaker
 
         public static ConfigEntry<KeyboardShortcut> ListMapsKey;
         public static ConfigEntry<KeyboardShortcut> EditorTestDriveKey;
+        public static ConfigEntry<KeyboardShortcut> PresetPanelKey;
         public static ConfigEntry<bool> DebugSnapLog;
         public static ConfigEntry<int> PaletteColumns;
         public static ConfigEntry<int> PaletteScrollSpeed;
@@ -50,6 +51,8 @@ namespace MapMaker
                 "Reloads this config file, rescans the map folders and logs every map found as: id | name | host | file.");
             EditorTestDriveKey = Config.Bind("Editor", "TestDriveKey", new KeyboardShortcut(KeyCode.F5),
                 "In the editor: test drive the map from the cursor (the Test drive button starts from the Start marker). While test driving, this key returns to the editor.");
+            PresetPanelKey = Config.Bind("Editor", "PresetPanelKey", new KeyboardShortcut(KeyCode.F6),
+                "In the editor and while test driving: opens and closes the Surfaces panel, where the map's own surfaces are made and tuned.");
 
             SnapRange = Config.Bind("Editor", "SnapRange", 10f,
                 new ConfigDescription("Snaps (G anchor snap, Shift surface snap) only join something within this many metres of the piece; farther away the piece doesn't snap.",

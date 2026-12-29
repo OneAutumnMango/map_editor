@@ -112,7 +112,8 @@ namespace MapMaker.Building
             return null;
         }
 
-        private static List<Surface> GameSurfaces()
+        /// <summary>The game's own surfaces, without the copies; empty while none are loaded.</summary>
+        public static List<Surface> GameSurfaces()
         {
             var sm = SurfaceManager.instance;
             return sm && sm.surfaces != null ? sm.surfaces.Where(s => !IsCopy(s)).ToList() : new List<Surface>();

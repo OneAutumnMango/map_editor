@@ -5,6 +5,7 @@ using Game;
 using TMPro;
 using UI.Inputs;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using UObject = UnityEngine.Object;
@@ -239,6 +240,62 @@ namespace MapMaker.Editor.UI
         {
             if (!f || f.isFocused) return;
             if (f.text != text) f.SetTextWithoutNotify(text ?? "");
+        }
+
+        /// <summary>
+        /// A label, a slider and its value, as one row. <paramref name="onChanged"/> gets the value in steps of 0.01.
+        /// <paramref name="onBegin"/> comes before the first change of a press or drag, <paramref name="onEnd"/> after
+        /// the last one (also when the slider is hidden during it).
+        /// </summary>
+        public static Slider Slider(Transform parent, string label, float min, float max, Action<float> onChanged, Action onBegin, Action onEnd)
+        {
+            var row = Row(parent, "Slider " + label, 26, 8).transform;
+            var name = Text(row, label, 15, TextAlignmentOptions.MidlineLeft, DimText);
+            Size(name.gameObject, 120, -1);
+
+            var hit = Panel(row, "Track", new Color(0, 0, 0, 0.001f)); // the whole height can be pressed
+            Size(hit.gameObject, -1, -1, 1);
+            var press = hit.gameObject.AddComponent<SliderPress>(); // before the Slider, whose press already changes the value
+            var middle = new Vector2(0.5f, 0.5f);
+            var bar = Panel(hit.transform, "Bar", FieldColor);
+            Anchor(bar.rectTransform, new Vector2(0, 0.5f), new Vector2(1, 0.5f), middle, Vector2.zero, new Vector2(0, 8));
+            var fill = Panel(bar.transform, "Fill", ButtonColor);
+            Stretch(fill.rectTransform);
+            const float handleWidth = 14;
+            var area = Rect(hit.transform, "Handle Area");
+            Stretch(area, handleWidth / 2, handleWidth / 2, 2, 2);
+            var handle = Panel(area, "Handle", Accent);
+            handle.rectTransform.sizeDelta = new Vector2(handleWidth, 0);
+
+            var s = hit.gameObject.AddComponent<Slider>();
+            NoNav(s);
+            s.targetGraphic = handle;
+            s.fillRect = fill.rectTransform;
+            s.handleRect = handle.rectTransform;
+            s.minValue = min;
+            s.maxValue = max;
+
+            press.Value = Text(row, "", 15, TextAlignmentOptions.MidlineRight);
+            Size(press.Value.gameObject, 88, -1);
+            press.Began = onBegin;
+            press.Ended = onEnd;
+            s.onValueChanged.AddListener(v => Safe("slider " + label, () =>
+            {
+                v = Mathf.Clamp((float)Math.Round(v, 2), min, max);
+                SetSlider(s, v);
+                onChanged?.Invoke(v);
+            }));
+            return s;
+        }
+
+        /// <summary>Shows a value without firing events. <paramref name="inherited"/>: marked as the base's.</summary>
+        public static void SetSlider(Slider s, float value, bool inherited = false)
+        {
+            s.SetValueWithoutNotify(value); // clamped; the text shows the real one
+            var t = s.GetComponent<SliderPress>().Value;
+            string text = value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + (inherited ? " base" : "");
+            if (t.text != text) t.text = text;
+            t.color = inherited ? DimText : TextColor;
         }
 
         public static TMP_Dropdown Dropdown(Transform parent, string name, Action<int> onChanged, float width = -1, float height = 30)
@@ -577,6 +634,35 @@ namespace MapMaker.Editor.UI
 
         private static Color Opaque(Color c) => new Color(c.r, c.g, c.b, 1f);
         private static float Luma(Color c) => 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
+    }
+
+    /// <summary>Tells when a <see cref="UiKit.Slider"/> is pressed and let go, and holds its value label.</summary>
+    public sealed class SliderPress : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+    {
+        public TextMeshProUGUI Value;
+        public Action Began, Ended;
+        private bool _pressed;
+
+        public void OnPointerDown(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left || _pressed) return;
+            _pressed = true;
+            UiKit.Safe("slider press", () => Began?.Invoke());
+        }
+
+        public void OnPointerUp(PointerEventData e)
+        {
+            if (e.button == PointerEventData.InputButton.Left) End();
+        }
+
+        private void OnDisable() => End();
+
+        private void End()
+        {
+            if (!_pressed) return;
+            _pressed = false;
+            UiKit.Safe("slider release", () => Ended?.Invoke());
+        }
     }
 
     /// <summary>Dark, bold text on the current item of an opened dropdown list (its fill is the accent).</summary>

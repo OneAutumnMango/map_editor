@@ -18,7 +18,8 @@ namespace MapMaker.Editor.UI
     /// <summary>
     /// Right panel for the selected piece: index and id, editable position, rotation (Euler degrees) and scale
     /// (each field commits one <see cref="SetPose"/> or <see cref="SetScale"/>), a surface dropdown with the game's
-    /// surfaces (<c>SurfaceManager.instance.surfaces</c>, committed as <see cref="SetSurface"/>), and Delete. With
+    /// surfaces (committed as <see cref="SetSurface"/>) and the map's presets (<see cref="PresetEdits.Assign"/>), and
+    /// Delete. Below them, always there, the button of the <see cref="PresetPanel"/>. With
     /// only markers selected it shows the last one's position and rotation (yaw), editable when it is
     /// the only thing selected (committed as <see cref="SetMarkers"/>). The title counts everything selected.
     /// While an item is in hand it shows only that item's rotation, which no undo step records. The X, Y, Z labels of
@@ -33,6 +34,9 @@ namespace MapMaker.Editor.UI
         private readonly TMP_InputField[] _pos = new TMP_InputField[3], _rot = new TMP_InputField[3], _scale = new TMP_InputField[3];
         private readonly TMP_Dropdown _surface;
         private readonly List<string> _surfaceNames = new List<string>(); // index 0 = default (null)
+        private int _firstPreset; // from here _surfaceNames are the map's presets
+        private MapDocument _listedDoc;
+        private List<SurfacePreset> _listedPresets; // every preset change gives the document a new list
         private EditorController _ctrl;
         private int _shownIndex = -2;
         // The piece a focused field edits, recorded when the field gains focus: a click elsewhere can change the
@@ -91,6 +95,7 @@ namespace MapMaker.Editor.UI
             ((Image)del.targetGraphic).color = UiKit.Danger;
             _deleteButton = del.gameObject;
             _body.SetActive(false);
+            UiKit.Button(bg.transform, $"Surfaces ({Plugin.PresetPanelKey.Value})", () => EditorCanvas.Instance.TogglePresets(), -1, 32);
         }
 
         // One width for every label column: the widest of the labels in the UI font.
@@ -138,7 +143,8 @@ namespace MapMaker.Editor.UI
         {
             _ctrl = ctrl;
             _shownIndex = -2;
-            LoadSurfaces();
+            _listedDoc = null;
+            _surfaceNames.Clear();
             Tick(ctrl);
         }
 
@@ -146,6 +152,7 @@ namespace MapMaker.Editor.UI
         {
             _ctrl = ctrl;
             var s = ctrl.Session;
+            if (s != null && (!ReferenceEquals(s.Doc, _listedDoc) || !ReferenceEquals(s.Doc.Surfaces, _listedPresets))) LoadSurfaces(s.Doc);
             if (_scrub >= 0 && !Equals(ScrubKey(), _scrubKey)) EndScrub(); // selection, hand or map changed
             bool focused = AnyFieldFocused();
             if (!focused) { _editPiece = null; _editMarker = null; }
@@ -188,8 +195,8 @@ namespace MapMaker.Editor.UI
             {
                 string def = DefaultSurface(p.Piece);
                 if (sel != _shownIndex || def != _shownDefault) SetDefaultLabel(def);
-                int idx = string.IsNullOrEmpty(p.Surface) ? 0 : _surfaceNames.FindIndex(n => string.Equals(n, p.Surface, StringComparison.OrdinalIgnoreCase) ||
-                                                                                             string.Equals(n, p.Surface + "Surface", StringComparison.OrdinalIgnoreCase));
+                int idx = string.IsNullOrEmpty(p.Surface) ? 0 : _surfaceNames.FindIndex(n => string.Equals(n, p.Surface, StringComparison.OrdinalIgnoreCase));
+                if (idx < 0) idx = _surfaceNames.FindIndex(n => string.Equals(n, p.Surface + "Surface", StringComparison.OrdinalIgnoreCase));
                 if (idx < 0) idx = 0; // unknown name: shown as default
                 if (_surface.value != idx) _surface.SetValueWithoutNotify(idx);
             }
@@ -523,6 +530,14 @@ namespace MapMaker.Editor.UI
             if (!Selected(out var s, out int sel) || i < 0 || i >= _surfaceNames.Count) return;
             var before = s.Doc.Pieces[sel].Surface;
             var after = i == 0 ? null : _surfaceNames[i];
+            if (i >= _firstPreset)
+            {
+                var assign = PresetEdits.Assign(s.Doc, s.Selection.Count > 1 ? s.Selection.Indexes : new[] { sel }, after);
+                if (assign != null) s.Execute(assign);
+                else if (s.Doc.FindSurface(after) == null) // the built-in Magnet, not in the map yet
+                    Toast.Show($"Can't add {after}: a map can have at most {SurfacePreset.MaxPerMap} surfaces");
+                return;
+            }
             if (s.Selection.Count > 1)
             {
                 // Every selected piece, one undo step.
@@ -551,20 +566,33 @@ namespace MapMaker.Editor.UI
 
         // ------------------------------------------------------------ surfaces
 
-        private void LoadSurfaces()
+        // The game's surfaces, then the map's presets, then the built-in Magnet while the map has none.
+        private void LoadSurfaces(MapDocument doc)
         {
+            _listedDoc = doc;
+            _listedPresets = doc.Surfaces;
             if (!_surface) return;
-            _surfaceNames.Clear();
-            _surfaceNames.Add(null);
+            var names = new List<string> { null };
+            void Add(string name)
+            {
+                if (!names.Exists(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase))) names.Add(name);
+            }
             try
             {
-                var sm = SurfaceManager.instance;
-                if (sm && sm.surfaces != null)
-                    foreach (var sf in sm.surfaces)
-                        if (sf && !_surfaceNames.Contains(sf.name)) _surfaceNames.Add(sf.name);
-                if (_surfaceNames.Count == 1) UiKit.LogOnce("surfaces", "[Editor] SurfaceManager has no surfaces here: the surface list only offers the default");
+                foreach (var sf in SurfaceRegistry.GameSurfaces())
+                    if (sf) Add(sf.name);
+                if (names.Count == 1) UiKit.LogOnce("surfaces", "[Editor] SurfaceManager has no surfaces here: the surface list only offers the default");
             }
             catch (Exception e) { UiKit.LogOnce("surfacesErr", $"[Editor] the game's surfaces are unavailable (logged once): {e.Message}"); }
+            int firstPreset = names.Count;
+            if (doc.Surfaces != null)
+                foreach (var preset in doc.Surfaces) Add(preset.Name);
+            Add(SurfacePreset.BuiltInMagnet().Name);
+            if (firstPreset == _firstPreset && names.SequenceEqual(_surfaceNames)) return; // only values changed
+            _firstPreset = firstPreset;
+            _surfaceNames.Clear();
+            _surfaceNames.AddRange(names);
+            if (_surface.IsExpanded) _surface.Hide();
             _surface.ClearOptions();
             _surface.AddOptions(_surfaceNames.Select(n => n ?? "(default)").ToList());
             _shownDefault = null;

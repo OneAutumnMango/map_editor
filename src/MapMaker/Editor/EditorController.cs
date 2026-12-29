@@ -523,6 +523,8 @@ namespace MapMaker.Editor
         internal void ResumeEditing()
         {
             if (Mode != EditorMode.TestDrive) return;
+            // Before TakeOver saves the cursor and input as the game has them.
+            if (UI.EditorCanvas.Instance) UI.EditorCanvas.Instance.ReleaseDrive();
             if (!Player || !Player.controller || !Player.controller.sphereRigidbody || !Player.inputs)
             {
                 Exit();

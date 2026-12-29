@@ -173,11 +173,14 @@ namespace MapMaker.Editor.UI
             void Fixed(string label, params (InputControl, string)[] keys) => Add(label, keys);
             string drive;
             try { drive = Plugin.EditorTestDriveKey.Value.ToString(); } catch { drive = "F5"; }
+            string surfaces;
+            try { surfaces = Plugin.PresetPanelKey.Value.ToString(); } catch { surfaces = "F6"; }
 
             if (_driving)
             {
                 Fixed("Restart", K(kb?.rKey, "R"));
                 Fixed("Back to editor", K(null, drive));
+                Fixed("Surfaces", K(null, surfaces));
                 Button ToggleButton(string label, Action toggle)
                 {
                     var b = UiKit.Button(line, label, () =>
@@ -223,6 +226,7 @@ namespace MapMaker.Editor.UI
             Fixed("Undo / redo", K(kb?.ctrlKey, "Ctrl"), K(kb?.zKey, "Z"), K(kb?.yKey, "Y"));
             Fixed("Delete", K(kb?.deleteKey, "Del"));
             Fixed("Test drive", K(null, drive));
+            Fixed("Surfaces", K(null, surfaces));
             Fixed("Exit", K(null, "Exit button"));
             if (_expanded)
             {
