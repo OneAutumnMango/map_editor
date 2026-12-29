@@ -356,7 +356,8 @@ namespace MapMaker.Menu
             bool screen = EditMapScreen.IsOpen;
             if (!screen && !PanelActive) return false;
             if (EditorLauncher.Busy) return true;
-            if (screen)
+            if (screen && EditMapScreen.CancelRename()) { } // only the name being typed
+            else if (screen)
                 EditMapScreen.Close();
             else
             {

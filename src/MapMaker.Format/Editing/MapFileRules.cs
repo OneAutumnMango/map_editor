@@ -192,6 +192,22 @@ namespace MapMaker.Format.Editing
         }
 
         /// <summary>
+        /// Gives the map in <paramref name="file"/> a new display name. Its id and file stay, so records and the
+        /// author ghost stay with it.
+        /// </summary>
+        public static void Rename(MapDocument doc, string file, string name, string userDir)
+        {
+            if (!CanDelete(file, userDir)) throw new InvalidOperationException($"'{file}' is not one of your own maps.");
+            name = name?.Trim();
+            if (string.IsNullOrEmpty(name)) throw new InvalidOperationException("the name is empty");
+            var renamed = Snapshot(doc);
+            renamed.Name = name;
+            var errors = SaveBlockingErrors(MapValidator.Validate(renamed), false);
+            if (errors.Count > 0) throw new InvalidOperationException(errors[0].Path + ": " + errors[0].Message);
+            WriteAtomic(file, MapSerializer.Save(renamed));
+        }
+
+        /// <summary>
         /// Copies the author ghost of <paramref name="doc"/>'s layout from next to <paramref name="fromMapFile"/> to
         /// <paramref name="toMapFile"/>'s name. Nothing to do when there is none or both are the same file.
         /// </summary>

@@ -40,12 +40,16 @@ namespace MapMaker.Menu
         private static bool _hooked;
         private static bool _selectingHovered;
 
-        // Delete and Duplicate act on the selected map and sit beside its row, so the pointer reaches them without
+        // Delete, Rename and Duplicate act on the selected map and sit beside its row, so the pointer reaches them without
         // crossing (and so selecting) another row.
         private static MapEntry _target;
         private static CustomButton _targetRow;
         private static CustomButton _delete;
         private static CustomButton _duplicate;
+        private static CustomButton _rename;
+        private static TMP_InputField _renameField;
+        private static int _renameFocusAfter; // focus a frame later: the Enter that pressed Rename would submit at once
+        private static bool _renameOver;      // ended next frame, so Escape still finds it open and only cancels
         // 0.5 s minimum: a double click must not delete.
         private static readonly ConfirmGate _confirm = new ConfirmGate(() => Time.unscaledTime, minDelay: 0.5);
         private static float _armedUntil;
@@ -107,7 +111,7 @@ namespace MapMaker.Menu
             if (_texture) { _texture.Release(); Object.Destroy(_texture); }
             _root = null; _cameraGo = null; _camera = null; _texture = null; _drawer = null;
             _title = null; _subtitle = null; _description = null; _noPreview = null; _scroll = null;
-            _target = null; _targetRow = null; _delete = null; _duplicate = null; _armedUntil = 0f;
+            _target = null; _targetRow = null; _delete = null; _duplicate = null; _rename = null; _renameField = null; _renameOver = false; _armedUntil = 0f;
             _confirm.Reset();
         }
 
@@ -268,8 +272,9 @@ namespace MapMaker.Menu
             var rows = new List<CustomButton>();
             for (int i = 0; i < maps.Count; i++)
                 rows.Add(MakeRow(proto, content.transform, maps[i], i));
-            _delete = MakeAction(proto, "Delete", 0.385f, 0.47f, Delete);
-            _duplicate = MakeAction(proto, "Duplicate", 0.48f, 0.567f, Duplicate);
+            _delete = MakeAction(proto, "Delete", 0.38f, 0.442f, Delete);
+            _rename = MakeAction(proto, "Rename", 0.446f, 0.508f, Rename);
+            _duplicate = MakeAction(proto, "Duplicate", 0.512f, 0.574f, Duplicate);
             _root.AddComponent<ActionFollower>();
             Object.Destroy(proto);
 
@@ -337,7 +342,7 @@ namespace MapMaker.Menu
 
         private static void Selected(CustomButton row, MapEntry entry)
         {
-            if (!IsOpen) return;
+            if (!IsOpen || _renameField) return; // a hover must not take the focus from the name being typed
             Target(row, entry);
             var doc = entry.Doc;
             if (_title) _title.text = NameOf(entry);
@@ -366,12 +371,15 @@ namespace MapMaker.Menu
             if (!ReferenceEquals(_target, entry)) Disarm();
             _target = entry;
             _targetRow = row;
-            if (!_delete || !_duplicate) return;
+            if (!_delete || !_duplicate || !_rename) return;
             bool own = MapFileRules.CanDelete(entry.FilePath, MapRepository.UserMapsDir); // not a package map
             _delete.gameObject.SetActive(own);
             _duplicate.gameObject.SetActive(true);
-            SetSides(_duplicate, own ? _delete : null, row);
-            SetSides(_delete, null, _duplicate);
+            bool named = own && !entry.IsAutosave;
+            _rename.gameObject.SetActive(named);
+            SetSides(_duplicate, named ? _rename : own ? _delete : null, row);
+            SetSides(_rename, _delete, _duplicate);
+            SetSides(_delete, null, named ? _rename : _duplicate);
         }
 
         // Up and down go back to the selected row.
@@ -444,6 +452,56 @@ namespace MapMaker.Menu
             Plugin.Log.LogInfo($"[Menu] duplicated {entry.FilePath} to {path}");
             Toast.Show($"Duplicated as '{NameOf(entry)} copy'", 4);
             Reload("map duplicated", path, 0);
+        }
+
+        // The name is typed over the title: Enter saves, Escape or a click elsewhere cancels.
+        private static void Rename(MapEntry entry)
+        {
+            if (_renameField) return;
+            Disarm();
+            float size = _title.fontSize;
+            var f = _renameField = UiKit.Input(_root.transform, "Map name", null);
+            f.textViewport.offsetMin = new Vector2(12f, 4f);
+            f.textViewport.offsetMax = new Vector2(-12f, -4f);
+            var rt = (RectTransform)f.transform;
+            Stretch(rt, _title.rectTransform.anchorMin, _title.rectTransform.anchorMax);
+            f.fontAsset = _title.font;
+            f.pointSize = size * 0.8f;
+            f.characterLimit = 64;
+            f.text = NameOf(entry);
+            f.onSubmit.AddListener(name =>
+            {
+                try { FinishRename(entry, name); }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogError($"[Menu] renaming map '{entry.Doc?.Id}' failed: {e}");
+                    Toast.Show($"Rename failed: {e.Message}", 6);
+                }
+            });
+            f.onEndEdit.AddListener(_ => _renameOver = true);
+            _title.enabled = false;
+            _renameFocusAfter = Time.frameCount + 1;
+            Toast.Show("Type the new name, then press Enter (Escape cancels)", 4);
+        }
+
+        private static void FinishRename(MapEntry entry, string name)
+        {
+            MapFileRules.Rename(entry.Doc, entry.FilePath, name, MapRepository.UserMapsDir);
+            Plugin.Log.LogInfo($"[Menu] renamed {entry.FilePath} to '{name.Trim()}'");
+            Reload("map renamed", entry.FilePath, 0);
+        }
+
+        /// <summary>Drops the name field, if one is open. True when there was one.</summary>
+        internal static bool CancelRename()
+        {
+            if (!_renameField) return false;
+            Object.Destroy(_renameField.gameObject);
+            _renameField = null;
+            _renameOver = false;
+            if (_title) _title.enabled = true;
+            var es = MainMenuEntry.Menu ? MainMenuEntry.Menu.eventSystem : null;
+            if (es && _targetRow) es.SetSelectedGameObject(_targetRow.gameObject);
+            return true;
         }
 
         // Rebuilds the screen from a fresh scan.
@@ -649,7 +707,7 @@ namespace MapMaker.Menu
             rt.offsetMax = Vector2.zero;
         }
 
-        /// <summary>Keeps Delete and Duplicate level with the selected row, and drops an expired confirmation.</summary>
+        /// <summary>Keeps the action buttons level with the selected row, drops an expired confirmation and runs the name field.</summary>
         private sealed class ActionFollower : MonoBehaviour
         {
             private void LateUpdate()
@@ -657,12 +715,18 @@ namespace MapMaker.Menu
                 try
                 {
                     if (_armedUntil > 0f && Time.unscaledTime > _armedUntil) Disarm();
+                    if (_renameOver) CancelRename();
+                    else if (_renameField && _renameFocusAfter > 0 && Time.frameCount > _renameFocusAfter)
+                    {
+                        _renameFocusAfter = 0;
+                        _renameField.ActivateInputField();
+                    }
                     if (!_targetRow || !_scroll || !_scroll.viewport) return;
                     var row = (RectTransform)_targetRow.transform;
                     var corners = new Vector3[4];
                     _scroll.viewport.GetWorldCorners(corners); // bottom-left, top-left, ...
                     float y = Mathf.Clamp(row.TransformPoint(row.rect.center).y, corners[0].y, corners[1].y);
-                    foreach (var b in new[] { _delete, _duplicate })
+                    foreach (var b in new[] { _delete, _rename, _duplicate })
                     {
                         if (!b) continue;
                         var p = b.transform.position;
@@ -672,7 +736,7 @@ namespace MapMaker.Menu
                 }
                 catch (Exception e)
                 {
-                    Plugin.Log.LogError($"[Menu] placing the Delete and Duplicate buttons failed: {e}");
+                    Plugin.Log.LogError($"[Menu] placing the map's action buttons failed: {e}");
                     enabled = false;
                 }
             }

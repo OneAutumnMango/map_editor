@@ -213,6 +213,29 @@ namespace MapMaker.Format.Tests.Editing
         }
 
         [Fact]
+        public void Rename_ChangesOnlyTheName()
+        {
+            var doc = Doc();
+            var file = Write("my-map", doc);
+            MapFileRules.Rename(doc, file, "  New Name ", _dir);
+
+            var saved = MapSerializer.Load(File.ReadAllText(file));
+            Assert.Equal("New Name", saved.Name);
+            Assert.Equal("my-map", saved.Id);
+            Assert.Equal("My Map", doc.Name);
+        }
+
+        [Fact]
+        public void Rename_RefusesABlankNameAndOthersMaps()
+        {
+            var file = Write("my-map");
+            var before = File.ReadAllText(file);
+            Assert.Throws<InvalidOperationException>(() => MapFileRules.Rename(Doc(), file, "   ", _dir));
+            Assert.Throws<InvalidOperationException>(() => MapFileRules.Rename(Doc(), file, "x", Path.Combine(_dir, "other")));
+            Assert.Equal(before, File.ReadAllText(file));
+        }
+
+        [Fact]
         public void ConfirmGate_IgnoresADoubleClick()
         {
             double now = 0;
