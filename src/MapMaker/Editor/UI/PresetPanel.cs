@@ -46,6 +46,7 @@ namespace MapMaker.Editor.UI
         };
 
         private readonly GameObject _panel, _body;
+        private readonly RectTransform _root, _rect;
         private readonly TMP_Dropdown _preset, _base;
         private readonly TMP_InputField _name;
         private readonly Button _duplicate, _delete, _magma, _reset, _save;
@@ -72,8 +73,9 @@ namespace MapMaker.Editor.UI
         {
             var bg = UiKit.Panel(root, "PresetPanel", UiKit.PanelColor);
             _panel = bg.gameObject;
-            UiKit.Anchor(bg.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1),
-                         new Vector2(-(InspectorPanel.Width + 16), -(MapPanel.Height + 16)), new Vector2(Width, 0));
+            _root = root;
+            _rect = bg.rectTransform;
+            UiKit.Anchor(_rect, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), Home, new Vector2(Width, 0));
             UiKit.Column(_panel, 6, 10);
             _panel.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
@@ -81,6 +83,15 @@ namespace MapMaker.Editor.UI
             var title = UiKit.Text(top, "SURFACES", 20, TextAlignmentOptions.MidlineLeft, UiKit.Accent);
             title.fontStyle = FontStyles.Bold;
             UiKit.Size(title.gameObject, -1, -1, 1);
+            title.raycastTarget = true; // the panel is dragged by it
+            var drag = title.gameObject.AddComponent<PanelDrag>();
+            drag.Moved = delta => Place(_rect.anchoredPosition + delta);
+            drag.Dropped = () =>
+            {
+                var moved = _rect.anchoredPosition - Home;
+                Plugin.PresetPanelX.Value = moved.x;
+                Plugin.PresetPanelY.Value = moved.y;
+            };
             UiKit.Button(top, "Close", () => EditorCanvas.Instance.TogglePresets(), 70, 28, 15);
 
             _preset = UiKit.Dropdown(bg.transform, "Preset", OnPick, -1, 34);
@@ -134,10 +145,22 @@ namespace MapMaker.Editor.UI
                 s.Doc.FindSurface(s.Doc.Pieces[i].Surface) is SurfacePreset used) _selected = used.Name;
             _stale = true;
             _panel.SetActive(true);
+            Place(Home + new Vector2(Plugin.PresetPanelX.Value, Plugin.PresetPanelY.Value));
             Tick(ctrl);
         }
 
         public void Close() => _panel.SetActive(false);
+
+        private static Vector2 Home => new Vector2(-(InspectorPanel.Width + 16), -(MapPanel.Height + 16));
+
+        // Anchored top right. The title must stay on screen, also after a change of window size.
+        private void Place(Vector2 at)
+        {
+            var screen = _root.rect.size;
+            if (screen.x > Width && screen.y > 50)
+                at = new Vector2(Mathf.Clamp(at.x, Width - screen.x, 0), Mathf.Clamp(at.y, 50 - screen.y, 0));
+            _rect.anchoredPosition = at;
+        }
 
         public void Tick(EditorController ctrl)
         {

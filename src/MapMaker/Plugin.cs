@@ -33,6 +33,8 @@ namespace MapMaker
         public static ConfigEntry<float> SnapRange;
         public static ConfigEntry<float> InspectorX;
         public static ConfigEntry<float> InspectorY;
+        public static ConfigEntry<float> PresetPanelX;
+        public static ConfigEntry<float> PresetPanelY;
         public static ConfigEntry<bool> TestDriveInfiniteJumps;
         public static ConfigEntry<bool> TestDriveInfiniteDashes;
 
@@ -58,6 +60,8 @@ namespace MapMaker
 
             InspectorX = Config.Bind("Editor", "SelectionPanelX", 0f, "How far the Selection panel was dragged sideways.");
             InspectorY = Config.Bind("Editor", "SelectionPanelY", 0f, "How far the Selection panel was dragged up or down.");
+            PresetPanelX = Config.Bind("Editor", "SurfacePanelX", 0f, "How far the surface editor was dragged sideways.");
+            PresetPanelY = Config.Bind("Editor", "SurfacePanelY", 0f, "How far the surface editor was dragged up or down.");
             SnapRange = Config.Bind("Editor", "SnapRange", 10f,
                 new ConfigDescription("Snaps (G anchor snap, Shift surface snap) only join something within this many metres of the piece; farther away the piece doesn't snap.",
                     new AcceptableValueRange<float>(1f, 100f)));
