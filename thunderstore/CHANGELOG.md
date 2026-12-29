@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.4
+
+- Validate: every round you finish counts until you leave the test drive, and the fastest time becomes the author time.
+
 ## 0.9.3
 
 - Surfaces can be locked so traps and round modifiers cannot change them. The built-in Magnet starts locked.
