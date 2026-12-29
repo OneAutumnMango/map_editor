@@ -243,7 +243,8 @@ namespace MapMaker.Editor.UI
         }
 
         /// <summary>
-        /// A label, a slider and its value, as one row. <paramref name="onChanged"/> gets the value in steps of 0.01.
+        /// A label, a slider and its value, which can also be typed, as one row. <paramref name="onChanged"/> gets the value
+        /// in steps of 0.01.
         /// <paramref name="onBegin"/> comes before the first change of a press or drag, <paramref name="onEnd"/> after
         /// the last one (also when the slider is hidden during it).
         /// </summary>
@@ -275,8 +276,22 @@ namespace MapMaker.Editor.UI
             s.minValue = min;
             s.maxValue = max;
 
-            press.Value = Text(row, "", 15, TextAlignmentOptions.MidlineRight);
-            Size(press.Value.gameObject, 88, -1);
+            press.Value = Input(row, label, text =>
+            {
+                // Left as shown (also a base value merely clicked into): nothing to change.
+                if (text == press.Shown) return;
+                string number = text.Replace("base", "").Trim().Replace(',', '.');
+                if (float.TryParse(number, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var typed)
+                    && !float.IsNaN(typed))
+                {
+                    typed = Mathf.Clamp((float)Math.Round(typed, 2), min, max);
+                    SetSlider(s, typed);
+                    onChanged?.Invoke(typed);
+                }
+                press.Value.SetTextWithoutNotify(press.Shown);
+            }, 88, 26);
+            press.Value.textComponent.alignment = TextAlignmentOptions.MidlineRight;
+            press.Value.textComponent.fontSize = 15;
             press.Began = onBegin;
             press.Ended = onEnd;
             s.onValueChanged.AddListener(v => Safe("slider " + label, () =>
@@ -292,10 +307,10 @@ namespace MapMaker.Editor.UI
         public static void SetSlider(Slider s, float value, bool inherited = false)
         {
             s.SetValueWithoutNotify(value); // clamped; the text shows the real one
-            var t = s.GetComponent<SliderPress>().Value;
-            string text = value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + (inherited ? " base" : "");
-            if (t.text != text) t.text = text;
-            t.color = inherited ? DimText : TextColor;
+            var press = s.GetComponent<SliderPress>();
+            press.Shown = value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + (inherited ? " base" : "");
+            SetField(press.Value, press.Shown);
+            press.Value.textComponent.color = inherited ? DimText : TextColor;
         }
 
         public static TMP_Dropdown Dropdown(Transform parent, string name, Action<int> onChanged, float width = -1, float height = 30)
@@ -639,7 +654,8 @@ namespace MapMaker.Editor.UI
     /// <summary>Tells when a <see cref="UiKit.Slider"/> is pressed and let go, and holds its value label.</summary>
     public sealed class SliderPress : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
-        public TextMeshProUGUI Value;
+        public TMP_InputField Value;
+        public string Shown; // the value's text as last set
         public Action Began, Ended;
         private bool _pressed;
 
