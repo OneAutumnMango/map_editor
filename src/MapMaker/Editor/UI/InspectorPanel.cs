@@ -247,12 +247,12 @@ namespace MapMaker.Editor.UI
         private void ShowHeld(PlacementCursor c)
         {
             if (_title.text != "HOLDING") _title.text = "HOLDING";
-            ShowPieceRows(false);
+            // Not off and on again each frame: that would take the focus from a Scale field being typed in.
+            ShowPieceRows(false, scale: !c.HoldingMarker);
             if (_posRow.activeSelf) _posRow.SetActive(false);
             SetInteractable(true, !c.HoldingMarker);
             if (!c.HoldingMarker)
             {
-                if (!_scaleRow.activeSelf) _scaleRow.SetActive(true);
                 var scale = c.HeldExtras.Scale;
                 for (int i = 0; i < 3; i++)
                 {
@@ -335,9 +335,9 @@ namespace MapMaker.Editor.UI
         private void ResetAngles() => _ctrl?.Placement?.ResetRotation();
 
         // Markers (and a held item) have no scale, surface or Delete; their rotation is a yaw (Y) only.
-        private void ShowPieceRows(bool piece)
+        private void ShowPieceRows(bool piece, bool scale = false)
         {
-            if (_scaleRow.activeSelf != piece) _scaleRow.SetActive(piece);
+            if (_scaleRow.activeSelf != (piece || scale)) _scaleRow.SetActive(piece || scale);
             if (_surfaceLabel.activeSelf != piece) _surfaceLabel.SetActive(piece);
             if (_surface && _surface.gameObject.activeSelf != piece) _surface.gameObject.SetActive(piece);
             if (_deleteButton.activeSelf != piece) _deleteButton.SetActive(piece);
