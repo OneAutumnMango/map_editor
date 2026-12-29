@@ -131,13 +131,15 @@ namespace MapMaker.Editor
             try
             {
                 var doc = _session.Doc;
-                bool apply = SurfaceRegistry.Sync(doc.Surfaces) || always;
-                if (apply && doc.Surfaces != null && doc.Surfaces.Count > 0)
+                // Always with lava copies here: a tick must work at once.
+                bool apply = SurfaceRegistry.Sync(doc.Surfaces, lava: true) || always;
+                if (apply)
                     for (int i = 0; i < _objects.Count && i < doc.Pieces.Count; i++)
                     {
-                        string name = doc.Pieces[i].Surface;
-                        if (_objects[i] && !string.IsNullOrEmpty(name) && SurfaceRegistry.IsCopy(MapBuilder.FindSurface(name)))
-                            ApplySurface(_objects[i], name);
+                        var piece = doc.Pieces[i];
+                        if (!_objects[i] || !_catalog.TryGet(piece.Piece, out var template) || template?.Info == null) continue;
+                        if (piece.Lava || (!string.IsNullOrEmpty(piece.Surface) && SurfaceRegistry.IsCopy(MapBuilder.FindSurface(piece.Surface))))
+                            ApplySurface(_objects[i], piece, template);
                     }
                 _surfaceError = null;
             }
@@ -223,9 +225,8 @@ namespace MapMaker.Editor
                 go.name = $"{i}:{piece.Piece}";
                 ApplyPose(go, piece, i, surface: false);
                 go.SetActive(true);
-                string surface = !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : template.Info.DefaultSurface;
-                if (!string.IsNullOrEmpty(surface)) ApplySurface(go, surface);
-                _surfaces[go] = surface;
+                if (!string.IsNullOrEmpty(SurfaceName(piece, template)) || piece.Lava) ApplySurface(go, piece, template);
+                _surfaces[go] = SurfaceKey(piece, template);
                 return go;
             }
             catch (Exception e)
@@ -247,20 +248,32 @@ namespace MapMaker.Editor
             if (surface)
             {
                 // Updated covers moves too: swap materials only when the surface actually changed.
-                string s = !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : info.DefaultSurface;
+                string s = SurfaceKey(piece, template);
                 _surfaces.TryGetValue(go, out var last);
-                if (!string.Equals(s, last, StringComparison.Ordinal) && !string.IsNullOrEmpty(s)) ApplySurface(go, s);
+                if (!string.Equals(s, last, StringComparison.Ordinal)) ApplySurface(go, piece, template);
                 _surfaces[go] = s;
             }
         }
 
+        private static string SurfaceName(PieceRef piece, PieceTemplate template) =>
+            !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : template.Info.DefaultSurface;
+
+        // What the piece was last given; '|' cannot be confused with a name's own text at the end.
+        private static string SurfaceKey(PieceRef piece, PieceTemplate template) =>
+            (SurfaceName(piece, template) ?? "") + (piece.Lava ? "|lava" : "");
+
         // MapBuilder.ApplySurface without the tile bookkeeping. The surface is set as well as the material: a built
         // piece can still be driven on, and must not keep a preset's copy that has been destroyed.
-        private static void ApplySurface(GameObject go, string surfaceName)
+        private static void ApplySurface(GameObject go, PieceRef piece, PieceTemplate template)
         {
             try
             {
-                var surface = MapBuilder.FindSurface(surfaceName);
+                string surfaceName = SurfaceName(piece, template);
+                // No name: what the piece came with, read from the prototype as the live tile may hold a lava copy.
+                var surface = string.IsNullOrEmpty(surfaceName)
+                    ? MapBuilder.OwnSurface(template.Prototype.GetComponent<LevelTileObject>())
+                    : MapBuilder.FindSurface(surfaceName);
+                if (piece.Lava) surface = SurfaceRegistry.LavaOf(surface);
                 var tile = go.GetComponent<LevelTileObject>();
                 if (tile == null || surface == null || surface.effects?.material == null) return;
                 var material = surface.effects.material; // shared: no instance to free

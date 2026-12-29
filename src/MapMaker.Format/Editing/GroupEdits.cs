@@ -96,5 +96,15 @@ namespace MapMaker.Format.Editing
             }
             return cmds.Count == 0 ? null : new Batch(cmds);
         }
+
+        /// <summary>As <see cref="SetSurfaces"/>, for the lava tick.</summary>
+        public static IEditCommand SetLava(MapDocument d, IEnumerable<int> indexes, bool lava)
+        {
+            if (d == null) throw new ArgumentNullException(nameof(d));
+            var cmds = new List<IEditCommand>();
+            foreach (int i in (indexes ?? throw new ArgumentNullException(nameof(indexes))).Distinct().OrderBy(i => i))
+                if (i >= 0 && i < d.Pieces.Count && d.Pieces[i].Lava != lava) cmds.Add(new SetLava(i, !lava, lava));
+            return cmds.Count == 0 ? null : new Batch(cmds);
+        }
     }
 }

@@ -28,6 +28,7 @@ namespace MapMaker.Format.Records
                 var preset = d.FindSurface(p.Surface);
                 if (preset == null) Text(s, p.Surface);
                 else Preset(s, preset);
+                if (p.Lava) s.Append('L'); // only when set, so older maps keep their hash
             }
             Marker(s, 'S', d.Markers.Start);
             Marker(s, 'F', d.Markers.Finish);

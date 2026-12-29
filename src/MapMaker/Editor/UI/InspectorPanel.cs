@@ -45,6 +45,7 @@ namespace MapMaker.Editor.UI
         private MarkerKind? _editMarker; // the same for a marker
         private string _shownDefault;
         private GameObject _posRow, _scaleRow, _surfaceLabel, _deleteButton;
+        private Button _lava;
 
         // The rotation label drag: the axis (-1: none), what it turns, and the angles as it began. The other two
         // fields stay at those: the document's Euler angles can flip to another form past 90 degrees of pitch.
@@ -90,6 +91,7 @@ namespace MapMaker.Editor.UI
             UiKit.Size(sl.gameObject, -1, 20);
             _surfaceLabel = sl.gameObject;
             _surface = UiKit.Dropdown(_body.transform, "Surface", OnSurface, -1, 36); // the whole row is the target
+            _lava = UiKit.Button(_body.transform, "Is Lava [  ]", ToggleLava, -1, 32);
 
             var del = UiKit.Button(_body.transform, "Delete piece", DeleteSelected, -1, 32);
             ((Image)del.targetGraphic).color = UiKit.Danger;
@@ -200,7 +202,30 @@ namespace MapMaker.Editor.UI
                 if (idx < 0) idx = 0; // unknown name: shown as default
                 if (_surface.value != idx) _surface.SetValueWithoutNotify(idx);
             }
+            ShowLava(p);
             _shownIndex = sel;
+        }
+
+        // Track pieces only: an obstacle has no tile for the surface to sit on.
+        private void ShowLava(PieceRef p)
+        {
+            bool can = !ObstacleCatalog.TryGetDescription(p.Piece, out _);
+            if (_lava.gameObject.activeSelf != can) _lava.gameObject.SetActive(can);
+            var label = _lava.GetComponentInChildren<TextMeshProUGUI>();
+            string text = p.Lava ? "Is Lava [x]" : "Is Lava [  ]";
+            if (label.text != text) { label.text = text; UiKit.SetOn(_lava, p.Lava); }
+        }
+
+        // With several selected, all take the opposite of the one shown.
+        private void ToggleLava()
+        {
+            var s = _ctrl?.Session;
+            int sel = Target(s);
+            if (s == null || sel < 0 || sel >= s.Doc.Pieces.Count) return;
+            var indexes = s.Selection.Total > 1 ? s.Selection.Indexes : new[] { sel };
+            var tiles = indexes.Where(i => !ObstacleCatalog.TryGetDescription(s.Doc.Pieces[i].Piece, out _));
+            var command = GroupEdits.SetLava(s.Doc, tiles, !s.Doc.Pieces[sel].Lava);
+            if (command != null) s.Execute(command);
         }
 
         private void ShowRot(int i, float degrees)
@@ -309,6 +334,7 @@ namespace MapMaker.Editor.UI
             if (_surfaceLabel.activeSelf != piece) _surfaceLabel.SetActive(piece);
             if (_surface && _surface.gameObject.activeSelf != piece) _surface.gameObject.SetActive(piece);
             if (_deleteButton.activeSelf != piece) _deleteButton.SetActive(piece);
+            if (!piece && _lava.gameObject.activeSelf) _lava.gameObject.SetActive(false); // ShowLava brings it back
             if (piece) SetInteractable(true, true);
         }
 
