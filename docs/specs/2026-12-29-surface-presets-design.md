@@ -77,4 +77,4 @@ A surface preset has a **Magma** tick (`SurfacePreset.Magma`): its copy takes th
 
 To test in game: the countdown appears and kills; leaving cancels it; magma to a magma preset and back keeps counting; death in a test drive behaves.
 
-Surface editor edits are a draft until **Save** (one undo step); New, Duplicate and Delete act at once. The countdown also carries across a non-magma sliver of up to 0.25 s, and death and the finish drop the car back to the default surface so magma applies again.
+Surface editor edits are a draft until **Save** (one undo step); New, Duplicate and Delete act at once. Death and the finish drop the car back to the default surface so magma applies again.
