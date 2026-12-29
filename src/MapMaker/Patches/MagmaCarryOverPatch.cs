@@ -46,10 +46,46 @@ namespace MapMaker.Patches
         private static void Entered(SphereCarController __instance, Surface current,
             List<CarModifier.CarModifierInstance> ____modifierStack)
         {
-            if (!Left.TryGetValue(__instance, out var left) || Time.time - left.LeftAt > GraceSeconds) return;
-            foreach (var m in ____modifierStack)
+            Carry(__instance, current, ____modifierStack);
+            Log(__instance, current, ____modifierStack);
+        }
+
+        private static void Carry(SphereCarController car, Surface current, List<CarModifier.CarModifierInstance> stack)
+        {
+            if (!Left.TryGetValue(car, out var left) || Time.time - left.LeftAt > GraceSeconds) return;
+            foreach (var m in stack)
                 if (m != null && m.reference.killOnEnd && ReferenceEquals(m.applier, current))
                     (m.startTime, m.endTime) = (left.Start, left.End);
+        }
+
+        // A car on magma without its timer gets it back, whatever lost it. Runs after the magnet has had its say on
+        // the surface.
+        [HarmonyPostfix, HarmonyPatch(nameof(SphereCarController.Simulate)), HarmonyPriority(Priority.Low)]
+        private static void Restore(SphereCarController __instance, List<CarModifier.CarModifierInstance> ____modifierStack)
+        {
+            var surface = __instance.CurrentSurface;
+            if (!surface || surface.carModifiers == null || !__instance.sphereCollider.enabled) return;
+            foreach (var modifier in surface.carModifiers)
+            {
+                if (!modifier || !modifier.killOnEnd || surface.carModifiersToIgnore.Contains(modifier)) continue;
+                if (____modifierStack.Exists(m => m != null && m.reference == modifier)) continue;
+                __instance.RegisterModifier(modifier.GetInstance(surface));
+                Carry(__instance, surface, ____modifierStack);
+                Plugin.Log.LogWarning($"[Magma] the timer was missing on '{surface.name}': added again");
+            }
+        }
+
+        // To find out what a failing transition does; capped so a flickering seam cannot fill the log.
+        private static int _logged;
+
+        private static void Log(SphereCarController car, Surface current, List<CarModifier.CarModifierInstance> stack)
+        {
+            var previous = Left.TryGetValue(car, out var left) && Time.time - left.LeftAt <= GraceSeconds;
+            var timer = stack.Find(m => m != null && m.reference.killOnEnd);
+            if ((!previous && timer == null) || _logged >= 300) return;
+            _logged++;
+            Plugin.Log.LogInfo($"[Magma] onto '{(current ? current.name : "nothing")}': " +
+                               (timer == null ? "no timer" : $"{timer.endTime - Time.time:0.00} s left"));
         }
 
         // Death and the finish clear the modifiers but not the surface, so the same magma would not start them again.
