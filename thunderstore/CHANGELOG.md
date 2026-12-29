@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3
+
+- Surfaces can be locked so traps and round modifiers cannot change them. The built-in Magnet starts locked.
+- Surface editor: middle click a slider or its name to reset it.
+
 ## 0.9.2
 
 - The area where traps cannot be placed now moves with the finish, as it does with the start.
