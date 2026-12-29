@@ -13,6 +13,8 @@ Make your own road surfaces and put them on your pieces. Open it with **Surfaces
 
 ### Also
 
+- Editor: the camera no longer sticks on the car after loading a map.
+- Editor: zoom out to 500 m.
 - The Selection panel only shows when something is selected. Drag it, or the surface editor, by its title.
 - Maps that use these surfaces need 0.9.0: older versions can't open them. Online, everyone needs the same build.
 
