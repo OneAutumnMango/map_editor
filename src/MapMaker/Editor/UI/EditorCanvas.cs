@@ -418,16 +418,30 @@ namespace MapMaker.Editor.UI
                 _map = inputs.actions.FindActionMap("Player");
             }
             // Again when the player's devices change: the game switches between keyboard and gamepad by itself.
-            IEnumerable<InputDevice> all = inputs.devices.Count > 0 ? inputs.devices : InputSystem.devices;
-            var devices = all.Where(d => !(d is Mouse)).ToArray();
-            if (_map != null && (_devices == null || !devices.SequenceEqual(_devices)))
+            var all = inputs.devices;
+            if (all.Count == 0) all = InputSystem.devices;
+            if (_map != null && DevicesChanged(all))
             {
-                _devices = devices;
-                Listen(new ReadOnlyArray<InputDevice>(devices));
+                _devices = all.Where(d => !(d is Mouse)).ToArray();
+                Listen(new ReadOnlyArray<InputDevice>(_devices));
             }
             if (typing == _typing) return;
             _typing = typing;
             if (typing) inputs.DeactivateInput(); else inputs.ActivateInput();
+        }
+
+        // Runs every frame: allocates nothing.
+        private bool DevicesChanged(ReadOnlyArray<InputDevice> all)
+        {
+            if (_devices == null) return true;
+            int n = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i] is Mouse) continue;
+                if (n >= _devices.Length || !ReferenceEquals(all[i], _devices[n])) return true;
+                n++;
+            }
+            return n != _devices.Length;
         }
 
         /// <summary>The game hides the cursor many times a second: show it again.</summary>
@@ -451,8 +465,8 @@ namespace MapMaker.Editor.UI
             {
                 if (_inputs)
                 {
-                    if (_devices != null) Listen(null);
                     if (_typing) _inputs.ActivateInput();
+                    if (_devices != null) Listen(null);
                 }
             }
             catch (Exception e) { Plugin.Log.LogError($"[Editor] giving the driving controls back failed: {e}"); }
@@ -466,9 +480,12 @@ namespace MapMaker.Editor.UI
         private void Listen(ReadOnlyArray<InputDevice>? devices)
         {
             bool on = _map.enabled;
-            if (on) _map.Disable();
-            _map.devices = devices;
-            if (on) _map.Enable();
+            try
+            {
+                if (on) _map.Disable();
+                _map.devices = devices;
+            }
+            finally { if (on) _map.Enable(); }
         }
     }
 

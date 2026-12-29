@@ -655,6 +655,13 @@ namespace MapMaker.Editor.UI
             if (e.button == PointerEventData.InputButton.Left) End();
         }
 
+        // Esc during a drag in a test drive opens the pause menu, and the release is never reported. Late: a normal
+        // release still changes the value in the EventSystem's Update, and that belongs to the drag.
+        private void LateUpdate()
+        {
+            if (_pressed && Mouse.current?.leftButton.isPressed != true) End();
+        }
+
         private void OnDisable() => End();
 
         private void End()
