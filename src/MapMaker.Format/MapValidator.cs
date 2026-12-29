@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using MapMaker.Format.Catalog;
@@ -148,15 +149,29 @@ namespace MapMaker.Format
                     Add(r, path, "Surface entry is null.", true);
                     continue;
                 }
-                if (string.IsNullOrWhiteSpace(s.Name) || s.Name.Length > SurfacePreset.MaxNameLength || s.Name.Any(char.IsControl))
-                    Add(r, path + ".name", "Surface name must be 1-" + SurfacePreset.MaxNameLength + " characters, no control characters.", true);
+                if (!IsValidSurfaceName(s.Name))
+                    Add(r, path + ".name", "Surface name must be 1-" + SurfacePreset.MaxNameLength + " characters, with no space at either end, no control or invisible characters, no '<' or '>'.", true);
                 else if (!names.Add(s.Name))
                     Add(r, path + ".name", "Another surface is already named '" + s.Name + "'.", true);
                 if (string.IsNullOrWhiteSpace(s.Base))
                     Add(r, path + ".base", "Surface needs a base surface.", true);
+                else if (SurfacePreset.IsBaseTooLongOrControl(s.Base))
+                    Add(r, path + ".base", "Base must be at most " + SurfacePreset.MaxBaseLength + " characters, no control characters.", true);
                 if (s.Tint == null || !TintRegex.IsMatch(s.Tint))
                     Add(r, path + ".tint", "Tint must look like #RRGGBB.", true);
             }
+        }
+
+        // Names are shown to other players: nothing invisible, direction-changing or read as rich text.
+        private static bool IsValidSurfaceName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name.Length > SurfacePreset.MaxNameLength || name != name.Trim())
+                return false;
+            for (int i = 0; i < name.Length; i++)
+                if (char.IsControl(name[i]) || name[i] == '<' || name[i] == '>' ||
+                    CharUnicodeInfo.GetUnicodeCategory(name, i) == UnicodeCategory.Format)
+                    return false;
+            return true;
         }
 
         private static void ValidatePose(ValidationResult r, Pose pose, string path)

@@ -203,6 +203,54 @@ namespace MapMaker.Format.Tests
             Assert.Equal(new[] { "surfaces[0]." + field }, Errors(With(p)));
         }
 
+        [Fact]
+        public void Load_accepts_32_presets_and_a_64_character_base()
+        {
+            var d = WithCount(SurfacePreset.MaxPerMap);
+            d.Surfaces[0].Base = new string('b', 64);
+            Assert.Equal(32, MapSerializer.Load(MapSerializer.Save(d)).Surfaces.Count);
+            Assert.Empty(Errors(d));
+        }
+
+        [Theory]
+        [InlineData("surfaces")]
+        [InlineData("Surfaces")] // Json.NET matches property names ignoring case
+        public void Load_refuses_more_than_32_presets(string key)
+        {
+            var json = MapSerializer.Save(WithCount(33)).Replace("\"surfaces\"", "\"" + key + "\"");
+            var ex = Assert.Throws<MapFormatException>(() => MapSerializer.Load(json));
+            Assert.Equal("surfaces", ex.JsonPath);
+        }
+
+        [Theory]
+        [InlineData("12345678901234567890123456789012345678901234567890123456789012345")]
+        [InlineData("As\nphalt")]
+        [InlineData("Asphalt\u0000")]
+        public void Long_base_or_one_with_control_characters_is_refused(string value)
+        {
+            var p = Preset();
+            p.Base = value;
+            var ex = Assert.Throws<MapFormatException>(() => MapSerializer.Load(MapSerializer.Save(With(p))));
+            Assert.Equal("surfaces[0].base", ex.JsonPath);
+            Assert.Equal(new[] { "surfaces[0].base" }, Errors(With(p)));
+        }
+
+        [Theory]
+        [InlineData(" Ice")]
+        [InlineData("Ice ")]
+        [InlineData("Ice\u00a0")]
+        [InlineData("I\u202ece")]   // bidi override
+        [InlineData("I\u200bce")]   // zero width space
+        [InlineData("I\U000E0041ce")] // tag character, outside the BMP
+        [InlineData("<b>Ice")]
+        [InlineData("a>b")]
+        public void Deceptive_or_markup_name_is_an_error(string name) =>
+            Assert.Equal(new[] { "surfaces[0].name" }, Errors(With(Preset(name))));
+
+        [Fact]
+        public void Inner_space_and_non_ascii_name_is_fine() =>
+            Assert.Empty(Errors(With(Preset("Blue ice \u00e9 \U0001F9F2"))));
+
         // Literal taken from LayoutHash as it was before presets existed.
         [Fact]
         public void Hash_of_map_without_presets_is_unchanged()

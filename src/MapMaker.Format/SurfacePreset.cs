@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace MapMaker.Format
 {
     /// <summary>A map's own road surface: a game surface (<see cref="Base"/>) with some values replaced.</summary>
@@ -5,6 +7,7 @@ namespace MapMaker.Format
     {
         public const int MaxPerMap = 32;
         public const int MaxNameLength = 32;
+        public const int MaxBaseLength = 64;
 
         public string Name { get; set; }
         /// <summary>Game surface this one starts from.</summary>
@@ -22,6 +25,10 @@ namespace MapMaker.Format
         public float Magnet { get; set; }
         public float MagnetGrab { get; set; } = 1.5f;
         public float MagnetRelease { get; set; } = 0.25f;
+
+        // The layout hash copies Base once per piece, so it must stay short.
+        internal static bool IsBaseTooLongOrControl(string value) =>
+            value != null && (value.Length > MaxBaseLength || value.Any(char.IsControl));
 
         public SurfacePreset Clone() => (SurfacePreset)MemberwiseClone();
 

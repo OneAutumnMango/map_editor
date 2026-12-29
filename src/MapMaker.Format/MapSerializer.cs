@@ -158,11 +158,19 @@ namespace MapMaker.Format
             if (float.IsNaN(doc.DeathDepth) || float.IsInfinity(doc.DeathDepth))
                 throw new MapFormatException("deathDepth must be a finite number.", "deathDepth");
 
+            // Checked here, not on the raw JSON, because property names match ignoring case.
+            if (doc.Surfaces.Count > SurfacePreset.MaxPerMap)
+                throw new MapFormatException(
+                    "Map has " + doc.Surfaces.Count + " surfaces; the limit is " + SurfacePreset.MaxPerMap + ".", "surfaces");
+
             for (int i = 0; i < doc.Surfaces.Count; i++)
             {
                 var s = doc.Surfaces[i];
                 string path = "surfaces[" + i + "]";
                 if (s == null) throw new MapFormatException("Surface entry is null.", path);
+                if (SurfacePreset.IsBaseTooLongOrControl(s.Base))
+                    throw new MapFormatException(
+                        "Base must be at most " + SurfacePreset.MaxBaseLength + " characters, no control characters.", path + ".base");
                 CheckFinite(s.Acceleration, path + ".acceleration");
                 CheckFinite(s.Friction, path + ".friction");
                 CheckFinite(s.Grip, path + ".grip");
