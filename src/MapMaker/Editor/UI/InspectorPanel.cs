@@ -26,7 +26,7 @@ namespace MapMaker.Editor.UI
     /// </summary>
     public sealed class InspectorPanel
     {
-        public const float Width = 330;
+        public const float Width = 370;
 
         private readonly GameObject _body;
         private readonly TextMeshProUGUI _title, _id, _none;
@@ -124,7 +124,7 @@ namespace MapMaker.Editor.UI
             var t = UiKit.Text(row, label, 15, TextAlignmentOptions.Center, UiKit.Accent);
             t.raycastTarget = true; // dragged; and the pointer over it is over UI
             t.overflowMode = TextOverflowModes.Overflow;
-            UiKit.Size(t.gameObject, 12, -1);
+            UiKit.Size(t.gameObject, 28, -1); // wide enough to grab
             _rotHandles[axis] = t;
             var h = t.gameObject.AddComponent<ScrubHandle>();
             h.Began = () => BeginScrub(axis);

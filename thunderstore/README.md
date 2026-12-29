@@ -28,8 +28,8 @@ The editor opens from the **Map Maker** button on the main menu, next to Play. T
 1. On the main menu, press **Map Maker**.
 2. Press **New Map** to start an empty map, or **Edit Map** to keep editing one of yours. Edit Map is a scrollable list of your maps with a rotating 3D preview of the selected map's track. Back or Escape goes back a step. A new map starts on the Snake scenery; change it with **Scenery** in the Map panel.
 3. The editor opens in a solo time trial: the car is parked and the race HUD is hidden. If the lobby needs a button press to join, a message says so; press one. If the editor cannot open, a message says why (on the first start, wait for the piece catalog: it is built shortly after the main menu loads).
-4. Pick a piece in the palette on the left (it is now in your hand), move the ghost into place and click or press **Enter** to place it. **Esc** drops it.
-5. Press **Start** in the Map panel and click or press Enter to set the start marker, then do the same with **Finish**. Both are needed to play or validate the map, not to test drive it; a map without a Finish can still be saved, as unfinished.
+4. Pick a piece in the palette on the left (it is now in your hand), move the ghost into place and press **Enter** to place it. **Esc** drops it.
+5. Press **Start** in the Map panel and press Enter to set the start marker, then do the same with **Finish**. Both are needed to play or validate the map, not to test drive it; a map without a Finish can still be saved, as unfinished.
 6. Type a name in the Map panel and press **Save** (Ctrl+S).
 7. Press **Test drive**, and F5 to come back.
 8. Press **Exit** to return to the main menu. With unsaved changes you have to press it twice within 4 seconds, and the changes are discarded.
@@ -58,7 +58,8 @@ Editor keys (mouse and keyboard):
 
 | Action | Key |
 |---|---|
-| Place the held piece or marker (you keep holding it) | LMB or Enter |
+| Place the held piece or marker (you keep holding it) | Enter |
+| While holding: drop it and select what you click | LMB |
 | With empty hands: select a piece or a marker and move it; click it again to deselect | LMB |
 | Add or remove a piece from the selection | Ctrl+LMB |
 | Select every piece and both markers | Ctrl+A |
@@ -76,7 +77,7 @@ Editor keys (mouse and keyboard):
 | Smaller / bigger grid | [ / ] |
 | Collapse the palette | Tab |
 | Save | Ctrl+S |
-| Test drive from the cursor, the same as **Drive from here** (while test driving: back to the editor) | F5 |
+| Test drive from what the screen centre looks at, the same as **Drive from here** (while test driving: back to the editor) | F5 |
 | Restart the test drive at the start, dashes and jumps refilled (while test driving) | R |
 | Infinite jumps / infinite dashes on or off (while test driving) | I / O |
 | Clear the test drive replay | Backspace |
@@ -94,7 +95,7 @@ The Start and Finish markers only turn about the vertical axis: holding RMB or A
 
 The camera orbits the middle of the piece you are working on (the held ghost or the selected piece). Selecting a piece, undo and redo leave the camera where it is. As soon as you act on the piece (move it, turn it, snap it, scale it), the camera glides to its centre in about 0.4 s and from then on follows and orbits that centre, so the piece stays in the middle of the screen. The selected piece glows yellow. With nothing held or selected, W A S D and E / Q fly the camera at a constant speed (F cycles slow, standard and fast: W A S D at 2, 16 and 60 m/s, E / Q at 1, 8 and 30 m/s), with no grid steps, grid snap or easing.
 
-There are no separate place and select modes: what a click does depends on what is in your hand. Picking a piece or trap in the palette, or pressing **Start**, **Finish** or **Podium**, puts it in your hand: a click or Enter places it (a marker is moved there) and you keep holding it. **Esc**, or clicking the held card or marker button again, drops it. The editor opens with empty hands, and then a click selects a piece, so W A S D, E / Q, R and the snaps act on it at once; clicking it again deselects it, Ctrl+click adds or removes a piece, and Ctrl+A selects every piece. Several selected pieces move and turn together. Clicking empty space or pressing Escape clears the selection. Ctrl+A and pasting (Ctrl+V) drop the held item and select the result; Ctrl+D duplicates the selection.
+There are no separate place and select modes: what you can do depends on what is in your hand. Picking a piece or trap in the palette, or pressing **Start**, **Finish** or **Podium**, puts it in your hand: Enter places it (a marker is moved there) and you keep holding it, and a click on a piece or marker drops it and selects that one. **Esc**, or clicking the held card or marker button again, drops it. The editor opens with empty hands, and then a click selects a piece, so W A S D, E / Q, R and the snaps act on it at once; clicking it again deselects it, Ctrl+click adds or removes a piece, and Ctrl+A selects every piece. Several selected pieces move and turn together. Clicking empty space or pressing Escape clears the selection. Ctrl+A and pasting (Ctrl+V) drop the held item and select the result; Ctrl+D duplicates the selection.
 
 **Box select:** with empty hands, drag from empty space to draw a rectangle. The pieces and markers whose centre is inside are selected; with Ctrl held on release they are added to the selection. A drag of less than 6 px counts as a click.
 
@@ -137,7 +138,7 @@ The palette's **Traps** branch holds the game's obstacles, grouped by type, incl
 
 ### Test drive
 
-**Test drive** builds the map and starts you at the Start marker (a new map gets one at your car); **Drive from here** (or **F5**) starts you at the cursor instead, which with empty hands is the point the camera looks at. F5 returns to the editor with nothing selected (a held piece stays in your hand). Your car is silent while you edit; its sound comes back for test drives, Validate and when you leave the editor. Back in the editor, the game's own race recap shows your run: the line in your car's colours and a ghost car that keeps driving it. Press X (the game's restart ghosts key) to restart the ghost from the point of the run nearest the cursor. The replay is always on while you edit: it stays until you clear it (Backspace or Clear replay), start another test drive, load or start a map, or exit the editor, and the game's round resets no longer hide it. A run that did not reach the finish is replayed as far as it went. If the car died or you restarted, the replay is the last stretch in which the car really moved (not the car waiting at the start after the reset). X with no run yet says "Test drive first". A test drive run is marked as not counting (the timer shows it). A test drive is refused while the results of a finished run are still up.
+**Test drive** builds the map and starts you at the Start marker (a new map gets one at your car); **Drive from here** (or **F5**) puts you on whatever the middle of the screen is looking at, facing the way the camera does (at the cursor if it sees nothing). F5 returns to the editor with nothing selected (a held piece stays in your hand). Your car is silent while you edit; its sound comes back for test drives, Validate and when you leave the editor. Back in the editor, the game's own race recap shows your run: the line in your car's colours and a ghost car that keeps driving it. Press X (the game's restart ghosts key) to restart the ghost from the point of the run nearest the cursor. The replay is always on while you edit: it stays until you clear it (Backspace or Clear replay), start another test drive, load or start a map, or exit the editor, and the game's round resets no longer hide it. A run that did not reach the finish is replayed as far as it went. If the car died or you restarted, the replay is the last stretch in which the car really moved (not the car waiting at the start after the reset). X with no run yet says "Test drive first". A test drive run is marked as not counting (the timer shows it). A test drive is refused while the results of a finished run are still up.
 
 ### Records and medals
 

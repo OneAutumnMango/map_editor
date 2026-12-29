@@ -10,8 +10,9 @@ Watch `BepInEx/LogOutput.log` for `[Editor]` lines.
 - [ ] The editor opens with empty hands. The Map panel has no Place or Select button.
 - [ ] Picking a piece or trap in the palette, or pressing Start / Finish / Podium, puts it in hand. The Selection panel
       reads "HOLDING" and the hints row shows Place and Drop.
-- [ ] Click or Enter while holding a piece places it and keeps holding it.
-- [ ] Click or Enter while holding a marker sets (moves) it and keeps holding it.
+- [ ] Enter while holding a piece places it and keeps holding it; on a marker it sets (moves) it.
+- [ ] A click while holding, on a piece or marker, drops the held item and selects it; on nothing it does nothing.
+- [ ] Drive from here puts the car on whatever the screen centre looks at, facing the camera's way.
 - [ ] Esc while holding drops it: empty hands, nothing selected.
 - [ ] Clicking the held card, or the held marker's button, again drops it.
 - [ ] With empty hands, click / Ctrl+click / box drag selects pieces and markers.
@@ -55,7 +56,7 @@ Watch `BepInEx/LogOutput.log` for `[Editor]` lines.
 - [ ] Coming back from a test drive (and from Validate) nothing is selected; a held item stays in hand.
 - [ ] A held piece taken with P, or mirrored with H / J / K, keeps its scale, surface and exact rotation across a test
       drive (try it with Angle snap on and a sphere-locked rotation).
-- [ ] "Drive from here (F5)" does what F5 does: the car drops at the cursor, which with empty hands is the camera focus.
+- [ ] "Drive from here (F5)" does what F5 does.
 - [ ] The three test buttons are on the third row of the Map panel and are all visible at your resolution.
 
 ## Car sounds

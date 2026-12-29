@@ -24,7 +24,7 @@ namespace MapMaker.Editor
     /// </summary>
     public sealed class TestDrive
     {
-        /// <summary>From the cursor, the car is dropped this far above the cursor pose.</summary>
+        /// <summary>From here, the car is dropped this far off the face looked at (or above the cursor).</summary>
         public const float CursorLift = 1f;
 
         private readonly EditorController _ctrl;
@@ -67,7 +67,14 @@ namespace MapMaker.Editor
             Quaternion rot;
             var cursor = c.Placement;
             if (snap.Markers.Start == null) fromCursor = true;
-            if (fromCursor && cursor != null)
+            // From here: on whatever the screen centre looks at, facing the camera's way; the cursor if it sees nothing.
+            if (fromCursor && cursor != null && cursor.SightHit(out var hit, out var normal, out var look))
+            {
+                var fwd = Vector3.ProjectOnPlane(look, Vector3.up);
+                rot = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
+                pos = hit + normal * CursorLift; // off the face, so a wall hit does not put the car inside it
+            }
+            else if (fromCursor && cursor != null)
             {
                 var fwd = Vector3.ProjectOnPlane(cursor.Rotation * Vector3.forward, Vector3.up);
                 rot = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
@@ -92,7 +99,7 @@ namespace MapMaker.Editor
             _originRot = rot;
             PlaceCar(c.Player, pos, rot);
             _recap.BeginCapture(c.Player);
-            UI.Toast.Show($"Test drive from the {(fromCursor && cursor != null ? "cursor" : "start")}: press {Plugin.EditorTestDriveKey.Value} to return to the editor", 5);
+            UI.Toast.Show($"Test drive from {(fromCursor ? "here" : "the start")}: press {Plugin.EditorTestDriveKey.Value} to return to the editor", 5);
             Plugin.Log.LogInfo($"[Editor] test drive of '{snap.Id}' ({snap.Pieces.Count} pieces) from {(fromCursor ? "the cursor" : "the start")} at {pos}");
         }
 

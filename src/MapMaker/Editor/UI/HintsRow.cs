@@ -201,10 +201,11 @@ namespace MapMaker.Editor.UI
             Placement("Move", "HorizontalAxis");
             Placement("Up / down", "VerticalAxis");
             Placement("Turn 90\u00B0", "QuarterTurnRotation");
-            // LMB places what is in hand, and selects with empty hands.
+            // Enter places what is in hand; LMB selects (dropping it).
             if (_builtHolding)
             {
-                Placement("Place", "PlaceObstacle", mouse?.leftButton);
+                Placement("Place", "PlaceObstacle");
+                Fixed("Select", K(mouse?.leftButton, "LMB"));
                 Fixed("Drop", K(kb?.escapeKey, "Esc"));
             }
             else

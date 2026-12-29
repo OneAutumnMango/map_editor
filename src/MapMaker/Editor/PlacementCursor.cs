@@ -33,13 +33,13 @@ namespace MapMaker.Editor
     /// (<see cref="FaceSnap"/>) apply on top.
     /// The user never picks a mode: taking a piece or marker puts it in hand, <see cref="Drop"/> empties the hands.
     /// <list type="bullet">
-    /// <item><b>Place</b> (holding a piece): a ghost of <see cref="CurrentPieceId"/>; LMB or a press of place (Enter) runs <see cref="AddPiece"/>. Never picks.</item>
+    /// <item><b>Place</b> (holding a piece): a ghost of <see cref="CurrentPieceId"/>; a press of place (Enter) runs <see cref="AddPiece"/>. LMB on a piece or marker drops the ghost and selects it.</item>
     /// <item><b>Select</b> (empty hands, the initial state): LMB selects a piece (Ctrl+LMB toggles one, a re-click deselects it, empty space clears);
     /// a drag from empty space box-selects what has its centre inside (Ctrl adds); Ctrl+A selects all. The cursor drives the selection: one piece as merged <see cref="SetPose"/>s, several as
     /// merged <see cref="Batch"/>es of them, about the pivot at the centre of their world bounds.</item>
     /// <item><b>Scale</b> (B, E8): as Select with one piece, plus the <see cref="ScaleGizmo"/> handles; dragging one scales the
     /// piece along that local axis about its centre (one <see cref="SetTransform"/> per drag).</item>
-    /// <item><b>MarkerStart / MarkerFinish / MarkerPodium</b> (holding a marker): the cursor drives that marker's gizmo; LMB or a press of place commits <see cref="SetMarkers"/>.</item>
+    /// <item><b>MarkerStart / MarkerFinish / MarkerPodium</b> (holding a marker): the cursor drives that marker's gizmo; a press of place commits <see cref="SetMarkers"/>.</item>
     /// </list>
     /// R / Shift+R / Alt+R: 90° yaw / pitch / roll. H / J / K: mirror X / Y / Z (the held piece, one selected piece in
     /// its local axes, or several across a world plane through their centre). G (hold): anchor snap. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+R (repeat step) / Ctrl+Z / Ctrl+Y go through the session. P: eyedropper.
@@ -238,7 +238,7 @@ namespace MapMaker.Editor
         private bool DrivingAny => DrivingPiece || DrivingMarker;
         private bool SelectTool => _mode == CursorMode.Select || _mode == CursorMode.Scale;
 
-        /// <summary>A piece or a marker is in hand (LMB and Enter place it).</summary>
+        /// <summary>A piece or a marker is in hand (Enter places it).</summary>
         public bool Holding => _mode == CursorMode.Place || IsMarkerMode(_mode);
 
         /// <summary>The name of what is in hand.</summary>
@@ -387,11 +387,10 @@ namespace MapMaker.Editor
                 else if (Holding) Drop();
                 else Deselect();
             }
-            bool clickPlace = false;
             if (_in.ClickPressed && !_in.RotateHeld) // while rotating, LMB is the sphere's Grab
             {
                 if (Picker.PointerOverUi()) Plugin.Log.LogInfo("[Editor] click ignored: the pointer is over UI");
-                else if (Holding) clickPlace = true; // placed below, where Enter places
+                else if (Holding) PickFromHand(); // only Enter places
                 else if (_mode == CursorMode.Scale && _gizmo.HitTest(_in.MousePos, ViewCamera) is int h && h != ScaleGizmo.None) BeginScaleDrag(h);
                 else Pick();
             }
@@ -421,7 +420,7 @@ namespace MapMaker.Editor
             UpdateGizmo();
             UpdateAnchorPreview();
 
-            if (_in.PlaceCompleted || clickPlace) Place();
+            if (_in.PlaceCompleted) Place();
             UpdateHighlight();
             PreviewHostMarkers();
         }
@@ -708,7 +707,7 @@ namespace MapMaker.Editor
 
         // Select: a click selects that piece alone, a click on a selected piece deselects it, Ctrl+click toggles one
         // and keeps the rest, a click on empty space clears (Ctrl+click on empty space does nothing). Scale: a click
-        // selects that piece (Scale acts on one). Not called while holding (a click places). A click on a
+        // selects that piece (Scale acts on one). While holding, PickFromHand drops first. A click on a
         // Start / Finish marker selects it as Select does a piece (in Scale it switches to Select first).
         // The camera never moves on a selection (FollowSelection keeps it).
         private void Pick()
@@ -740,6 +739,16 @@ namespace MapMaker.Editor
             bool now = _s.Selection.Contains(i);
             Plugin.Log.LogInfo($"[Editor] {(now ? "selected" : "deselected")} [{i}] {_s.Doc.Pieces[i].Piece}" +
                                (_s.Selection.Count > 1 ? $" ({_s.Selection.Count} pieces selected)" : ""));
+        }
+
+        // A click while holding selects what is under the mouse, dropping the held item; on nothing it does nothing.
+        private void PickFromHand()
+        {
+            int held = IsMarkerMode(_mode) ? (int)KindOf(_mode) : -1; // its own visual follows the cursor: not a target
+            for (int m = 0; m < MarkerCount; m++) _markerVisuals[m] = m == held ? null : Gizmo(m);
+            if (_picker.PickPieceOrMarker(_markerVisuals, out int mk) < 0 && mk < 0) return;
+            Drop();
+            Pick();
         }
 
         private bool _boxing;
@@ -1821,6 +1830,20 @@ namespace MapMaker.Editor
         private float SphereRotateSpeed => Speed == CursorSpeed.Slow ? 0.25f : Speed == CursorSpeed.Fast ? 2f : 1f; // Obstacle.GetRotateSpeed
 
         private Camera ViewCamera => _cam != null && _cam.Camera ? _cam.Camera : Camera.main;
+
+        /// <summary>What the line of sight through the screen centre hits, and the way the camera looks.</summary>
+        public bool SightHit(out Vector3 point, out Vector3 normal, out Vector3 forward)
+        {
+            point = normal = forward = default;
+            var cam = ViewCamera;
+            if (!cam) return false;
+            var ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            float nearest = float.MaxValue;
+            foreach (var h in Physics.RaycastAll(ray, Picker.MaxDistance, Picker.PickMask, QueryTriggerInteraction.Ignore))
+                if (h.distance < nearest && !Picker.IsGhostCar(h.collider)) { nearest = h.distance; point = h.point; normal = h.normal; }
+            forward = cam.transform.forward;
+            return nearest < float.MaxValue;
+        }
 
         // Obstacle.EnableRotation (Obstacle.cs:1090-1123): the sphere around the bounds (radius at least 3.5 m,
         // InputsUtils.GetObstacleBoundingSphere), the grab point where the camera looks at it from.
