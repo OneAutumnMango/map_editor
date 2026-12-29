@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0
+
+- Editor: no separate place and select modes. You either hold something (Enter places it) or your hands are empty; a click selects.
+- Snap joins the closest faces.
+- Rotation: drag a value in the inspector, lock an axis, or reset the angles, including while placing.
+- The camera moves at a constant speed, and car sounds are off in the editor.
+- Drive from here puts the car on whatever is at the screen centre. Test drive no longer needs Start and Finish markers.
+- Edit Map: rename a map.
+- Saving over a different map now warns and asks you to Save again.
+- Text fields show their cursor and selection.
+
 ## 0.7.0
 
 - MapEditor is now MapMaker, a new package. Uninstall MapEditor: your maps, records and settings move over.
