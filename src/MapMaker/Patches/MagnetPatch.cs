@@ -47,7 +47,7 @@ namespace MapMaker.Patches
         private static readonly ConditionalWeakTable<GravityShapeRigidbody, Car> Bodies =
             new ConditionalWeakTable<GravityShapeRigidbody, Car>();
 
-        private static readonly Action<SphereCarController, Vector3> SetFloorNormal =
+        internal static readonly Action<SphereCarController, Vector3> SetFloorNormal =
             AccessTools.MethodDelegate<Action<SphereCarController, Vector3>>(
                 AccessTools.PropertySetter(typeof(SphereCarController), nameof(SphereCarController.FloorNormal)));
         private static readonly Action<SphereCarController, Surface> SetCurrentSurface =

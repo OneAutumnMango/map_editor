@@ -508,7 +508,14 @@ namespace MapMaker.Editor
             car.jumpPhase = 0;
             Try("Teleport", () => car.Teleport(pos, rot, rot * Vector3.forward, Vector3.zero, Vector3.zero));
             // Teleport sets only the car's forward: a magnet wall is found along the car's own down.
-            if (onMagnet) Try("car rotation", () => car.car.rotation = rot);
+            // On the ground of that face already, or frames before the first physics tick would turn the car upright.
+            if (onMagnet)
+                Try("car on the magnet", () =>
+                {
+                    car.car.rotation = rot;
+                    MagnetPatch.SetFloorNormal(car, rot * Vector3.up);
+                    car.OnGround = true;
+                });
             Try("ResetInputsToPlayer", player.ResetInputsToPlayer);
             Try("ResetOrbitalInputs", CameraUtils.CameraManager.ResetOrbitalInputs);
         }

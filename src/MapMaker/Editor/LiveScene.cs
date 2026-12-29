@@ -185,7 +185,9 @@ namespace MapMaker.Editor
                         SyncSurfaces(always: false);
                         break;
                 }
-                if (_objects.Count != doc.Pieces.Count) // never expected; resync rather than drift
+                // Never expected; resync rather than drift. Not on a preset change: when a paste also adds a preset, that
+                // comes first and the document already has the pieces whose own change is still to come.
+                if (c.Kind != EditChangeKind.PresetsChanged && _objects.Count != doc.Pieces.Count)
                 {
                     LogOnce("count", $"[Editor] live scene out of sync ({_objects.Count} objects, {doc.Pieces.Count} pieces): respawning");
                     foreach (var go in _objects) DestroyPiece(go);
