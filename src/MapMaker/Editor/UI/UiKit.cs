@@ -228,6 +228,9 @@ namespace MapMaker.Editor.UI
             var ft = Font;
             if (ft) f.fontAsset = ft;
             if (onEndEdit != null) f.onEndEdit.AddListener(s => Safe("field " + placeholder, () => onEndEdit(s)));
+            // TMP builds the caret and selection highlight in OnEnable, which ran before textComponent was set.
+            f.enabled = false;
+            f.enabled = true;
             return f;
         }
 
