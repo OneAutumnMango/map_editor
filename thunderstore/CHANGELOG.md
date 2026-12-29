@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+
+- The area where traps cannot be placed now moves with the finish, as it does with the start.
+- Editor: the piece list is All, split into Straight, Curve and the other categories, with no folders below them.
+- Editor: typing a scale for a held block works.
+
 ## 0.9.1
 
 - Editor: middle click a block to take it into your hand (dragging still orbits).
