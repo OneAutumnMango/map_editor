@@ -129,6 +129,7 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 | Magnet | 0 to 3 | above 0, pulls the car onto the surface, also on walls and ceilings |
 | Magnet grab / release | 0.5 to 5 m / 0 to 1 s | how near it grabs, and how long it holds after contact is lost |
 | Magma | on / off | kills like the game's magma, with its countdown, which carries on from one magma surface to the next |
+| Locked from traps | on / off | traps and round modifiers that change road surfaces leave this one as it is |
 
 Drag a slider or type the number, then press **Save**; one undo takes it back. A test drive closes the editor, and F6 brings it back to tune while you drive. Surfaces are saved in the map, count towards its records, and go to other players with it.
 

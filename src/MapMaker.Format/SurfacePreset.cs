@@ -29,6 +29,10 @@ namespace MapMaker.Format
         public bool Magma { get; set; }
         public bool ShouldSerializeMagma() => Magma;
 
+        /// <summary>Traps cannot change a road with this surface.</summary>
+        public bool Locked { get; set; }
+        public bool ShouldSerializeLocked() => Locked;
+
         // The layout hash copies Base once per piece, so it must stay short.
         internal static bool IsBaseTooLongOrControl(string value) =>
             value != null && (value.Length > MaxBaseLength || value.Any(char.IsControl));

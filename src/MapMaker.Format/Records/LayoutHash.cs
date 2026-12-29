@@ -63,6 +63,7 @@ namespace MapMaker.Format.Records
             foreach (float? v in new[] { p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Magnet, p.MagnetGrab, p.MagnetRelease })
                 Text(s, v.HasValue ? Thousandths(v.Value) : "");
             if (p.Magma) s.Append('M'); // only when set, so older presets keep their hash
+            if (p.Locked) s.Append('L');
         }
 
         private static void Marker(StringBuilder s, char tag, Pose pose)

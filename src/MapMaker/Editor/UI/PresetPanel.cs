@@ -49,7 +49,7 @@ namespace MapMaker.Editor.UI
         private readonly RectTransform _root, _rect;
         private readonly TMP_Dropdown _preset, _base;
         private readonly TMP_InputField _name;
-        private readonly Button _duplicate, _delete, _magma, _reset, _save;
+        private readonly Button _duplicate, _delete, _magma, _locked, _reset, _save;
         private readonly GameObject[] _tintMarks = new GameObject[Tints.Length];
 
         private readonly List<string> _entries = new List<string>(); // null: nothing chosen
@@ -122,6 +122,7 @@ namespace MapMaker.Editor.UI
                 value.Slider = UiKit.Slider(_body.transform, value.Label, value.Min, value.Max,
                     v => Change(p => value.Set(p, v)), () => { }, () => { });
             _magma = UiKit.Button(_body.transform, "Magma [  ]", () => Change(p => p.Magma = !p.Magma));
+            _locked = UiKit.Button(_body.transform, "Locked from traps [  ]", () => Change(p => p.Locked = !p.Locked));
             _reset = UiKit.Button(_body.transform, "Reset to default", ResetToDefault);
             _save = UiKit.Button(_body.transform, "Save", Save, -1, 34);
             _panel.SetActive(false);
@@ -226,6 +227,9 @@ namespace MapMaker.Editor.UI
             var magma = _magma.GetComponentInChildren<TextMeshProUGUI>();
             string tick = p.Magma ? "Magma [x]" : "Magma [  ]";
             if (magma.text != tick) { magma.text = tick; UiKit.SetOn(_magma, p.Magma); }
+            var locked = _locked.GetComponentInChildren<TextMeshProUGUI>();
+            string lockTick = p.Locked ? "Locked from traps [x]" : "Locked from traps [  ]";
+            if (locked.text != lockTick) { locked.text = lockTick; UiKit.SetOn(_locked, p.Locked); }
             if (_reset.gameObject.activeSelf != magnet) _reset.gameObject.SetActive(magnet);
         }
 
