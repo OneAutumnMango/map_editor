@@ -17,6 +17,22 @@ namespace MapMaker.Format.Tests
         };
 
         [Fact]
+        public void Save_applies_name_and_values_as_one_undo_step()
+        {
+            var s = new EditSession(Doc());
+            var draft = s.Doc.Surfaces[0].Clone();
+            Assert.Null(PresetEdits.Save(s.Doc, "Magnet", draft)); // nothing changed
+
+            draft.Name = "Hot";
+            draft.Magma = true;
+            s.Execute(PresetEdits.Save(s.Doc, "Magnet", draft));
+            Assert.Equal(("Hot", true, "Hot"), (s.Doc.Surfaces[0].Name, s.Doc.Surfaces[0].Magma, s.Doc.Pieces[0].Surface));
+
+            s.Undo();
+            Assert.Equal(("Magnet", false, "Magnet"), (s.Doc.Surfaces[0].Name, s.Doc.Surfaces[0].Magma, s.Doc.Pieces[0].Surface));
+        }
+
+        [Fact]
         public void Magma_tick_is_an_undoable_change_that_saves_and_changes_the_hash()
         {
             var s = new EditSession(Doc());

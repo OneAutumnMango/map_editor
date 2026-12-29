@@ -163,9 +163,9 @@ namespace MapMaker.Building
             if (e.Preset.Magma && !magma) LogOnce("magma", "Magma surface presets cannot kill: the game's Magma surface is not loaded");
             var modifiers = (magma ? magma : from).carModifiers ?? Array.Empty<CarModifier>();
             if ((s.carModifiers ?? Array.Empty<CarModifier>()).SequenceEqual(modifiers)) return;
-            // As in Remove: a car on it must lose them now, or it keeps them after leaving a surface without any.
-            if (s.HasCarModifiers)
-                foreach (var car in UObject.FindObjectsOfType<SphereCarController>(true)) car.UnregisterModifiers(s);
+            // A car on it leaves it now and takes the new ones at its next step on the ground.
+            foreach (var car in UObject.FindObjectsOfType<SphereCarController>(true))
+                if (car.CurrentSurface == s) Patches.MagmaCarryOverPatch.LeaveSurface(car);
             s.carModifiers = modifiers;
             s.carModifiersToIgnore = magma ? magma.carModifiersToIgnore : new HashSet<CarModifier>();
         }

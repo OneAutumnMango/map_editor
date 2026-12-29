@@ -44,6 +44,19 @@ namespace MapMaker.Format.Editing
             return CanSave(renamed) ? WithPieces(d, Replace(d, old, renamed), old.Name, newName) : null;
         }
 
+        /// <summary>Puts <paramref name="draft"/>, renamed or not, in place of the preset <paramref name="name"/>.</summary>
+        public static IEditCommand Save(MapDocument d, string name, SurfacePreset draft)
+        {
+            if (d == null) throw new ArgumentNullException(nameof(d));
+            if (draft == null) throw new ArgumentNullException(nameof(draft));
+            var old = d.FindSurface(name);
+            if (old == null || !CanSave(draft) || JsonConvert.SerializeObject(old) == JsonConvert.SerializeObject(draft)) return null;
+            var taken = d.FindSurface(draft.Name);
+            if (taken != null && taken != old) return null;
+            var replace = Replace(d, old, draft.Clone());
+            return old.Name == draft.Name ? replace : WithPieces(d, replace, old.Name, draft.Name);
+        }
+
         /// <summary>Removes a preset; its pieces go back to its base surface.</summary>
         public static IEditCommand Delete(MapDocument d, string name)
         {

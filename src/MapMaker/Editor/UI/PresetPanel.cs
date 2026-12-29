@@ -4,6 +4,7 @@ using System.Linq;
 using MapMaker.Building;
 using MapMaker.Format;
 using MapMaker.Format.Editing;
+using Newtonsoft.Json;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,9 +13,9 @@ using World;
 namespace MapMaker.Editor.UI
 {
     /// <summary>
-    /// The map's surface presets: pick, create, duplicate, delete, rename, and change base, tint and values. Every
-    /// change is an undoable command; the live scene hands the result to the game at once, so the panel also works
-    /// during a test drive. It follows the document, so undo shows here too.
+    /// The map's surface presets: pick, create, duplicate, delete, rename, and change base, tint and values. Edits go
+    /// to a draft that only Save puts in the map, as one undoable command; the live scene hands it to the game at once,
+    /// so the panel also works during a test drive. It follows the document, so undo shows here too.
     /// </summary>
     public sealed class PresetPanel
     {
@@ -48,13 +49,14 @@ namespace MapMaker.Editor.UI
         private readonly GameObject _panel, _body;
         private readonly TMP_Dropdown _preset, _base;
         private readonly TMP_InputField _name;
-        private readonly Button _duplicate, _delete, _magma, _reset;
+        private readonly Button _duplicate, _delete, _magma, _reset, _save;
         private readonly GameObject[] _tintMarks = new GameObject[Tints.Length];
 
         private readonly List<string> _entries = new List<string>(); // null: nothing chosen
         private readonly List<string> _bases = new List<string>();
         private EditorController _ctrl;
-        private EditSession _gesture;
+        private SurfacePreset _draft;  // the panel's own copy of the shown preset
+        private string _origin;        // the document's preset the draft was taken from, as JSON
         private string _selected;
         private int _index; // where _selected was: an undone rename or a delete leaves the choice in place
         // What is shown. Every preset change gives the document a new list.
@@ -108,9 +110,10 @@ namespace MapMaker.Editor.UI
             }
             foreach (var value in _values)
                 value.Slider = UiKit.Slider(_body.transform, value.Label, value.Min, value.Max,
-                    v => Change(p => value.Set(p, v)), BeginGesture, EndGesture);
+                    v => Change(p => value.Set(p, v)), () => { }, () => { });
             _magma = UiKit.Button(_body.transform, "Magma [  ]", () => Change(p => p.Magma = !p.Magma));
             _reset = UiKit.Button(_body.transform, "Reset to default", ResetToDefault);
+            _save = UiKit.Button(_body.transform, "Save", Save, -1, 34);
             _panel.SetActive(false);
         }
 
@@ -170,7 +173,18 @@ namespace MapMaker.Editor.UI
 
             if (_duplicate.interactable != (p != null)) _duplicate.interactable = _delete.interactable = p != null;
             if (_body.activeSelf != (p != null)) _body.SetActive(p != null);
+            string json = p == null ? null : JsonConvert.SerializeObject(p);
+            if (json != _origin)
+            {
+                if (Dirty && json != JsonConvert.SerializeObject(_draft))
+                    Toast.Show($"Unsaved changes to '{_draft.Name}' discarded", 3);
+                _origin = json;
+                _draft = p?.Clone();
+            }
             if (p == null) return;
+            if (_save.interactable != Dirty) { _save.interactable = Dirty; UiKit.SetOn(_save, Dirty); }
+            bool magnet = Same(p.Name, MagnetName);
+            p = _draft; // everything below shows the unsaved values
 
             UiKit.SetField(_name, p.Name);
             var game = SurfaceRegistry.GameSurfaces();
@@ -187,7 +201,6 @@ namespace MapMaker.Editor.UI
             var magma = _magma.GetComponentInChildren<TextMeshProUGUI>();
             string tick = p.Magma ? "Magma [x]" : "Magma [  ]";
             if (magma.text != tick) { magma.text = tick; UiKit.SetOn(_magma, p.Magma); }
-            bool magnet = Same(p.Name, MagnetName);
             if (_reset.gameObject.activeSelf != magnet) _reset.gameObject.SetActive(magnet);
         }
 
@@ -249,8 +262,9 @@ namespace MapMaker.Editor.UI
         private void Duplicate()
         {
             if (!(Current() is SurfacePreset p)) return;
-            var copy = p.Clone();
+            var copy = (_draft ?? p).Clone(); // unsaved changes go to the copy
             copy.Name = PresetEdits.FreeName(_ctrl.Session.Doc, p.Name);
+            _draft = null;
             Add(copy);
         }
 
@@ -281,37 +295,18 @@ namespace MapMaker.Editor.UI
 
         private SurfacePreset Current() => _ctrl?.Session?.Doc.FindSurface(_selected);
 
-        // A copy is changed: the command compares it with the document's own.
+        private bool Dirty => _draft != null && JsonConvert.SerializeObject(_draft) != _origin;
+
         private void Change(Action<SurfacePreset> edit)
         {
-            if (!(Current() is SurfacePreset p)) return;
-            var after = p.Clone();
-            edit(after);
-            var change = PresetEdits.Change(_ctrl.Session.Doc, p.Name, after);
-            if (change != null) _ctrl.Session.Execute(change);
+            if (_draft == null) return;
+            edit(_draft);
+            _stale = true;
         }
 
         private void OnName(string text)
         {
-            if (!(Current() is SurfacePreset p)) return;
-            string name = text.Trim();
-            if (name != p.Name)
-            {
-                var s = _ctrl.Session;
-                var other = s.Doc.FindSurface(name);
-                string refused = name.Length == 0 ? "A surface needs a name"
-                    : SurfaceRegistry.IsGameSurfaceName(name) ? $"The game already has a surface called '{name}'"
-                    : other != null && other != p ? $"This map already has a surface called '{name}'"
-                    : null;
-                var rename = refused == null ? PresetEdits.Rename(s.Doc, p.Name, name) : null;
-                if (rename != null)
-                {
-                    s.Execute(rename);
-                    _selected = name;
-                }
-                else Toast.Show(refused ?? "A surface name can't have < or > or invisible characters", 4);
-            }
-            _name.SetTextWithoutNotify(_selected);
+            Change(p => p.Name = text.Trim());
         }
 
         private void OnBase(int i)
@@ -321,26 +316,33 @@ namespace MapMaker.Editor.UI
 
         private void ResetToDefault()
         {
-            if (!(Current() is SurfacePreset p)) return;
             var magnet = SurfacePreset.BuiltInMagnet();
-            magnet.Name = p.Name; // may differ in case
-            var change = PresetEdits.Change(_ctrl.Session.Doc, p.Name, magnet);
-            if (change != null) _ctrl.Session.Execute(change);
-            else Toast.Show($"{p.Name} already has its default values", 2);
+            if (_draft == null) return;
+            magnet.Name = _draft.Name;
+            _draft = magnet;
+            _stale = true;
         }
 
-        // One slider drag is one undo step.
-        private void BeginGesture()
+        private void Save()
         {
-            EndGesture();
-            _gesture = _ctrl?.Session;
-            _gesture?.BeginGesture();
-        }
-
-        private void EndGesture()
-        {
-            _gesture?.EndGesture();
-            _gesture = null;
+            if (!(Current() is SurfacePreset p) || !Dirty) return;
+            var s = _ctrl.Session;
+            string name = _draft.Name;
+            var other = s.Doc.FindSurface(name);
+            string refused = name.Length == 0 ? "A surface needs a name"
+                : name != p.Name && SurfaceRegistry.IsGameSurfaceName(name) ? $"The game already has a surface called '{name}'"
+                : other != null && other != p ? $"This map already has a surface called '{name}'"
+                : null;
+            var save = refused == null ? PresetEdits.Save(s.Doc, p.Name, _draft) : null;
+            if (save == null)
+            {
+                Toast.Show(refused ?? "A surface name can't have < or > or invisible characters", 4);
+                return;
+            }
+            s.Execute(save);
+            _selected = name;
+            _stale = true;
+            Toast.Show($"Saved '{name}'", 2);
         }
     }
 }
