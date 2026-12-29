@@ -4,11 +4,11 @@ using System.Linq;
 
 namespace MapMaker.Format.Editing
 {
-    public enum EditChangeKind { Added, Removed, Updated, MarkersChanged, MetaChanged, Reset }
+    public enum EditChangeKind { Added, Removed, Updated, MarkersChanged, MetaChanged, Reset, PresetsChanged }
 
     /// <summary>
-    /// One change to the document. <see cref="Indexes"/> are piece indexes in ascending order (empty for markers
-    /// and metadata). For <see cref="EditChangeKind.Removed"/> they are the positions the pieces had before removal,
+    /// One change to the document. <see cref="Indexes"/> are piece indexes in ascending order (empty for markers,
+    /// metadata and surface presets). For <see cref="EditChangeKind.Removed"/> they are the positions the pieces had before removal,
     /// otherwise their positions after the change.
     /// </summary>
     public readonly struct EditChange
@@ -402,6 +402,39 @@ namespace MapMaker.Format.Editing
         }
     }
 
+    /// <summary>
+    /// Replaces the map's surface presets (see <see cref="PresetEdits"/>). The session merges quick consecutive ones
+    /// that keep the same names into one undo step.
+    /// </summary>
+    public sealed class SetSurfacePresets : IEditCommand
+    {
+        private readonly List<SurfacePreset> _before;
+        private List<SurfacePreset> _after;
+
+        public SetSurfacePresets(IReadOnlyList<SurfacePreset> before, IReadOnlyList<SurfacePreset> after)
+        {
+            _before = Copies.Of(before ?? throw new ArgumentNullException(nameof(before)));
+            _after = Copies.Of(after ?? throw new ArgumentNullException(nameof(after)));
+        }
+
+        /// <summary>Takes over the end presets of <paramref name="next"/> when it ends with the same names in the same order.</summary>
+        internal bool TryAbsorb(SetSurfacePresets next)
+        {
+            if (!_after.Select(p => p.Name).SequenceEqual(next._after.Select(p => p.Name))) return false;
+            _after = next._after;
+            return true;
+        }
+
+        public void Do(MapDocument d, List<EditChange> ch) => Apply(d, _after, ch);
+        public void Undo(MapDocument d, List<EditChange> ch) => Apply(d, _before, ch);
+
+        private static void Apply(MapDocument d, List<SurfacePreset> presets, List<EditChange> ch)
+        {
+            d.Surfaces = Copies.Of(presets);
+            ch.Add(new EditChange(EditChangeKind.PresetsChanged));
+        }
+    }
+
     /// <summary>Appends offset copies of the pieces. Ignored as a whole if they would not all fit.</summary>
     public sealed class Paste : IEditCommand
     {
@@ -450,6 +483,8 @@ namespace MapMaker.Format.Editing
             Scale = Of(p.Scale),
             Surface = p.Surface,
         };
+
+        public static List<SurfacePreset> Of(IReadOnlyList<SurfacePreset> presets) => presets.Select(p => p.Clone()).ToList();
 
         public static Pose Of(Pose p) => p == null ? null : new Pose { Pos = Of(p.Pos), Rot = Of(p.Rot) };
 

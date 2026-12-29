@@ -129,7 +129,7 @@ namespace MapMaker.Format.Editing
         public void MarkDirty() => Dirty = true;
 
         // Quick consecutive moves of the same piece, of the same markers, or of the same set of pieces (and markers),
-        // undo as one step.
+        // and value changes to the surface presets, undo as one step.
         private static bool TryMerge(IEditCommand target, IEditCommand next)
         {
             if (target is SetPose move && next is SetPose nextMove && move.Index == nextMove.Index)
@@ -138,6 +138,7 @@ namespace MapMaker.Format.Editing
                 return true;
             }
             if (target is SetMarkers markers && next is SetMarkers nextMarkers) return markers.TryAbsorb(nextMarkers);
+            if (target is SetSurfacePresets presets && next is SetSurfacePresets nextPresets) return presets.TryAbsorb(nextPresets);
             return target is Batch batch && next is Batch nextBatch && batch.TryAbsorb(nextBatch);
         }
 

@@ -134,7 +134,7 @@ namespace MapMaker.Format
                 Add(r, sp, "Scale components must be non-zero.", true);
         }
 
-        private static void ValidateSurfaces(ValidationResult r, List<SurfacePreset> surfaces)
+        internal static void ValidateSurfaces(ValidationResult r, List<SurfacePreset> surfaces)
         {
             if (surfaces.Count > SurfacePreset.MaxPerMap)
                 Add(r, "surfaces", "A map can have at most " + SurfacePreset.MaxPerMap + " surfaces.", true);

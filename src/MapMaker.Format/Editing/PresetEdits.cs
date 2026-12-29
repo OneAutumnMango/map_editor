@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json;
+
+namespace MapMaker.Format.Editing
+{
+    /// <summary>
+    /// Commands for the map's surface presets. Each returns null when nothing would change, or when the result
+    /// could not be saved as a valid map. Names are compared ignoring case.
+    /// </summary>
+    public static class PresetEdits
+    {
+        public static IEditCommand Add(MapDocument d, SurfacePreset p)
+        {
+            if (d == null) throw new ArgumentNullException(nameof(d));
+            if (p == null) throw new ArgumentNullException(nameof(p));
+            var list = List(d);
+            if (list.Count >= SurfacePreset.MaxPerMap || d.FindSurface(p.Name) != null || !CanSave(p)) return null;
+            return new SetSurfacePresets(list, list.Concat(new[] { p }).ToList());
+        }
+
+        /// <summary>Replaces the values of the preset <paramref name="name"/>; the name itself stays (see <see cref="Rename"/>).</summary>
+        public static IEditCommand Change(MapDocument d, string name, SurfacePreset after)
+        {
+            if (d == null) throw new ArgumentNullException(nameof(d));
+            if (after == null) throw new ArgumentNullException(nameof(after));
+            var old = d.FindSurface(name);
+            if (old == null || after.Name != old.Name || !CanSave(after) ||
+                JsonConvert.SerializeObject(old) == JsonConvert.SerializeObject(after)) return null;
+            return Replace(d, old, after);
+        }
+
+        /// <summary>Renames a preset and moves its pieces to the new name.</summary>
+        public static IEditCommand Rename(MapDocument d, string name, string newName)
+        {
+            if (d == null) throw new ArgumentNullException(nameof(d));
+            var old = d.FindSurface(name);
+            if (old == null || old.Name == newName) return null;
+            var taken = d.FindSurface(newName);
+            if (taken != null && taken != old) return null;
+            var renamed = old.Clone();
+            renamed.Name = newName;
+            return CanSave(renamed) ? WithPieces(d, Replace(d, old, renamed), old.Name, newName) : null;
+        }
+
+        /// <summary>Removes a preset; its pieces go back to its base surface.</summary>
+        public static IEditCommand Delete(MapDocument d, string name)
+        {
+            if (d == null) throw new ArgumentNullException(nameof(d));
+            var old = d.FindSurface(name);
+            if (old == null) return null;
+            var list = List(d);
+            return WithPieces(d, new SetSurfacePresets(list, list.Where(s => s != old).ToList()), old.Name, old.Base);
+        }
+
+        /// <summary>
+        /// Puts the preset <paramref name="name"/> on the listed pieces. The built-in Magnet is added to the map
+        /// first when it is asked for and missing.
+        /// </summary>
+        public static IEditCommand Assign(MapDocument d, IEnumerable<int> pieces, string name)
+        {
+            if (d == null) throw new ArgumentNullException(nameof(d));
+            var indexes = (pieces ?? throw new ArgumentNullException(nameof(pieces)))
+                .Where(i => i >= 0 && i < d.Pieces.Count).ToList();
+            if (indexes.Count == 0) return null;
+
+            var preset = d.FindSurface(name);
+            if (preset != null) return GroupEdits.SetSurfaces(d, indexes, preset.Name);
+
+            var magnet = SurfacePreset.BuiltInMagnet();
+            if (!string.Equals(name, magnet.Name, StringComparison.OrdinalIgnoreCase)) return null;
+            var add = Add(d, magnet);
+            if (add == null) return null;
+            var set = GroupEdits.SetSurfaces(d, indexes, magnet.Name);
+            return set == null ? add : new Batch(new[] { add, set });
+        }
+
+        /// <summary><paramref name="wanted"/>, or it with the first free number from 2, cut to fit the name limit.</summary>
+        public static string FreeName(MapDocument d, string wanted)
+        {
+            if (d == null) throw new ArgumentNullException(nameof(d));
+            if (wanted == null) throw new ArgumentNullException(nameof(wanted));
+            string name = Cut(wanted, SurfacePreset.MaxNameLength);
+            for (int n = 2; d.FindSurface(name) != null; n++)
+            {
+                string suffix = " " + n;
+                name = Cut(wanted, SurfacePreset.MaxNameLength - suffix.Length) + suffix;
+            }
+            return name;
+        }
+
+        private static string Cut(string s, int length)
+        {
+            s = s.Trim();
+            if (s.Length <= length) return s;
+            if (char.IsHighSurrogate(s[length - 1])) length--;
+            return s.Substring(0, length).TrimEnd();
+        }
+
+        private static List<SurfacePreset> List(MapDocument d) => d.Surfaces ?? new List<SurfacePreset>();
+
+        private static IEditCommand Replace(MapDocument d, SurfacePreset old, SurfacePreset with)
+        {
+            var list = List(d);
+            return new SetSurfacePresets(list, list.Select(s => s == old ? with : s).ToList());
+        }
+
+        private static IEditCommand WithPieces(MapDocument d, IEditCommand presets, string from, string to)
+        {
+            var cmds = new List<IEditCommand> { presets };
+            for (int i = 0; i < d.Pieces.Count; i++)
+                if (string.Equals(d.Pieces[i].Surface, from, StringComparison.OrdinalIgnoreCase))
+                    cmds.Add(new SetSurface(i, d.Pieces[i].Surface, to));
+            return new Batch(cmds);
+        }
+
+        // The validator's rules, plus the loader's refusal of NaN and Infinity.
+        private static bool CanSave(SurfacePreset p)
+        {
+            var r = new ValidationResult();
+            MapValidator.ValidateSurfaces(r, new List<SurfacePreset> { p });
+            var values = new[] { p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Bounce, p.Magnet, p.MagnetGrab, p.MagnetRelease };
+            return r.IsValid && values.All(v => !v.HasValue || !float.IsNaN(v.Value) && !float.IsInfinity(v.Value));
+        }
+    }
+}
