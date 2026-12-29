@@ -137,7 +137,7 @@ namespace MapMaker.Editor
                     {
                         string name = doc.Pieces[i].Surface;
                         if (_objects[i] && !string.IsNullOrEmpty(name) && SurfaceRegistry.IsCopy(MapBuilder.FindSurface(name)))
-                            ApplySurface(_objects[i], name);
+                            ApplySurface(_objects[i], doc.Pieces[i], _catalog.TryGet(doc.Pieces[i].Piece, out var t) ? t : null);
                     }
                 _surfaceError = null;
             }
@@ -223,9 +223,8 @@ namespace MapMaker.Editor
                 go.name = $"{i}:{piece.Piece}";
                 ApplyPose(go, piece, i, surface: false);
                 go.SetActive(true);
-                string surface = !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : template.Info.DefaultSurface;
-                if (!string.IsNullOrEmpty(surface)) ApplySurface(go, surface);
-                _surfaces[go] = surface;
+                ApplySurface(go, piece, template);
+                _surfaces[go] = SurfaceKey(piece, template);
                 return go;
             }
             catch (Exception e)
@@ -247,37 +246,71 @@ namespace MapMaker.Editor
             if (surface)
             {
                 // Updated covers moves too: swap materials only when the surface actually changed.
-                string s = !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : info.DefaultSurface;
+                string s = SurfaceKey(piece, template);
                 _surfaces.TryGetValue(go, out var last);
-                if (!string.Equals(s, last, StringComparison.Ordinal) && !string.IsNullOrEmpty(s)) ApplySurface(go, s);
+                if (!string.Equals(s, last, StringComparison.Ordinal)) ApplySurface(go, piece, template);
                 _surfaces[go] = s;
             }
         }
 
+        // What the piece was last given: a chosen surface also covers the borders, the default of the same name not.
+        private static string SurfaceKey(PieceRef piece, PieceTemplate template) =>
+            (piece.Surface ?? "") + "|" + (template?.Info?.DefaultSurface ?? "");
+
         // MapBuilder.ApplySurface without the tile bookkeeping. The surface is set as well as the material: a built
         // piece can still be driven on, and must not keep a preset's copy that has been destroyed.
-        private static void ApplySurface(GameObject go, string surfaceName)
+        private static void ApplySurface(GameObject go, PieceRef piece, PieceTemplate template)
         {
             try
             {
-                var surface = MapBuilder.FindSurface(surfaceName);
-                var tile = go.GetComponent<LevelTileObject>();
-                if (tile == null || surface == null || surface.effects?.material == null) return;
-                var material = surface.effects.material; // shared: no instance to free
-                foreach (var info in tile.GetComponents<SurfaceInfo>())
+                var tile = go ? go.GetComponent<LevelTileObject>() : null;
+                var from = template?.Prototype ? template.Prototype.GetComponent<LevelTileObject>() : null;
+                if (tile == null || from == null) return;
+                bool chosen = !string.IsNullOrEmpty(piece.Surface);
+                var surface = MapBuilder.FindSurface(chosen ? piece.Surface : template.Info.DefaultSurface);
+                if (surface && surface.effects?.material == null) surface = null;
+
+                var tiles = tile.GetComponentsInChildren<LevelTileObject>(true);
+                var originals = from.GetComponentsInChildren<LevelTileObject>(true);
+                for (int i = 0; i < tiles.Length && i < originals.Length; i++)
                 {
-                    info.surface = surface;
-                    foreach (var mr in info.GetComponents<MeshRenderer>())
-                    {
-                        var mats = mr.sharedMaterials;
-                        for (int m = 0; m < mats.Length; m++)
-                            if (mats[m] != null && SurfaceManager.IsSwappableMaterial(mats[m])) mats[m] = material;
-                        mr.sharedMaterials = mats;
-                    }
+                    bool root = tiles[i] == tile;
+                    if (surface && (root || chosen)) Paint(tiles[i], surface);
+                    else Restore(tiles[i], originals[i]); // back to what the piece came with
                 }
-                MapBuilder.SetRoadCombinedSurface(tile, surface);
             }
             catch (Exception e) { LogOnce("surface", $"[Editor] live surface swap failed (logged once): {e.Message}"); }
+        }
+
+        private static void Paint(LevelTileObject tile, Surface surface)
+        {
+            var material = surface.effects.material; // shared: no instance to free
+            foreach (var info in tile.GetComponents<SurfaceInfo>())
+            {
+                info.surface = surface;
+                foreach (var mr in info.GetComponents<MeshRenderer>())
+                {
+                    var mats = mr.sharedMaterials;
+                    for (int m = 0; m < mats.Length; m++)
+                        if (mats[m] != null && SurfaceManager.IsSwappableMaterial(mats[m])) mats[m] = material;
+                    mr.sharedMaterials = mats;
+                }
+            }
+            MapBuilder.SetRoadCombinedSurface(tile, surface);
+        }
+
+        private static void Restore(LevelTileObject tile, LevelTileObject original)
+        {
+            var infos = tile.GetComponents<SurfaceInfo>();
+            var were = original.GetComponents<SurfaceInfo>();
+            for (int i = 0; i < infos.Length && i < were.Length; i++)
+            {
+                infos[i].surface = were[i].surface;
+                var renderers = infos[i].GetComponents<MeshRenderer>();
+                var old = were[i].GetComponents<MeshRenderer>();
+                for (int r = 0; r < renderers.Length && r < old.Length; r++) renderers[r].sharedMaterials = old[r].sharedMaterials;
+            }
+            if (infos.Length > 0 && infos[0].surface) MapBuilder.SetRoadCombinedSurface(tile, infos[0].surface);
         }
 
         private void DestroyPiece(GameObject go)

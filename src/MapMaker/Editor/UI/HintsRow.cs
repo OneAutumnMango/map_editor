@@ -34,7 +34,7 @@ namespace MapMaker.Editor.UI
         public GameObject Panel => _panel.gameObject;
         private EditorInput _input;
         private float _builtWidth;
-        private Button _jumps, _dashes;
+        private Button _jumps, _dashes, _magma;
 
         public HintsRow(RectTransform root)
         {
@@ -87,6 +87,7 @@ namespace MapMaker.Editor.UI
         {
             ShowToggle(_jumps, "I Infinite jumps", Plugin.TestDriveInfiniteJumps.Value);
             ShowToggle(_dashes, "O Infinite dashes", Plugin.TestDriveInfiniteDashes.Value);
+            ShowToggle(_magma, "P Magma immunity", Plugin.TestDriveMagmaImmunity.Value);
         }
 
         private static void ShowToggle(Button b, string name, bool on)
@@ -194,6 +195,7 @@ namespace MapMaker.Editor.UI
                 }
                 _jumps = ToggleButton("I Infinite jumps: off", TestDrive.ToggleInfiniteJumps);
                 _dashes = ToggleButton("O Infinite dashes: off", TestDrive.ToggleInfiniteDashes);
+                _magma = ToggleButton("P Magma immunity: off", TestDrive.ToggleMagmaImmunity);
                 DriveTick();
                 _panel.sizeDelta = new Vector2(used + 2 * Pad, LineHeight + 2 * Pad);
                 CurrentHeight = _hidden ? 0 : _panel.sizeDelta.y;

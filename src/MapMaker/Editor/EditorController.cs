@@ -131,6 +131,9 @@ namespace MapMaker.Editor
 
         private void Update()
         {
+            // Here, in every mode: it must come off as soon as the test drive is over or validating starts.
+            try { MagmaImmunity.Sync(Mode == EditorMode.TestDrive && !GhostRecords.Validating && Plugin.TestDriveMagmaImmunity.Value); }
+            catch (System.Exception e) { Plugin.Log.LogError($"[Editor] magma immunity failed: {e}"); }
             try
             {
                 RunDeferred();

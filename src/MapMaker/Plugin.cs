@@ -37,6 +37,7 @@ namespace MapMaker
         public static ConfigEntry<float> PresetPanelY;
         public static ConfigEntry<bool> TestDriveInfiniteJumps;
         public static ConfigEntry<bool> TestDriveInfiniteDashes;
+        public static ConfigEntry<bool> TestDriveMagmaImmunity;
 
         public static ConfigEntry<string> ExportModDependency;
 
@@ -82,6 +83,9 @@ namespace MapMaker
                 "While test driving in the editor: jump any number of times, also in the air (I toggles it). Real races are unaffected.");
             TestDriveInfiniteDashes = Config.Bind("TestDrive", "InfiniteDashes", false,
                 "While test driving in the editor: dashes never run out (O toggles it). Real races are unaffected.");
+
+            TestDriveMagmaImmunity = Config.Bind("TestDrive", "MagmaImmunity", false,
+                "While test driving in the editor: magma does not kill (P toggles it). Real races are unaffected.");
 
             ExportModDependency = Config.Bind("Export", "ModDependency", "",
                 "The MapMaker package as a Thunderstore dependency (Author-Name-1.2.3), added to the manifest of exported maps.");

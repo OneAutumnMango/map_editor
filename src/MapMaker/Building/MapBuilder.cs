@@ -156,7 +156,7 @@ namespace MapMaker.Building
                     string surface = !string.IsNullOrEmpty(piece.Surface) ? piece.Surface : info.DefaultSurface;
                     // An obstacle proxy has no tile: ObstacleSpawner applies its surface to the real obstacle.
                     if (!string.IsNullOrEmpty(surface) && !ObstacleCatalog.TryGetDescription(info.Id, out _))
-                        ApplySurface(rootTile, surface, i, report);
+                        ApplySurface(rootTile, surface, !string.IsNullOrEmpty(piece.Surface), i, report);
 
                     var b = WorldBounds(go);
                     if (b.HasValue) lowest = lowest.HasValue ? Mathf.Min(lowest.Value, b.Value.min.y) : b.Value.min.y;
@@ -225,7 +225,7 @@ namespace MapMaker.Building
         }
 
         // Same steps as LevelManager.SwapSurfaceLocal (private), applied to the piece's root tile.
-        private static void ApplySurface(LevelTileObject tile, string surfaceName, int index, BuildReport report)
+        private static void ApplySurface(LevelTileObject tile, string surfaceName, bool borders, int index, BuildReport report)
         {
             var surface = FindSurface(surfaceName);
             if (tile == null || surface == null || surface.effects?.material == null)
@@ -236,6 +236,10 @@ namespace MapMaker.Building
                 return;
             }
             var material = UObject.Instantiate(surface.effects.material);
+            // A surface the map chose covers the piece's borders too; a piece's own default leaves them as they are.
+            if (borders)
+                foreach (var border in tile.GetComponentsInChildren<LevelTileObject>(true))
+                    if (border != tile) Paint(border, surface, material);
             foreach (var info in tile.GetComponents<SurfaceInfo>())
             {
                 info.surface = surface;
@@ -252,8 +256,24 @@ namespace MapMaker.Building
             tile.AddToMaterialInstances(material);
         }
 
+        private static void Paint(LevelTileObject tile, Surface surface, Material material)
+        {
+            foreach (var info in tile.GetComponents<SurfaceInfo>())
+            {
+                info.surface = surface;
+                foreach (var mr in info.GetComponents<MeshRenderer>())
+                {
+                    var mats = mr.sharedMaterials;
+                    for (int m = 0; m < mats.Length; m++)
+                        if (mats[m] != null && SurfaceManager.IsSwappableMaterial(mats[m])) mats[m] = material;
+                    mr.sharedMaterials = mats;
+                }
+            }
+            SetRoadCombinedSurface(tile, surface);
+        }
+
         // Keep the root tile's own layer-16 copy (RoadCombined_<tile>, a direct child) consistent. The car reads the
-        // surface from the tile's Default-layer collider, not from this copy; nested Border tiles are left alone.
+        // surface from the tile's Default-layer collider, not from this copy; nested Border tiles have their own, see Paint.
         internal static void SetRoadCombinedSurface(LevelTileObject tile, Surface surface)
         {
             foreach (Transform child in tile.transform)

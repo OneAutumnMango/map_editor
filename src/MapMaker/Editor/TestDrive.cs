@@ -346,6 +346,7 @@ namespace MapMaker.Editor
             {
                 if (kb.iKey.wasPressedThisFrame) ToggleInfiniteJumps();
                 if (kb.oKey.wasPressedThisFrame) ToggleInfiniteDashes();
+                if (kb.pKey.wasPressedThisFrame) ToggleMagmaImmunity();
             }
             _recap.Tick(_ctrl.Player);
             if (GhostRecords.Validating) return;
@@ -358,6 +359,9 @@ namespace MapMaker.Editor
 
         /// <summary>O, or the strip's button.</summary>
         public static void ToggleInfiniteDashes() => Toggle(Plugin.TestDriveInfiniteDashes, "Infinite dashes");
+
+        /// <summary>P, or the strip's button.</summary>
+        public static void ToggleMagmaImmunity() => Toggle(Plugin.TestDriveMagmaImmunity, "Magma immunity");
 
         private static void Toggle(BepInEx.Configuration.ConfigEntry<bool> entry, string name)
         {

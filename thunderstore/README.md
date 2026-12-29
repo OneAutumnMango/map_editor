@@ -79,7 +79,7 @@ Editor keys (mouse and keyboard):
 | Save | Ctrl+S |
 | Test drive from what the screen centre looks at, the same as **Drive from here** (while test driving: back to the editor) | F5 |
 | Restart the test drive at the start, dashes and jumps refilled (while test driving) | R |
-| Infinite jumps / infinite dashes on or off (while test driving) | I / O |
+| Infinite jumps / infinite dashes / magma immunity on or off (while test driving) | I / O / P |
 | Clear the test drive replay | Backspace |
 | Repeat step: place one more piece, continuing from the last two | Ctrl+R |
 | Eyedropper: take the piece under the mouse | P |
