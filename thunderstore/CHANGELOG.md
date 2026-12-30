@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Added a link to the source code on the mod page.
+
 ## 1.0.0
 
 - Online play is working.

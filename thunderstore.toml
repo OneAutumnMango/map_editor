@@ -7,7 +7,7 @@ namespace = "SetByTHUNDERSTORE_NAMESPACE"
 name = "MapMaker"
 versionNumber = "0.0.0"
 description = "In-game map maker for Slip & Skid"
-websiteUrl = ""
+websiteUrl = "https://github.com/OneAutumnMango/map_maker"
 containsNsfwContent = false
 
 [publish]
