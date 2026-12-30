@@ -76,6 +76,7 @@ namespace MapMaker.Editor
         private string _pieceId;
         private Vector3 _heldScale = Vector3.one; // Place: the map scale the next place uses (H/J/K mirror it); reset per piece
         private string _heldSurface;           // Place: the surface the eyedropper took; reset per piece
+        private string _heldEdge;              // and its edge surface
         private CursorMode _mode = CursorMode.Select;
         private Vector3 _rawPos;               // the invisible target
         private Quaternion _rawRot = Quaternion.identity; // map rotation (native rotation excluded)
@@ -225,7 +226,7 @@ namespace MapMaker.Editor
             set
             {
                 if (_pieceId == value && _ghost) return;
-                if (_pieceId != value) { _heldScale = Vector3.one; _heldSurface = null; _lockAxis = -1; } // a mirror is per piece (its scale is in that piece's native frame)
+                if (_pieceId != value) { _heldScale = Vector3.one; _heldSurface = _heldEdge = null; _lockAxis = -1; } // a mirror is per piece (its scale is in that piece's native frame)
                 _pieceId = value;
                 _blueprint = Blueprints.IsId(value) ? BlueprintStore.Load(value) : null;
                 RebuildGhost();
@@ -272,10 +273,10 @@ namespace MapMaker.Editor
         }
 
         /// <summary>What the held item carries besides its piece and rotation; setting <see cref="CurrentPieceId"/> resets it.</summary>
-        public (Vector3 Scale, string Surface, bool ExactRot) HeldExtras
+        public (Vector3 Scale, string Surface, string Edge, bool ExactRot) HeldExtras
         {
-            get => (_heldScale, _heldSurface, _exactRot);
-            set => (_heldScale, _heldSurface, _exactRot) = value;
+            get => (_heldScale, _heldSurface, _heldEdge, _exactRot);
+            set => (_heldScale, _heldSurface, _heldEdge, _exactRot) = value;
         }
 
         /// <summary>Nothing held or selected: the cursor is just the camera's focus point, moved at constant speed.</summary>
@@ -682,7 +683,7 @@ namespace MapMaker.Editor
                 return;
             }
             int before = _s.Doc.Pieces.Count;
-            _s.Execute(new AddPiece(new PieceRef { Piece = last.Piece, Pos = next.Pos, Rot = next.Rot, Scale = last.Scale, Surface = last.Surface }, null));
+            _s.Execute(new AddPiece(new PieceRef { Piece = last.Piece, Pos = next.Pos, Rot = next.Rot, Scale = last.Scale, Surface = last.Surface, EdgeSurface = last.EdgeSurface }, null));
             if (_s.Doc.Pieces.Count > before) _s.Repeats.Add(_s.Doc.Pieces[before], _s.Doc.Pieces, last);
             AfterAdd(before, $"repeated {last.Piece} at {HostLevelAdapter.V(pos)}:", select: SelectTool);
         }
@@ -699,6 +700,7 @@ namespace MapMaker.Editor
             Plugin.PaletteRecent.Value = PieceShortlists.PushRecent(Plugin.PaletteRecent.Value, p.Piece);
             _heldScale = ScaleOf(p);
             _heldSurface = p.Surface;
+            _heldEdge = p.EdgeSurface;
             _rawRot = HostLevelAdapter.ToQuat(p.Rot);
             _exactRot = false;
             _tweenT = -1f;
@@ -1815,8 +1817,9 @@ namespace MapMaker.Editor
                     Rot = ToArr(_outRot),
                     Scale = ToArr(_heldScale),
                     Surface = _heldSurface,
+                    EdgeSurface = _heldEdge,
                 };
-                if (!AddWithKnownSurfaces(new[] { piece }, Vector3.zero)) _heldSurface = null; // one toast, not one per piece
+                if (!AddWithKnownSurfaces(new[] { piece }, Vector3.zero)) _heldSurface = _heldEdge = null; // one toast, not one per piece
                 if (_s.Doc.Pieces.Count > before) _s.Repeats.Add(_s.Doc.Pieces[before], _s.Doc.Pieces);
                 AfterAdd(before, $"placed {_pieceId} at {HostLevelAdapter.V(_outPos)}:", select: false);
                 return;

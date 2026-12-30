@@ -302,7 +302,7 @@ namespace MapMaker.Editor.UI
         {
             if (!(Current() is SurfacePreset p)) return;
             var s = _ctrl.Session;
-            int used = s.Doc.Pieces.Count(x => Same(x.Surface, p.Name));
+            int used = s.Doc.Pieces.Count(x => Same(x.Surface, p.Name) || Same(x.EdgeSurface, p.Name));
             if (used > 0 && _confirmUntil <= 0)
             {
                 AskDelete(Time.unscaledTime + ConfirmSeconds);

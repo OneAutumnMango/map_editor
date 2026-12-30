@@ -25,9 +25,10 @@ namespace MapMaker.Format.Records
                 Numbers(s, p.Rot);
                 Numbers(s, p.Scale);
                 // A preset counts by what it does, not by its name or colour.
-                var preset = d.FindSurface(p.Surface);
-                if (preset == null) Text(s, p.Surface);
-                else Preset(s, preset);
+                Surface(s, d, p.Surface);
+                if (string.IsNullOrEmpty(p.EdgeSurface)) continue; // older maps keep their hash
+                s.Append('E');
+                Surface(s, d, p.EdgeSurface);
             }
             Marker(s, 'S', d.Markers.Start);
             Marker(s, 'F', d.Markers.Finish);
@@ -37,6 +38,13 @@ namespace MapMaker.Format.Records
                 byte[] h = sha.ComputeHash(Encoding.UTF8.GetBytes(s.ToString()));
                 return BitConverter.ToString(h, 0, 4).Replace("-", "").ToLowerInvariant();
             }
+        }
+
+        private static void Surface(StringBuilder s, MapDocument d, string name)
+        {
+            var preset = d.FindSurface(name);
+            if (preset == null) Text(s, name);
+            else Preset(s, preset);
         }
 
         // Length-prefixed, so no value can imitate a separator.

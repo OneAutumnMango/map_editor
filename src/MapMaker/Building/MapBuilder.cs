@@ -157,6 +157,8 @@ namespace MapMaker.Building
                     // An obstacle proxy has no tile: ObstacleSpawner applies its surface to the real obstacle.
                     if (!string.IsNullOrEmpty(surface) && !ObstacleCatalog.TryGetDescription(info.Id, out _))
                         ApplySurface(rootTile, surface, !string.IsNullOrEmpty(piece.Surface), i, report);
+                    if (!string.IsNullOrEmpty(piece.EdgeSurface) && !ObstacleCatalog.TryGetDescription(info.Id, out _))
+                        ApplyEdgeSurface(rootTile, piece.EdgeSurface, i, report); // after the road's, which may cover them
 
                     var b = WorldBounds(go);
                     if (b.HasValue) lowest = lowest.HasValue ? Mathf.Min(lowest.Value, b.Value.min.y) : b.Value.min.y;
@@ -253,6 +255,22 @@ namespace MapMaker.Building
             }
             SetRoadCombinedSurface(tile, surface);
             tile.FreeMaterialInstances();
+            tile.AddToMaterialInstances(material);
+        }
+
+        private static void ApplyEdgeSurface(LevelTileObject tile, string surfaceName, int index, BuildReport report)
+        {
+            var surface = FindSurface(surfaceName);
+            if (tile == null || surface == null || surface.effects?.material == null)
+            {
+                string w = $"Piece [{index}]: edge surface '{surfaceName}' " + (tile == null ? "ignored (piece has no tile)" : "not found; keeping the edges as they are");
+                report.Warnings.Add(w);
+                Plugin.Log.LogWarning(w);
+                return;
+            }
+            var material = UObject.Instantiate(surface.effects.material);
+            foreach (var border in tile.GetComponentsInChildren<LevelTileObject>(true))
+                if (border != tile) Paint(border, surface, material);
             tile.AddToMaterialInstances(material);
         }
 

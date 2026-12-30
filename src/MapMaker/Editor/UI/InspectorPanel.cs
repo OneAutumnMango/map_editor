@@ -36,6 +36,7 @@ namespace MapMaker.Editor.UI
         private readonly RectTransform _root, _rect;
         private readonly TMP_InputField[] _pos = new TMP_InputField[3], _rot = new TMP_InputField[3], _scale = new TMP_InputField[3];
         private readonly TMP_Dropdown _surface;
+        private readonly TMP_Dropdown _edge; // same list as _surface; only for pieces with Border pieces
         private readonly List<string> _surfaceNames = new List<string>(); // index 0 = default (null)
         private int _firstPreset; // from here _surfaceNames are the map's presets
         private MapDocument _listedDoc;
@@ -48,7 +49,7 @@ namespace MapMaker.Editor.UI
         private MarkerKind? _editMarker; // the same for a marker
         private PieceRef[] _editPieces; // the pieces a focused Scale field edits (the whole selection at focus)
         private string _shownDefault;
-        private GameObject _posRow, _scaleRow, _surfaceLabel, _deleteButton, _blueprintSave;
+        private GameObject _posRow, _scaleRow, _surfaceLabel, _edgeLabel, _deleteButton, _blueprintSave;
         private TMP_InputField _blueprintName;
 
         // The rotation label drag: the axis (-1: none), what it turns, and the angles as it began. The other two
@@ -102,7 +103,12 @@ namespace MapMaker.Editor.UI
             var sl = UiKit.Text(_body.transform, "Surface", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
             UiKit.Size(sl.gameObject, -1, 20);
             _surfaceLabel = sl.gameObject;
-            _surface = UiKit.Dropdown(_body.transform, "Surface", OnSurface, -1, 36); // the whole row is the target
+            _surface = UiKit.Dropdown(_body.transform, "Surface", i => OnSurface(i, edges: false), -1, 36); // the whole row is the target
+
+            var el = UiKit.Text(_body.transform, "Edges", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
+            UiKit.Size(el.gameObject, -1, 20);
+            _edgeLabel = el.gameObject;
+            _edge = UiKit.Dropdown(_body.transform, "Edges", i => OnSurface(i, edges: true), -1, 36);
 
             _blueprintName = UiKit.Input(_body.transform, "Blueprint name", null, -1, 30);
             _blueprintSave = UiKit.Button(_body.transform, "Save as blueprint", SaveBlueprint, -1, 30).gameObject;
@@ -224,13 +230,28 @@ namespace MapMaker.Editor.UI
             {
                 string def = DefaultSurface(p.Piece);
                 if (sel != _shownIndex || def != _shownDefault) SetDefaultLabel(def);
-                int idx = string.IsNullOrEmpty(p.Surface) ? 0 : _surfaceNames.FindIndex(n => string.Equals(n, p.Surface, StringComparison.OrdinalIgnoreCase));
-                if (idx < 0) idx = _surfaceNames.FindIndex(n => string.Equals(n, p.Surface + "Surface", StringComparison.OrdinalIgnoreCase));
-                if (idx < 0) idx = 0; // unknown name: shown as default
-                if (_surface.value != idx) _surface.SetValueWithoutNotify(idx);
+                Show(_surface, p.Surface);
+            }
+            bool edged = HasEdges(p.Piece);
+            if (_edgeLabel.activeSelf != edged) _edgeLabel.SetActive(edged);
+            if (_edge)
+            {
+                if (_edge.gameObject.activeSelf != edged) _edge.gameObject.SetActive(edged);
+                if (edged && !_edge.IsExpanded) Show(_edge, p.EdgeSurface);
             }
             _shownIndex = sel;
         }
+
+        private void Show(TMP_Dropdown list, string name)
+        {
+            int idx = string.IsNullOrEmpty(name) ? 0 : _surfaceNames.FindIndex(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0) idx = _surfaceNames.FindIndex(n => string.Equals(n, name + "Surface", StringComparison.OrdinalIgnoreCase));
+            if (idx < 0) idx = 0; // unknown name: shown as default
+            if (list.value != idx) list.SetValueWithoutNotify(idx);
+        }
+
+        private static bool HasEdges(string pieceId) =>
+            PieceCatalog.Instance.TryGet(pieceId, out var t) && t?.Info != null && t.Info.NestedTileCount > 0;
 
         private void ShowRot(int i, float degrees)
         {
@@ -347,6 +368,11 @@ namespace MapMaker.Editor.UI
             if (_scaleRow.activeSelf != (piece || scale)) _scaleRow.SetActive(piece || scale);
             if (_surfaceLabel.activeSelf != piece) _surfaceLabel.SetActive(piece);
             if (_surface && _surface.gameObject.activeSelf != piece) _surface.gameObject.SetActive(piece);
+            if (!piece) // Tick shows the edge row for the pieces that have edges
+            {
+                if (_edgeLabel.activeSelf) _edgeLabel.SetActive(false);
+                if (_edge && _edge.gameObject.activeSelf) _edge.gameObject.SetActive(false);
+            }
             if (_deleteButton.activeSelf != piece) _deleteButton.SetActive(piece);
             if (_blueprintSave.activeSelf != piece) _blueprintSave.SetActive(piece);
             if (_blueprintName && _blueprintName.transform.parent && _blueprintName.gameObject.activeSelf != piece) _blueprintName.gameObject.SetActive(piece);
@@ -595,28 +621,23 @@ namespace MapMaker.Editor.UI
             }
         }
 
-        private void OnSurface(int i)
+        private void OnSurface(int i, bool edges)
         {
             if (!Selected(out var s, out int sel) || i < 0 || i >= _surfaceNames.Count) return;
-            var before = s.Doc.Pieces[sel].Surface;
             var after = i == 0 ? null : _surfaceNames[i];
+            // Every selected piece, one undo step. Edges only go on pieces that have them.
+            var targets = (s.Selection.Count > 1 ? s.Selection.Indexes : new[] { sel })
+                .Where(n => !edges || HasEdges(s.Doc.Pieces[n].Piece)).ToList();
             if (i >= _firstPreset)
             {
-                var assign = PresetEdits.Assign(s.Doc, s.Selection.Count > 1 ? s.Selection.Indexes : new[] { sel }, after);
+                var assign = PresetEdits.Assign(s.Doc, targets, after, edges);
                 if (assign != null) s.Execute(assign);
                 else if (s.Doc.FindSurface(after) == null) // the built-in Magnet, not in the map yet
                     Toast.Show($"Can't add {after}: a map can have at most {SurfacePreset.MaxPerMap} surfaces");
                 return;
             }
-            if (s.Selection.Count > 1)
-            {
-                // Every selected piece, one undo step.
-                var all = GroupEdits.SetSurfaces(s.Doc, s.Selection.Indexes, after);
-                if (all != null) s.Execute(all);
-                return;
-            }
-            if (string.Equals(before ?? "", after ?? "", StringComparison.Ordinal)) return;
-            s.Execute(new SetSurface(sel, before, after));
+            var set = GroupEdits.SetSurfaces(s.Doc, targets, after, edges);
+            if (set != null) s.Execute(set);
         }
 
         private void SaveBlueprint()
@@ -674,6 +695,12 @@ namespace MapMaker.Editor.UI
             if (_surface.IsExpanded) _surface.Hide();
             _surface.ClearOptions();
             _surface.AddOptions(_surfaceNames.Select(n => n ?? "(default)").ToList());
+            if (_edge)
+            {
+                if (_edge.IsExpanded) _edge.Hide();
+                _edge.ClearOptions();
+                _edge.AddOptions(_surfaceNames.Select(n => n ?? "(same as road)").ToList());
+            }
             _shownDefault = null;
         }
 

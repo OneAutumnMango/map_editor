@@ -467,12 +467,12 @@ namespace MapMaker.Editor
             private CursorSpeed _speed;
             private bool _gridOn, _angleOn, _deathPlane;
             private float _gridSize, _angleStep;
-            private (Vector3 Scale, string Surface, bool ExactRot) _held;
+            private (Vector3 Scale, string Surface, string Edge, bool ExactRot) _held;
             public Quaternion Rotation;
             public Vector3 Pivot;
 
             /// <summary>Another document is edited now: the held surface may be a preset of the old one.</summary>
-            public void ForgetSurface() => _held.Surface = null;
+            public void ForgetSurface() => _held.Surface = _held.Edge = null;
 
             public static CursorSettings From(PlacementCursor c) => c == null ? null : new CursorSettings
             {

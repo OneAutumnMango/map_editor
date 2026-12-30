@@ -135,8 +135,8 @@ namespace MapMaker.Editor
                 if (apply && doc.Surfaces != null && doc.Surfaces.Count > 0)
                     for (int i = 0; i < _objects.Count && i < doc.Pieces.Count; i++)
                     {
-                        string name = doc.Pieces[i].Surface;
-                        if (_objects[i] && !string.IsNullOrEmpty(name) && SurfaceRegistry.IsCopy(MapBuilder.FindSurface(name)))
+                        bool Preset(string name) => !string.IsNullOrEmpty(name) && SurfaceRegistry.IsCopy(MapBuilder.FindSurface(name));
+                        if (_objects[i] && (Preset(doc.Pieces[i].Surface) || Preset(doc.Pieces[i].EdgeSurface)))
                             ApplySurface(_objects[i], doc.Pieces[i], _catalog.TryGet(doc.Pieces[i].Piece, out var t) ? t : null);
                     }
                 _surfaceError = null;
@@ -255,7 +255,7 @@ namespace MapMaker.Editor
 
         // What the piece was last given: a chosen surface also covers the borders, the default of the same name not.
         private static string SurfaceKey(PieceRef piece, PieceTemplate template) =>
-            (piece.Surface ?? "") + "|" + (template?.Info?.DefaultSurface ?? "");
+            (piece.Surface ?? "") + "|" + (piece.EdgeSurface ?? "") + "|" + (template?.Info?.DefaultSurface ?? "");
 
         // MapBuilder.ApplySurface without the tile bookkeeping. The surface is set as well as the material: a built
         // piece can still be driven on, and must not keep a preset's copy that has been destroyed.
@@ -269,13 +269,16 @@ namespace MapMaker.Editor
                 bool chosen = !string.IsNullOrEmpty(piece.Surface);
                 var surface = MapBuilder.FindSurface(chosen ? piece.Surface : template.Info.DefaultSurface);
                 if (surface && surface.effects?.material == null) surface = null;
+                var edge = string.IsNullOrEmpty(piece.EdgeSurface) ? null : MapBuilder.FindSurface(piece.EdgeSurface);
+                if (edge && edge.effects?.material == null) edge = null;
 
                 var tiles = tile.GetComponentsInChildren<LevelTileObject>(true);
                 var originals = from.GetComponentsInChildren<LevelTileObject>(true);
                 for (int i = 0; i < tiles.Length && i < originals.Length; i++)
                 {
                     bool root = tiles[i] == tile;
-                    if (surface && (root || chosen)) Paint(tiles[i], surface);
+                    if (!root && edge) Paint(tiles[i], edge);
+                    else if (surface && (root || chosen)) Paint(tiles[i], surface);
                     else Restore(tiles[i], originals[i]); // back to what the piece came with
                 }
             }

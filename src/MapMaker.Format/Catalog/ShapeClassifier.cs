@@ -87,7 +87,7 @@ namespace MapMaker.Format.Catalog
             ["R173"] = new ShapeResult(PieceFamilies.Special, "Rail / bar (curved R6)"),     // read as a curve
         };
 
-        private const string StretchedLabel = "Stretched instance (non-uniform scale)";
+        public const string StretchedLabel = "Stretched instance (non-uniform scale)";
 
         /// <summary>Rules plus overrides.</summary>
         public static ShapeResult Classify(ShapeProfile p)

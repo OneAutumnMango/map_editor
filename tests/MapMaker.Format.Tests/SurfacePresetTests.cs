@@ -108,7 +108,7 @@ namespace MapMaker.Format.Tests
         public void Version_3_is_refused()
         {
             var root = JObject.Parse(MapSerializer.Save(Doc()));
-            root["formatVersion"] = 3;
+            root["formatVersion"] = 4;
             var ex = Assert.Throws<MapFormatException>(() => MapSerializer.Load(root.ToString()));
             Assert.Equal("formatVersion", ex.JsonPath);
         }

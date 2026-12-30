@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace MapMaker.Format
 {
-    /// <summary>In-memory form of a <c>*.ssmap.json</c> file (formatVersion 1, or 2 with surface presets).</summary>
+    /// <summary>In-memory form of a <c>*.ssmap.json</c> file (formatVersion 1, 2 with surface presets, 3 with edge surfaces).</summary>
     public class MapDocument
     {
         public int FormatVersion { get; set; } = 1;
@@ -59,6 +59,8 @@ namespace MapMaker.Format
         public float[] Scale { get; set; } = new float[] { 1f, 1f, 1f };
         /// <summary>Optional Surface asset name; null means the piece's own.</summary>
         public string Surface { get; set; }
+        /// <summary>Surface of the road's edges (its Border pieces); null means they follow <see cref="Surface"/>.</summary>
+        public string EdgeSurface { get; set; }
     }
 
     public class Pose

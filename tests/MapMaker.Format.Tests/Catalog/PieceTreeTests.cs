@@ -30,7 +30,7 @@ namespace MapMaker.Format.Tests.Catalog
         }
 
         [Fact]
-        public void Layout_AllThenFamilies_WithNothingBelow()
+        public void Layout_AllThenFamilies_SubcategoriesOnlyUnderStructureAndScenery()
         {
             var root = PieceTreeLayout.Build(new[]
             {
@@ -43,7 +43,7 @@ namespace MapMaker.Format.Tests.Catalog
             Assert.Equal(PieceTreeLayout.AllName, all.Name);
             Assert.Equal(4, all.Count);
             Assert.Equal(new[] { PieceFamilies.Straight, PieceFamilies.Curve, PieceFamilies.Structure }, all.Children.Select(c => c.Name));
-            Assert.All(all.Children, c => Assert.Empty(c.Children));
+            Assert.All(all.Children.Take(2), c => Assert.Empty(c.Children));
             Assert.Equal(2, all.Children[1].PieceIds.Count);
         }
 
@@ -59,9 +59,58 @@ namespace MapMaker.Format.Tests.Catalog
             Assert.Equal(new[] { PieceFamilies.Pipe, PieceFamilies.Structure, PieceFamilies.Obstacle }, all.Children.Select(c => c.Name));
             var structure = all.Children.Single(c => c.Name == PieceFamilies.Structure);
             Assert.Equal(3, structure.Count);
-            Assert.Contains(support.Id, structure.PieceIds);
+            Assert.Contains(support.Id, structure.Children.Single(c => c.Name == "Pipes").PieceIds);
             Assert.Equal("tile/R163B101/100x100x100/vertical/Bridge", support.Id);
             Assert.Equal(PieceFamilies.Obstacle, PieceTreeLayout.TreeFamily(mound));
+        }
+
+        [Fact]
+        public void Structure_HasSubcategories_InDisplayOrder()
+        {
+            var structure = PieceTreeLayout.Build(new[]
+            {
+                Tile("Aqueduc", "R001", ShapeClassifier.StretchedLabel, PieceFamilies.Structure),
+                Tile("Aqueduc", "R016", "Rail / bar", PieceFamilies.Special, PieceUsage.Vertical),
+                Tile("Aqueduc", "R017", "R10 flat", PieceFamilies.Curve, PieceUsage.UpsideDown),
+                Tile("Bridge", "R163", "Pipe", PieceFamilies.Pipe, PieceUsage.Vertical),
+                Tile("Ozone", "Border001", "Border wall/post (standalone)", PieceFamilies.Structure, PieceUsage.Vertical),
+            }).Children.Single().Children.Single();
+            Assert.Equal(new[] { "Walls & posts", "Pipes", "Road supports", "Rails & details", "Stretched" }, structure.Children.Select(c => c.Name));
+            Assert.All(structure.Children, c => Assert.Single(c.PieceIds));
+            Assert.Empty(structure.PieceIds);
+        }
+
+        [Theory]
+        [InlineData("Cactus_001", "Plants")]
+        [InlineData("Grass", "Plants")]
+        [InlineData("Trees", "Plants")]
+        [InlineData("Dandelion_001", "Plants")]
+        [InlineData("Sheeps", "Animals")]
+        [InlineData("Cows", "Animals")]
+        [InlineData("Horses", "Animals")]
+        [InlineData("Pipinou", "Animals")]
+        [InlineData("Mountain_003~12", "Rocks & landforms")]
+        [InlineData("Iceberg (2)", "Rocks & landforms")]
+        [InlineData("SandStone_004", "Rocks & landforms")]
+        [InlineData("SandArch", "Rocks & landforms")]
+        [InlineData("Island", "Rocks & landforms")]
+        [InlineData("Pyramid", "Monuments")]
+        [InlineData("Pyramid_small_003", "Monuments")]
+        [InlineData("Moais", "Monuments")]
+        [InlineData("CitySkyScraper_002", "Buildings")]
+        [InlineData("CityCrane", "Buildings")]
+        [InlineData("NuclearPlantFull_1", "Buildings")]
+        [InlineData("Train", "Vehicles & track")]
+        [InlineData("Track_001", "Vehicles & track")]
+        [InlineData("CarSkin_Accessory_Tank", "Vehicles & track")]
+        [InlineData("SomethingNew", "Other")]
+        public void Scenery_IsFiledByType(string label, string expected)
+        {
+            var scenery = PieceTreeLayout.Build(new[]
+            {
+                new PieceTreeItem { Id = "biome/Sand/" + label, Family = PieceFamilies.Scenery, ShapeCode = "Sand", ShapeLabel = label, IsScenery = true },
+            }).Children.Single().Children.Single();
+            Assert.Equal("All > Scenery > " + expected, scenery.Children.Single().Path);
         }
 
         [Fact]

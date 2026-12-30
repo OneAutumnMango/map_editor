@@ -38,7 +38,8 @@ namespace MapMaker.Format.Editing
             foreach (var p in pieces)
                 for (int k = 0; k < 3; k++) p.Pos[k] -= origin[k];
             var used = (d.Surfaces ?? new List<SurfacePreset>())
-                .Where(s => pieces.Any(p => string.Equals(p.Surface, s.Name, StringComparison.OrdinalIgnoreCase)));
+                .Where(s => pieces.Any(p => string.Equals(p.Surface, s.Name, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(p.EdgeSurface, s.Name, StringComparison.OrdinalIgnoreCase)));
             return new MapDocument { Pieces = pieces, Surfaces = used.Select(s => s.Clone()).ToList() };
         }
 
@@ -62,21 +63,26 @@ namespace MapMaker.Format.Editing
                 var turned = rot * new Quat(p.Rot[0], p.Rot[1], p.Rot[2], p.Rot[3]);
                 p.Pos = new[] { at.X, at.Y, at.Z };
                 p.Rot = new[] { turned.X, turned.Y, turned.Z, turned.W };
-                if (string.IsNullOrEmpty(p.Surface)) continue;
-                bool Named(SurfacePreset s) => string.Equals(s.Name, p.Surface, StringComparison.OrdinalIgnoreCase);
+                p.Surface = Had(p.Surface);
+                p.EdgeSurface = Had(p.EdgeSurface);
+            }
+
+            // The name the map knows the surface by, taking the blueprint's preset along when it must.
+            string Had(string name)
+            {
+                if (string.IsNullOrEmpty(name)) return name;
+                bool Named(SurfacePreset s) => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase);
                 var have = surfaces.FirstOrDefault(Named);
-                if (have == null && !isGameSurface(p.Surface))
+                if (have != null) return have.Name;
+                if (isGameSurface(name)) return name;
+                var wanted = blueprint.Surfaces?.FirstOrDefault(Named);
+                if (wanted != null && surfaces.Count < SurfacePreset.MaxPerMap)
                 {
-                    var wanted = blueprint.Surfaces?.FirstOrDefault(Named);
-                    if (wanted != null && surfaces.Count < SurfacePreset.MaxPerMap) surfaces.Add(have = wanted.Clone());
-                    else
-                    {
-                        if (!unknown.Contains(p.Surface, StringComparer.OrdinalIgnoreCase)) unknown.Add(p.Surface);
-                        p.Surface = null;
-                        continue;
-                    }
+                    surfaces.Add(have = wanted.Clone());
+                    return have.Name;
                 }
-                if (have != null) p.Surface = have.Name;
+                if (!unknown.Contains(name, StringComparer.OrdinalIgnoreCase)) unknown.Add(name);
+                return null;
             }
             var paste = new Paste(copies, new Vec3(0, 0, 0));
             return surfaces.Count == mine.Count ? (IEditCommand)paste

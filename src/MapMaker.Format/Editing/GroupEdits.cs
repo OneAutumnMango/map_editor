@@ -83,16 +83,16 @@ namespace MapMaker.Format.Editing
         /// Sets the surface of every listed piece whose surface differs, as one <see cref="Batch"/>. Null when none
         /// changes. Null and empty both mean the piece's default surface.
         /// </summary>
-        public static IEditCommand SetSurfaces(MapDocument d, IEnumerable<int> indexes, string surface)
+        public static IEditCommand SetSurfaces(MapDocument d, IEnumerable<int> indexes, string surface, bool edges = false)
         {
             if (d == null) throw new ArgumentNullException(nameof(d));
             var cmds = new List<IEditCommand>();
             foreach (int i in (indexes ?? throw new ArgumentNullException(nameof(indexes))).Distinct().OrderBy(i => i))
             {
                 if (i < 0 || i >= d.Pieces.Count) continue;
-                var before = d.Pieces[i].Surface;
+                var before = edges ? d.Pieces[i].EdgeSurface : d.Pieces[i].Surface;
                 if (string.Equals(before ?? "", surface ?? "", StringComparison.Ordinal)) continue;
-                cmds.Add(new SetSurface(i, before, surface));
+                cmds.Add(new SetSurface(i, before, surface, edges));
             }
             return cmds.Count == 0 ? null : new Batch(cmds);
         }

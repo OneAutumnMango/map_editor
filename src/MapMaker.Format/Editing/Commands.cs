@@ -227,8 +227,12 @@ namespace MapMaker.Format.Editing
         private readonly int _index;
         private readonly string _before, _after;
 
-        public SetSurface(int index, string before, string after)
+        private readonly bool _edges;
+
+        /// <param name="edges">True: <see cref="PieceRef.EdgeSurface"/>, not the road's surface.</param>
+        public SetSurface(int index, string before, string after, bool edges = false)
         {
+            _edges = edges;
             _index = index;
             _before = before;
             _after = after;
@@ -239,7 +243,8 @@ namespace MapMaker.Format.Editing
 
         private void Apply(MapDocument d, string surface, List<EditChange> ch)
         {
-            d.Pieces[_index].Surface = surface;
+            if (_edges) d.Pieces[_index].EdgeSurface = surface;
+            else d.Pieces[_index].Surface = surface;
             ch.Add(new EditChange(EditChangeKind.Updated, _index));
         }
     }
@@ -482,6 +487,7 @@ namespace MapMaker.Format.Editing
             Rot = Of(p.Rot),
             Scale = Of(p.Scale),
             Surface = p.Surface,
+            EdgeSurface = p.EdgeSurface,
         };
 
         public static List<SurfacePreset> Of(IReadOnlyList<SurfacePreset> presets) => presets.Select(p => p.Clone()).ToList();

@@ -71,7 +71,7 @@ namespace MapMaker.Format.Editing
         /// Puts the preset <paramref name="name"/> on the listed pieces. The built-in Magnet is added to the map
         /// first when it is asked for and missing.
         /// </summary>
-        public static IEditCommand Assign(MapDocument d, IEnumerable<int> pieces, string name)
+        public static IEditCommand Assign(MapDocument d, IEnumerable<int> pieces, string name, bool edges = false)
         {
             if (d == null) throw new ArgumentNullException(nameof(d));
             var indexes = (pieces ?? throw new ArgumentNullException(nameof(pieces)))
@@ -79,13 +79,13 @@ namespace MapMaker.Format.Editing
             if (indexes.Count == 0) return null;
 
             var preset = d.FindSurface(name);
-            if (preset != null) return GroupEdits.SetSurfaces(d, indexes, preset.Name);
+            if (preset != null) return GroupEdits.SetSurfaces(d, indexes, preset.Name, edges);
 
             var magnet = SurfacePreset.BuiltInMagnet();
             if (!string.Equals(name, magnet.Name, StringComparison.OrdinalIgnoreCase)) return null;
             var add = Add(d, magnet);
             if (add == null) return null;
-            var set = GroupEdits.SetSurfaces(d, indexes, magnet.Name);
+            var set = GroupEdits.SetSurfaces(d, indexes, magnet.Name, edges);
             return set == null ? add : new Batch(new[] { add, set });
         }
 
@@ -108,19 +108,21 @@ namespace MapMaker.Format.Editing
 
             var magnet = SurfacePreset.BuiltInMagnet();
             IEditCommand add = null;
+            string Known(string name)
+            {
+                if (string.IsNullOrEmpty(name)) return name;
+                var preset = d.FindSurface(name);
+                if (preset != null) return preset.Name;
+                if (isGameSurface(name)) return name;
+                if (string.Equals(name, magnet.Name, StringComparison.OrdinalIgnoreCase) && (add = add ?? Add(d, magnet)) != null)
+                    return magnet.Name;
+                if (!unknown.Contains(name, StringComparer.OrdinalIgnoreCase)) unknown.Add(name);
+                return null;
+            }
             foreach (var p in copies)
             {
-                if (string.IsNullOrEmpty(p.Surface)) continue;
-                var preset = d.FindSurface(p.Surface);
-                if (preset != null) { p.Surface = preset.Name; continue; }
-                if (isGameSurface(p.Surface)) continue;
-                if (string.Equals(p.Surface, magnet.Name, StringComparison.OrdinalIgnoreCase) && (add = add ?? Add(d, magnet)) != null)
-                {
-                    p.Surface = magnet.Name;
-                    continue;
-                }
-                if (!unknown.Contains(p.Surface, StringComparer.OrdinalIgnoreCase)) unknown.Add(p.Surface);
-                p.Surface = null;
+                p.Surface = Known(p.Surface);
+                p.EdgeSurface = Known(p.EdgeSurface);
             }
             var paste = new Paste(copies, offset);
             return add == null ? (IEditCommand)paste : new Batch(new[] { add, paste });
@@ -160,8 +162,12 @@ namespace MapMaker.Format.Editing
         {
             var cmds = new List<IEditCommand> { presets };
             for (int i = 0; i < d.Pieces.Count; i++)
+            {
                 if (string.Equals(d.Pieces[i].Surface, from, StringComparison.OrdinalIgnoreCase))
                     cmds.Add(new SetSurface(i, d.Pieces[i].Surface, to));
+                if (string.Equals(d.Pieces[i].EdgeSurface, from, StringComparison.OrdinalIgnoreCase))
+                    cmds.Add(new SetSurface(i, d.Pieces[i].EdgeSurface, to, edges: true));
+            }
             return new Batch(cmds);
         }
 

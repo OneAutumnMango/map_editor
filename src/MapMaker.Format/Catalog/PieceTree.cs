@@ -128,7 +128,8 @@ namespace MapMaker.Format.Catalog
     }
 
     /// <summary>
-    /// The catalog's tree layout: <c>All &gt; family</c> (Straight, Curve, ..., Traps, Scenery), ids on the family node.
+    /// The catalog's tree layout: <c>All &gt; family</c> (Straight, Curve, ..., Traps, Scenery), ids on the family node; Structure and
+    /// Scenery have one more level of subcategories, and their ids are on that.
     /// Tiles placed vertical, upside-down or tilted are stage structures (bridge supports, walls, arches): they are
     /// filed under Structure unless their shape family is already Obstacle or Structure. Ids are unaffected.
     /// </summary>
@@ -141,8 +142,50 @@ namespace MapMaker.Format.Catalog
             {
                 string fam = TreeFamily(i);
                 string famKey = PieceFamilies.Rank(fam).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
-                return new PieceTreeEntry { PieceId = i.Id, Path = new[] { AllName, fam }, SortKeys = new[] { null, famKey } };
+                var sub = Subcategory(i, fam);
+                return sub == null
+                    ? new PieceTreeEntry { PieceId = i.Id, Path = new[] { AllName, fam }, SortKeys = new[] { null, famKey } }
+                    : new PieceTreeEntry { PieceId = i.Id, Path = new[] { AllName, fam, sub.Value.Name }, SortKeys = new[] { null, famKey, sub.Value.Key } };
             }));
+
+        // Display order = array order. Anything else under Structure is a turned road piece (see Subcategory).
+        private static readonly string[] StructureGroups = { "Walls & posts", "Pipes", "Road supports", "Rails & details", "Stretched" };
+
+        private static readonly string[] SceneryGroups = { "Plants", "Animals", "Rocks & landforms", "Monuments", "Buildings", "Vehicles & track", "Other" };
+
+        // Biome prefab group name prefixes, per SceneryGroups entry (the last, "Other", takes the rest).
+        private static readonly string[][] SceneryPrefixes =
+        {
+            new[] { "Cactus", "Grass", "Trees", "Dandelion" },
+            new[] { "Sheeps", "Cows", "Horses", "Pipinou" },
+            new[] { "Mountain", "Iceberg", "SandStone", "SandArch", "Island" },
+            new[] { "Pyramid", "Moais" },
+            new[] { "CitySkyScraper", "CityCrane", "NuclearPlant" },
+            new[] { "Train", "Track", "CarSkin_Accessory" },
+        };
+
+        private static (string Name, string Key)? Subcategory(PieceTreeItem i, string fam)
+        {
+            string[] groups;
+            int n;
+            if (fam == PieceFamilies.Scenery)
+            {
+                groups = SceneryGroups;
+                n = Array.FindIndex(SceneryPrefixes, p => p.Any(x => (i.ShapeLabel ?? "").StartsWith(x, StringComparison.OrdinalIgnoreCase)));
+                if (n < 0) n = groups.Length - 1;
+            }
+            else if (fam == PieceFamilies.Structure)
+            {
+                groups = StructureGroups;
+                if (i.ShapeLabel == ShapeClassifier.StretchedLabel) n = 4;
+                else if (i.Family == PieceFamilies.Structure) n = 0;
+                else if (i.Family == PieceFamilies.Pipe) n = 1;
+                else if (i.Family == PieceFamilies.Special || string.IsNullOrEmpty(i.Family)) n = 3;
+                else n = 2;
+            }
+            else return null;
+            return (groups[n], n.ToString("D2", System.Globalization.CultureInfo.InvariantCulture));
+        }
 
         /// <summary>Family node a piece is filed under (see the class summary).</summary>
         public static string TreeFamily(PieceTreeItem i)

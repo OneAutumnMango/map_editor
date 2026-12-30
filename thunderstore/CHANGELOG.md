@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+- Roads with edges have an Edges list, to give the edges a different surface from the road. Maps that use it need this version or newer.
+- Piece list: Structure and Scenery are split into subcategories.
+
 ## 1.1.0
 
 - Blueprints: select pieces, name them and Save as blueprint, then place the whole group again from Blueprints in the piece list.
