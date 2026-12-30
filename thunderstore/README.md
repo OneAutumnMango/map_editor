@@ -132,6 +132,7 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 | Acceleration, Friction, Grip, Drift friction | 0 to 5, 1, 3, 5 | the car's handling; "base" means the base surface's value; middle click a slider or its name to go back to it |
 | Magnet | 0 to 3 | above 0, pulls the car onto the surface, also on walls and ceilings |
 | Magnet grab / release | 0.5 to 5 m / 0 to 1 s | how near it grabs, and how long it holds after contact is lost |
+| Magma time | 0.5 to 30 s, the game's by default | how long a car lasts on magma; crossing to another magma surface never adds time |
 | Magma | on / off | kills like the game's magma, with its countdown, which carries on from one magma surface to the next |
 | Locked from traps | on / off | traps and round modifiers that change road surfaces leave this one as it is |
 

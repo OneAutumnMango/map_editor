@@ -21,6 +21,7 @@ namespace MapMaker.Building
             public Surface Copy;
             public Surface Base;
             public SurfacePreset Preset;
+            public float? MagmaTime; // as written to the copy
         }
 
         private static readonly string[] TintProperties = { "_Color", "_BaseColor" };
@@ -64,6 +65,9 @@ namespace MapMaker.Building
             {
                 var same = old.Find(o => o.Copy && o.Base == e.Base && string.Equals(o.Preset.Name, e.Preset.Name, StringComparison.OrdinalIgnoreCase));
                 e.Copy = same != null ? same.Copy : Copy(e.Base);
+                e.MagmaTime = e.Preset.MagmaTime;
+                // A car on it takes the new time at its next step on the ground.
+                if (same != null && same.MagmaTime != e.MagmaTime) LeaveCars(e.Copy);
                 Write(e, game);
             }
             _entries = wanted;
@@ -163,10 +167,15 @@ namespace MapMaker.Building
             var modifiers = (magma ? magma : from).carModifiers ?? Array.Empty<CarModifier>();
             if ((s.carModifiers ?? Array.Empty<CarModifier>()).SequenceEqual(modifiers)) return;
             // A car on it leaves it now and takes the new ones at its next step on the ground.
-            foreach (var car in UObject.FindObjectsOfType<SphereCarController>(true))
-                if (car.CurrentSurface == s) Patches.MagmaCarryOverPatch.LeaveSurface(car);
+            LeaveCars(s);
             s.carModifiers = modifiers;
             s.carModifiersToIgnore = magma ? magma.carModifiersToIgnore : new HashSet<CarModifier>();
+        }
+
+        private static void LeaveCars(Surface s)
+        {
+            foreach (var car in UObject.FindObjectsOfType<SphereCarController>(true))
+                if (car.CurrentSurface == s) Patches.MagmaCarryOverPatch.LeaveSurface(car);
         }
 
         private static void Remove(Surface copy)

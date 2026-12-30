@@ -8,6 +8,7 @@ namespace MapMaker.Format
         public const int MaxPerMap = 32;
         public const int MaxNameLength = 32;
         public const int MaxBaseLength = 64;
+        public const float MinMagmaTime = 0.5f, MaxMagmaTime = 30f;
 
         public string Name { get; set; }
         /// <summary>Game surface this one starts from.</summary>
@@ -28,6 +29,8 @@ namespace MapMaker.Format
         /// <summary>Kills like the game's magma, with its timer and countdown.</summary>
         public bool Magma { get; set; }
         public bool ShouldSerializeMagma() => Magma;
+        /// <summary>Seconds on magma before it kills; null means the game's.</summary>
+        public float? MagmaTime { get; set; }
 
         /// <summary>Traps cannot change a road with this surface.</summary>
         public bool Locked { get; set; }

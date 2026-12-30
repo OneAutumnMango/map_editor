@@ -72,6 +72,11 @@ namespace MapMaker.Format.Records
                 Text(s, v.HasValue ? Thousandths(v.Value) : "");
             if (p.Magma) s.Append('M'); // only when set, so older presets keep their hash
             if (p.Locked) s.Append('L');
+            if (p.MagmaTime is float time)
+            {
+                s.Append('T');
+                Text(s, Thousandths(time));
+            }
         }
 
         private static void Marker(StringBuilder s, char tag, Pose pose)

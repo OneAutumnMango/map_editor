@@ -73,7 +73,7 @@ At most 32 presets per map. Numbers must be finite and are clamped to fixed rang
 
 ## Magma (added 2026-12-29)
 
-A surface preset has a **Magma** tick (`SurfacePreset.Magma`): its copy takes the game Magma surface's car modifiers, so the kill timer and countdown are the game's. Driving between magma surfaces keeps one countdown running (`MagmaCarryOverPatch`). The tick counts in the layout hash. Tint is the preset's own.
+A surface preset has a **Magma** tick (`SurfacePreset.Magma`): its copy takes the game Magma surface's car modifiers, so the kill timer and countdown are the game's. Driving between magma surfaces keeps one countdown running (`MagmaCarryOverPatch`). The tick counts in the layout hash. **Magma time** (`MagmaTime`, 0.5-30 s, omitted = the game's) sets how long a car lasts; moving between magma surfaces with different times keeps the lesser of the time left and the new surface's time. Tint is the preset's own.
 
 To test in game: the countdown appears and kills; leaving cancels it; magma to a magma preset and back keeps counting; death in a test drive behaves.
 

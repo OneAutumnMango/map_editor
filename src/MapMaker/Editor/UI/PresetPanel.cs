@@ -6,6 +6,7 @@ using MapMaker.Format;
 using MapMaker.Format.Editing;
 using Newtonsoft.Json;
 using TMPro;
+using Player;
 using UnityEngine;
 using UnityEngine.UI;
 using World;
@@ -32,6 +33,7 @@ namespace MapMaker.Editor.UI
             public Action<SurfacePreset> Reset; // back to the base surface's value, or the magnet setting's default
             public Func<Surface, float> OfBase;
             public Slider Slider;
+            public bool MagmaOnly; // shown only for a surface that kills
         }
 
         // The ranges MapSerializer clamps to.
@@ -44,7 +46,11 @@ namespace MapMaker.Editor.UI
             new Value { Label = "Magnet", Max = 3, Get = p => p.Magnet, Set = (p, v) => p.Magnet = v, Reset = p => p.Magnet = new SurfacePreset().Magnet },
             new Value { Label = "Magnet grab", Min = 0.5f, Max = 5, Get = p => p.MagnetGrab, Set = (p, v) => p.MagnetGrab = v, Reset = p => p.MagnetGrab = new SurfacePreset().MagnetGrab },
             new Value { Label = "Magnet release", Max = 1, Get = p => p.MagnetRelease, Set = (p, v) => p.MagnetRelease = v, Reset = p => p.MagnetRelease = new SurfacePreset().MagnetRelease },
+            new Value { Label = "Magma time", Min = SurfacePreset.MinMagmaTime, Max = SurfacePreset.MaxMagmaTime, MagmaOnly = true, Get = p => p.MagmaTime, Set = (p, v) => p.MagmaTime = v, Reset = p => p.MagmaTime = null, OfBase = KillTime },
         };
+
+        private static float KillTime(Surface s) =>
+            s.carModifiers?.FirstOrDefault(m => m && m.killOnEnd) is CarModifier kill ? kill.durationSeconds : SurfacePreset.MinMagmaTime;
 
         private readonly GameObject _panel, _body;
         private readonly RectTransform _root, _rect;
@@ -119,15 +125,18 @@ namespace MapMaker.Editor.UI
                 UiKit.Anchor(mark.rectTransform, middle, middle, middle, Vector2.zero, new Vector2(12, 12));
                 _tintMarks[i] = mark.gameObject;
             }
-            foreach (var value in _values)
-                value.Slider = UiKit.Slider(_body.transform, value.Label, value.Min, value.Max,
-                    v => Change(p => value.Set(p, v)), () => { }, () => { }, () => Change(value.Reset));
+            foreach (var value in _values.Where(v => !v.MagmaOnly)) AddSlider(value);
             _magma = UiKit.Button(_body.transform, "Magma [  ]", () => Change(p => p.Magma = !p.Magma));
+            foreach (var value in _values.Where(v => v.MagmaOnly)) AddSlider(value); // under the tick that shows it
             _locked = UiKit.Button(_body.transform, "Locked from traps [  ]", () => Change(p => p.Locked = !p.Locked));
             _reset = UiKit.Button(_body.transform, "Reset to default", ResetToDefault);
             _save = UiKit.Button(_body.transform, "Save", Save, -1, 34);
             _panel.SetActive(false);
         }
+
+        private void AddSlider(Value value) =>
+            value.Slider = UiKit.Slider(_body.transform, value.Label, value.Min, value.Max,
+                v => Change(p => value.Set(p, v)), () => { }, () => { }, () => Change(value.Reset));
 
         private Transform Labelled(string label)
         {
@@ -220,10 +229,14 @@ namespace MapMaker.Editor.UI
             if (!from) bases.Insert(0, p.Base); // not in this game: shown as the map has it
             Fill(_base, _bases, bases, from ? bases.IndexOf(from.name) : 0, (name, i) => name);
             for (int i = 0; i < Tints.Length; i++) _tintMarks[i].SetActive(Same(Tints[i], p.Tint));
+            var killer = p.Magma ? MapBuilder.FindSurface("Magma", game) : from;
+            bool kills = p.Magma || (from && from.carModifiers != null && from.carModifiers.Any(m => m && m.killOnEnd));
             foreach (var value in _values)
             {
+                if (value.MagmaOnly) value.Slider.transform.parent.gameObject.SetActive(kills);
                 var own = value.Get(p);
-                UiKit.SetSlider(value.Slider, own ?? (from ? value.OfBase(from) : value.Min), inherited: !own.HasValue);
+                var source = value.MagmaOnly ? killer : from;
+                UiKit.SetSlider(value.Slider, own ?? (source ? value.OfBase(source) : value.Min), inherited: !own.HasValue);
             }
             var magma = _magma.GetComponentInChildren<TextMeshProUGUI>();
             string tick = p.Magma ? "Magma [x]" : "Magma [  ]";

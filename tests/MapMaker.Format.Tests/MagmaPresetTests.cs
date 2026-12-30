@@ -50,6 +50,22 @@ namespace MapMaker.Format.Tests
         }
 
         [Fact]
+        public void Magma_time_saves_clamps_and_changes_the_hash()
+        {
+            var doc = Doc();
+            doc.Surfaces[0].Magma = true;
+            string before = LayoutHash.Of(doc);
+            Assert.Null(JObject.Parse(MapSerializer.Save(doc))["surfaces"][0]["magmaTime"]);
+
+            doc.Surfaces[0].MagmaTime = 7.5f;
+            Assert.NotEqual(before, LayoutHash.Of(doc));
+            Assert.Equal(7.5f, MapSerializer.Load(MapSerializer.Save(doc)).Surfaces[0].MagmaTime);
+
+            doc.Surfaces[0].MagmaTime = 0f;
+            Assert.Equal(SurfacePreset.MinMagmaTime, MapSerializer.Load(MapSerializer.Save(doc)).Surfaces[0].MagmaTime);
+        }
+
+        [Fact]
         public void Locked_tick_saves_and_changes_the_hash()
         {
             var doc = Doc();

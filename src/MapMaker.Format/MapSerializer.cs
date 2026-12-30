@@ -121,6 +121,7 @@ namespace MapMaker.Format
                 s.Magnet = Clamp(s.Magnet, 0f, 3f);
                 s.MagnetGrab = Clamp(s.MagnetGrab, 0.5f, 5f);
                 s.MagnetRelease = Clamp(s.MagnetRelease, 0f, 1f);
+                s.MagmaTime = Clamp(s.MagmaTime, SurfacePreset.MinMagmaTime, SurfacePreset.MaxMagmaTime);
             }
         }
 
@@ -178,6 +179,7 @@ namespace MapMaker.Format
                 CheckFinite(s.Magnet, path + ".magnet");
                 CheckFinite(s.MagnetGrab, path + ".magnetGrab");
                 CheckFinite(s.MagnetRelease, path + ".magnetRelease");
+                CheckFinite(s.MagmaTime, path + ".magmaTime");
             }
         }
 
