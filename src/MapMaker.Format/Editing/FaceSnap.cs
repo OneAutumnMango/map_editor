@@ -32,9 +32,12 @@ namespace MapMaker.Format.Editing
         public float HalfWidth { get; }
         public float Area { get; }
         public IReadOnlyList<Vec3> Corners { get; }
+        /// <summary>Points on the surface: <see cref="Corners"/> unless given (a ray face's rectangle can overshoot the piece).</summary>
+        public IReadOnlyList<Vec3> Points { get; }
 
-        public FacePatch(Vec3 centre, Vec3 normal, Vec3 axis, float halfLength, float halfWidth, float area, IReadOnlyList<Vec3> corners)
+        public FacePatch(Vec3 centre, Vec3 normal, Vec3 axis, float halfLength, float halfWidth, float area, IReadOnlyList<Vec3> corners, IReadOnlyList<Vec3> points = null)
         {
+            Points = points ?? corners;
             Centre = centre;
             Normal = normal;
             Axis = axis;
@@ -443,7 +446,7 @@ namespace MapMaker.Format.Editing
                     centre + V3.Mul(axisDir, hl) + V3.Mul(crossDir, hw), centre + V3.Mul(axisDir, hl) - V3.Mul(crossDir, hw),
                     centre - V3.Mul(axisDir, hl) + V3.Mul(crossDir, hw), centre - V3.Mul(axisDir, hl) - V3.Mul(crossDir, hw),
                 };
-                patches.Add(new FacePatch(centre, n, axisDir, hl, hw, area, corners));
+                patches.Add(new FacePatch(centre, n, axisDir, hl, hw, area, corners, cl.hits.ConvertAll(h => h.P)));
                 maxArea = Math.Max(maxArea, area);
             }
             float minArea = Math.Max(MinArea, RelMinArea * maxArea);
@@ -466,20 +469,24 @@ namespace MapMaker.Format.Editing
             var result = new List<FacePatch>();
             if (faces == null) return result;
             float cosTol = (float)Math.Cos(JointAngleDeg * Math.PI / 180.0);
+            // The piece's bounds towards +x, +y, +z, -x, -y, -z.
+            var bounds = new float[6];
+            for (int k = 0; k < 6; k++) bounds[k] = float.MinValue;
             foreach (var f in faces)
-            {
-                var d = default(Vec3);
+                foreach (var p in f.Points)
+                    for (int axis = 0; axis < 3; axis++)
+                    {
+                        bounds[axis] = Math.Max(bounds[axis], Get(p, axis));
+                        bounds[axis + 3] = Math.Max(bounds[axis + 3], -Get(p, axis));
+                    }
+            foreach (var f in faces)
                 for (int axis = 0; axis < 3; axis++)
                 {
                     float c = Get(f.Normal, axis);
-                    if (Math.Abs(c) >= cosTol) d = Set(default, axis, Math.Sign(c));
+                    if (Math.Abs(c) < cosTol) continue;
+                    float at = Math.Sign(c) * Get(f.Centre, axis);
+                    if (bounds[c > 0 ? axis : axis + 3] - at <= JointPlaneTol) result.Add(f);
                 }
-                if (d.Equals(default(Vec3))) continue;
-                float bound = float.MinValue;
-                foreach (var other in faces)
-                    foreach (var p in other.Corners) bound = Math.Max(bound, V3.Dot(p, d));
-                if (bound - V3.Dot(f.Centre, d) <= JointPlaneTol) result.Add(f);
-            }
             if (result.Count > 0) return result;
             result.AddRange(faces);
             result.Sort((a, b) => b.Area.CompareTo(a.Area));

@@ -18,7 +18,7 @@ Main uses: road to road (curves included), and borders/walls.
 A face is a joint face when both hold, in the piece's pose frame:
 
 - its normal is within 5° of +/-X, +/-Y or +/-Z;
-- its plane is within 0.05 m of the piece's bounds on that side (bounds taken from all its faces).
+- its plane is within 0.05 m of the piece's bounds on that side (bounds taken from all its faces' surface points).
 
 This keeps the ends of straights, curves and slopes, the outer sides of walls and borders, and flat tops and
 bottoms that reach the bounds. It drops curved-surface facets (a small facet tangent to the bounds may survive).

@@ -246,6 +246,28 @@ namespace MapMaker.Format.Tests.Editing
             for (int i = 1; i < joint.Count; i++) Assert.True(joint[i - 1].Area >= joint[i].Area - 1e-4f, "largest first");
         }
 
+        [Fact]
+        public void Joint_faces_keep_both_end_caps_of_a_ray_faced_curve()
+        {
+            // A quarter ring (radii 12-20 m, 1 m thick) as nine convex 10° segments. The rectangle around its curved top
+            // sticks out past both end caps, so the bounds must come from the surface itself.
+            var segments = new List<(Vec3 n, float d)>[9];
+            float half = (float)Math.Cos(5 * Math.PI / 180);
+            for (int i = 0; i < segments.Length; i++)
+            {
+                double a0 = i * 10 * Math.PI / 180, a1 = (i + 1) * 10 * Math.PI / 180, m = (a0 + a1) / 2;
+                var mid = new Vec3((float)Math.Cos(m), 0, (float)Math.Sin(m));
+                segments[i] = new List<(Vec3, float)>
+                {
+                    (new Vec3((float)Math.Sin(a0), 0, -(float)Math.Cos(a0)), 0f), (new Vec3(-(float)Math.Sin(a1), 0, (float)Math.Cos(a1)), 0f),
+                    (mid, 20 * half), (V3.Mul(mid, -1f), -12 * half), (Y, 1f), (V3.Mul(Y, -1f), 0f),
+                };
+            }
+            var joint = FaceSnap.JointFaces(FaceSnap.FromRays(new Vec3(0, 0, 0), new Vec3(20, 1, 20), ConvexCaster(segments)));
+            Assert.Contains(joint, f => f.Normal.Z < -0.99f && Math.Abs(f.Centre.Z) < 1e-2f);
+            Assert.Contains(joint, f => f.Normal.X < -0.99f && Math.Abs(f.Centre.X) < 1e-2f);
+        }
+
         // ---------------------------------------------------------------- faces from ray hits (unreadable meshes)
 
         // An analytic ray cast against oriented boxes (world = rot * local + offset): the nearest entry hit and its normal.
