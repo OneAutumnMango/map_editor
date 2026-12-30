@@ -42,7 +42,7 @@ namespace MapMaker.Editor
     /// <item><b>MarkerStart / MarkerFinish / MarkerPodium</b> (holding a marker): the cursor drives that marker's gizmo; a press of place commits <see cref="SetMarkers"/>.</item>
     /// </list>
     /// R / Shift+R / Alt+R: 90° yaw / pitch / roll. H / J / K: mirror X / Y / Z (the held piece, one selected piece in
-    /// its local axes, or several across a world plane through their centre). G (hold): anchor snap. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+R (repeat step) / Ctrl+Z / Ctrl+Y go through the session. P: eyedropper.
+    /// its local axes, or several across a world plane through their centre). G (hold): anchor snap, X: its next joint. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+R (repeat step) / Ctrl+Z / Ctrl+Y go through the session. P: eyedropper.
     /// The editor <see cref="EditorController.Target"/> (what the camera orbits) follows the shown position.
     /// </summary>
     public sealed class PlacementCursor
@@ -315,6 +315,7 @@ namespace MapMaker.Editor
                 _anchorLive = false;
                 if (value != CursorMode.Scale) _gizmo.Hide();
                 _heldGizmo = false;
+                _snapDirty = true; // other pieces are snap targets now
                 if (IsMarkerMode(value))
                 {
                     var p = MarkerAt((int)KindOf(value));
@@ -852,7 +853,7 @@ namespace MapMaker.Editor
             // With no piece: the marker selected last drives (else the first selected one).
             int pm = sel >= 0 ? -1 : _s.Selection.LastMarker is MarkerKind lm && want[(int)lm] ? (int)lm : Array.IndexOf(want, true);
             bool changed = sel != _drivenIndex || pm != _primaryMarker || !SameSet(idx, _drivenSet) || !want.SequenceEqual(_markerDriven);
-            if (changed) { ReleaseDriven(); _lockAxis = -1; }
+            if (changed) { ReleaseDriven(); _lockAxis = -1; _snapDirty = true; }
             if (sel < 0 && pm < 0) { ForgetDriven(); return; }
             if (changed || DocMovedDriven()) Seed(sel, idx, want, pm); // selection change, switch to Select, undo/redo: the camera stays
             if (changed) _moveLatch = _snapLatch = true;
@@ -1275,7 +1276,7 @@ namespace MapMaker.Editor
             OutputPose(out _outPos, out _outRot, out _angleAdj);
 
             if (_anchorHeld >= AnchorHoldDelay && !_sphereOn) AnchorSnap();
-            else _anchorLogKey = NoLogKey;
+            else { _anchorLogKey = NoLogKey; _snapDirty = true; }
 
             IsInvalid = BelowDeathPlane();
         }
@@ -1313,11 +1314,13 @@ namespace MapMaker.Editor
             return Quaternion.Euler(Snap.Angle(e.x, AngleStep), Snap.Angle(e.y, AngleStep), Snap.Angle(e.z, AngleStep));
         }
 
-        // E8 anchor snap by faces (FaceSnap.Join): the planar faces of the moving piece and of its neighbours (FaceProbe:
+        // E8 anchor snap by faces (FaceSnap.Rank): the planar faces of the moving piece and of its neighbours (FaceProbe:
         // from readable meshes, else ray-cast from the piece's own colliders, else its box). Every face pair in reach is
-        // placed (normals turned exactly opposite, the least twist lining the edges up, lowest corners together); the
-        // best by distance plus a turn cost among those turning 45° or less wins (FaceSnap.Rank). Pairs over the 100°
-        // turn cap never snap. Neighbours come from the document poses; the mesh boxes only pick which pieces are near.
+        // placed (normals turned exactly opposite, the least twist lining the edges up, lowest corners together) and
+        // ranked by distance plus a turn cost; the best one turning 45° or less shows, X steps through the others
+        // (SnapCycle). Pairs over the 100° turn cap never snap, nor ones moving the piece more than SnapRange.
+        // Neighbours come from the document poses; the mesh boxes only pick which pieces are near. The list is rebuilt
+        // only when the pose, the piece or the document changed.
         private void AnchorSnap()
         {
             string movingId;
@@ -1325,17 +1328,71 @@ namespace MapMaker.Editor
             if (_mode == CursorMode.Place) { movingId = _pieceId; movingScale = _heldScale; }
             else if (DrivingPiece) { var mp = _s.Doc.Pieces[_drivenIndex]; movingId = mp.Piece; movingScale = HostLevelAdapter.ToVec(mp.Scale); }
             else return;
-            var mb = CentrePivot.LocalBox(_cat, movingId, movingScale);
-            if (!mb.HasValue) return;
-            var movingFaces = FaceProbe.Get(_cat, movingId, movingScale);
-            if (movingFaces.Count == 0) return;
-            var mc = _outPos + _outRot * mb.Value.center;
-            float mr = mb.Value.extents.magnitude;
+            bool dbg = Plugin.DebugSnapLog != null && Plugin.DebugSnapLog.Value;
+            // _outPos / _outRot are still the unsnapped pose here.
+            if (_snapDirty || movingId != _snapId || !movingScale.Equals(_snapScale) || !_outPos.Equals(_snapPos) || !_outRot.Equals(_snapRot))
+            {
+                _snapDirty = false;
+                _snapId = movingId;
+                _snapScale = movingScale;
+                _snapPos = _outPos;
+                _snapRot = _outRot;
+                RankJoints(movingId, movingScale, dbg);
+            }
+            if (_snapTargets.Count == 0) return;
+            if (_in.NextJointPressed) _cycle.Next();
+            var shown = _cycle.Current;
 
+            // The log key is built from ints only; text is formatted only when it changes.
+            long key;
+            if (shown.HasValue)
+            {
+                var f = shown.Value.Fit;
+                var n = f.FaceNormal;
+                key = Mix(Mix(Mix(Mix(Mix(17, _snapTargetDoc[f.Target]), Mathf.RoundToInt(n.X * 100)), Mathf.RoundToInt(n.Y * 100)), Mathf.RoundToInt(n.Z * 100)), _cycle.Index);
+            }
+            else
+            {
+                key = Mix(NoneKey, _cycle.Choices.Count > 0 ? 1 : 0);
+                for (int k = 0; k < _snapInfo.Targets.Length; k++)
+                {
+                    var st = _snapInfo.Targets[k];
+                    if (dbg) key = Mix(Mix(Mix(Mix(Mix(key, _snapTargetDoc[k]), st.Behind), st.Beyond), st.OverCap), st.Ok);
+                    else key = Mix(Mix(key, st.Ok > 0 ? 1 : 0), st.OverCap > 0 ? 1 : 0); // which message applies
+                }
+            }
+            if (key != _anchorLogKey)
+            {
+                _anchorLogKey = key;
+                LogAnchorOutcome(movingId, shown, dbg);
+            }
+            if (!shown.HasValue) return; // no preview; releasing G moves nothing
+            var fit = shown.Value.Fit;
+            _outPos = ToV(fit.Pos);
+            _outRot = ToQuat(fit.Rot);
+            _anchorPos = _outPos;
+            _anchorRot = _outRot;
+            _anchorLive = true;
+            _anchorFace = (ToV(fit.FaceCentre), ToV(fit.FaceNormal), ToV(fit.FaceU), ToV(fit.FaceV));
+        }
+
+        // Collects the near pieces and ranks the joints into _cycle. _snapTargets is left empty when there is nothing to
+        // rank against.
+        private void RankJoints(string movingId, Vector3 movingScale, bool dbg)
+        {
             var targets = _snapTargets;
             var targetDoc = _snapTargetDoc;
             targets.Clear();
             targetDoc.Clear();
+            _cycle.Reset(null);
+            var mb = CentrePivot.LocalBox(_cat, movingId, movingScale);
+            if (!mb.HasValue) return;
+            var movingFaces = FaceProbe.Get(_cat, movingId, movingScale);
+            if (movingFaces.Count == 0) return;
+            _snapMovingFaces = movingFaces.Count;
+            var mc = _outPos + _outRot * mb.Value.center;
+            float mr = mb.Value.extents.magnitude;
+
             for (int i = 0; i < _s.Doc.Pieces.Count; i++)
             {
                 if (IsDriven(i)) continue; // never snap a piece to itself, or to the rest of its group
@@ -1353,85 +1410,52 @@ namespace MapMaker.Editor
                 var tf = FaceProbe.Get(_cat, p.Piece, sc);
                 if (tf.Count > 0) { targets.Add(new FacedPiece(ToVec3(pos), ToQ(rot), tf)); targetDoc.Add(i); }
             }
-            bool dbg = Plugin.DebugSnapLog != null && Plugin.DebugSnapLog.Value;
             if (targets.Count == 0)
             {
                 if (_anchorLogKey != NoneKey) { _anchorLogKey = NoneKey; if (dbg) Plugin.Log.LogInfo($"[Editor] anchor snap: no pieces near '{movingId}'"); }
                 return;
             }
-            var fit = FaceSnap.Join(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, out var info);
-            if (fit.HasValue)
-            {
-                float moved = (ToV(fit.Value.Pos) - _outPos).magnitude;
-                if (moved > SnapRange) // too far: no snap (logged once while it stays too far)
-                {
-                    if (_anchorLogKey != FarKey) { _anchorLogKey = FarKey; Plugin.Log.LogInfo($"[Editor] anchor snap: nearest join is {moved:0.0} m away, beyond the {SnapRange:0.#} m snap range"); }
-                    return;
-                }
-            }
-            // The log key is built from ints only; text is formatted only when it changes.
-            long key;
-            if (fit.HasValue)
-            {
-                var n = fit.Value.FaceNormal;
-                key = Mix(Mix(Mix(Mix(17, targetDoc[fit.Value.Target]), Mathf.RoundToInt(n.X * 100)), Mathf.RoundToInt(n.Y * 100)), Mathf.RoundToInt(n.Z * 100));
-            }
-            else
-            {
-                key = NoneKey;
-                if (dbg)
-                    for (int k = 0; k < info.Targets.Length; k++)
-                    {
-                        var st = info.Targets[k];
-                        key = Mix(Mix(Mix(Mix(Mix(key, targetDoc[k]), st.Behind), st.Beyond), st.OverCap), st.Ok);
-                    }
-            }
-            if (key != _anchorLogKey)
-            {
-                _anchorLogKey = key;
-                LogAnchorOutcome(movingId, movingFaces.Count, fit, info, dbg);
-            }
-            if (!fit.HasValue) return;
-            var f = fit.Value;
-            _outPos = ToV(f.Pos);
-            _outRot = ToQuat(f.Rot);
-            _anchorPos = _outPos;
-            _anchorRot = _outRot;
-            _anchorLive = true;
-            _anchorFace = (ToV(f.FaceCentre), ToV(f.FaceNormal), ToV(f.FaceU), ToV(f.FaceV));
+            _cycle.Reset(FaceSnap.Rank(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, SnapRange, out _snapInfo));
         }
 
         private readonly List<FacedPiece> _snapTargets = new List<FacedPiece>();
         private readonly List<int> _snapTargetDoc = new List<int>();
-        private const long NoLogKey = long.MinValue, NoneKey = -1, FarKey = -2;
+        private readonly SnapCycle _cycle = new SnapCycle();
+        // What _cycle was built from; _snapDirty forces a rebuild.
+        private bool _snapDirty = true;
+        private string _snapId;
+        private Vector3 _snapScale, _snapPos;
+        private Quaternion _snapRot;
+        private JoinInfo _snapInfo;
+        private int _snapMovingFaces;
+        private const long NoLogKey = long.MinValue, NoneKey = -1;
         private long _anchorLogKey = NoLogKey;
 
         private static long Mix(long h, int v) => unchecked(h * 1000003L ^ v);
 
-        // One line when the joined piece or face changes; with [Editor] DebugSnapLog, its distance and turn and one line per near
-        // piece (why its pairs were or weren't usable).
-        private void LogAnchorOutcome(string movingId, int movingFaceCount, AnchorFit? fit, JoinInfo info, bool dbg)
+        // One line when the shown joint changes; with [Editor] DebugSnapLog, its number, distance and turn and one line
+        // per near piece (why its pairs were or weren't usable).
+        private void LogAnchorOutcome(string movingId, SnapChoice? shown, bool dbg)
         {
             string Id(int k) => k >= 0 && k < _snapTargetDoc.Count && _snapTargetDoc[k] < _s.Doc.Pieces.Count
                 ? $"#{_snapTargetDoc[k]} {_s.Doc.Pieces[_snapTargetDoc[k]].Piece}" : "?";
-            if (!fit.HasValue && !dbg) { Plugin.Log.LogInfo($"[Editor] anchor snap: nothing to join for '{movingId}'"); return; }
+            bool ok = false, overCap = false;
+            foreach (var st in _snapInfo.Targets) { ok |= st.Ok > 0; overCap |= st.OverCap > 0; }
             var sb = new System.Text.StringBuilder("[Editor] anchor snap: ");
-            if (fit.HasValue)
+            if (shown.HasValue)
             {
-                var n = fit.Value.FaceNormal;
-                sb.Append($"'{movingId}' joins a face (normal {n.X:0.00},{n.Y:0.00},{n.Z:0.00}) of '{Id(fit.Value.Target)}'");
-                if (dbg) sb.Append($" ({fit.Value.Target + 1}/{_snapTargets.Count} near): distance {info.Distance:0.0} m, turn {info.RotationDeg:0}°");
+                var c = shown.Value;
+                var n = c.Fit.FaceNormal;
+                sb.Append($"'{movingId}' joins a face (normal {n.X:0.00},{n.Y:0.00},{n.Z:0.00}) of '{Id(c.Fit.Target)}'");
+                if (dbg) sb.Append($" ({c.Fit.Target + 1}/{_snapTargets.Count} near): choice {_cycle.Index + 1}/{_cycle.Choices.Count}, distance {c.Distance:0.0} m, turn {c.RotationDeg:0}°");
             }
-            else
-            {
-                bool overCapOnly = false;
-                foreach (var st in info.Targets) if (st.OverCap > 0) overCapOnly = true;
-                foreach (var st in info.Targets) if (st.Ok > 0) overCapOnly = false;
-                sb.Append(overCapOnly ? $"no aligned face pair (all in reach need more than {FaceSnap.MaxRotation:0}° of turn)"
-                                      : $"no face pair in reach ({movingFaceCount} moving faces, {_snapTargets.Count} piece(s) near)");
-            }
+            else if (_cycle.Choices.Count > 0) sb.Append($"only joints needing over {FaceSnap.AutoTurn:0}° (press X)");
+            else if (ok) sb.Append($"joints are beyond the {SnapRange:0.#} m snap range"); // usable, but Rank left them all out
+            else if (!dbg) sb.Append($"nothing to join for '{movingId}'");
+            else sb.Append(overCap ? $"no aligned face pair (all in reach need more than {FaceSnap.MaxRotation:0}° of turn)"
+                                   : $"no face pair in reach ({_snapMovingFaces} moving faces, {_snapTargets.Count} piece(s) near)");
             if (dbg)
-                for (int k = 0; k < info.Targets.Length; k++) sb.Append($"\n    '{Id(k)}': {info.Targets[k]}");
+                for (int k = 0; k < _snapInfo.Targets.Length; k++) sb.Append($"\n    '{Id(k)}': {_snapInfo.Targets[k]}");
             Plugin.Log.LogInfo(sb.ToString());
         }
 
@@ -1546,6 +1570,7 @@ namespace MapMaker.Editor
         private void OnSynced(EditChange c)
         {
             _liveValid = false; // the scene may have put a driven object back at its document pose
+            _snapDirty = true;
             if (c.Kind == EditChangeKind.Updated) foreach (int i in c.Indexes) _boxCache.Remove(i);
             else if (c.Kind != EditChangeKind.MarkersChanged && c.Kind != EditChangeKind.MetaChanged) _boxCache.Clear();
             if (c.Kind == EditChangeKind.MarkersChanged)
