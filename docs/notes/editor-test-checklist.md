@@ -219,7 +219,10 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
 - [ ] Empty hands: click selects a piece and moves it; clicking it again deselects; empty space clears; Ctrl+click adds and removes; Ctrl+A selects all. Every selected piece glows.
 - [ ] Move and turn (R, numpad, sphere) several pieces: the layout is kept; one Ctrl+Z restores all of them.
 - [ ] Delete several pieces, and copy / paste / duplicate them: one undo step each, the new pieces are selected.
-- [ ] Selection panel reads "N pieces selected"; entering Scale with several selected keeps the last clicked, toast "Scale works on one piece: kept the last one clicked".
+- [ ] Selection panel reads "N pieces selected"; entering Scale with several selected keeps them all.
+- [ ] Several selected, Scale: handles at the group pivot; dragging an arrow or the centre stretches the whole structure (no gaps or overlaps with right-angled pieces); one Ctrl+Z undoes all; Escape mid-drag restores all.
+- [ ] Several selected, inspector Scale: typing a value stretches the whole structure by the change on the shown piece (one Ctrl+Z).
+- [ ] Blueprint: select pieces, name, "Save as blueprint"; it shows as Blueprints, above All; click its card, turn, Enter places all (one Ctrl+Z), also on another map with its surface presets; X removes it.
 - [ ] Hold G near another piece: anchor snap joins them. Ctrl+C / V / D / Z / A never snap or move anything.
 - [ ] N toggles the grid; the toolbar Grid button still works.
 

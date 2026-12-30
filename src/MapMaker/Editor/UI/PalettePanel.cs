@@ -46,7 +46,8 @@ namespace MapMaker.Editor.UI
         private readonly HashSet<PieceTreeNode> _expanded = new HashSet<PieceTreeNode>();
         private readonly List<Card> _cards = new List<Card>();
         private readonly Dictionary<PieceTreeNode, int> _matchCount = new Dictionary<PieceTreeNode, int>();
-        private PieceTreeNode _tree, _selectedNode, _favourites, _recent;
+        private PieceTreeNode _tree, _selectedNode, _favourites, _recent, _blueprints;
+        private int _blueprintVersion = -1;
         private string _favouritesCsv, _recentCsv; // the config values the two branches were built from
         private string _query = "", _pendingQuery;
         private float _pendingAt;
@@ -231,6 +232,7 @@ namespace MapMaker.Editor.UI
             }
             _shownPiece = null;
             _favouritesCsv = _recentCsv = null; // rebuilt for this catalog
+            _blueprintVersion = -1;
             RefreshShortlists();
             ApplyOptions(); // the config file may have been reloaded
         }
@@ -292,6 +294,7 @@ namespace MapMaker.Editor.UI
                 CountMatches(_tree);
                 CountMatches(_favourites);
                 CountMatches(_recent);
+                CountMatches(_blueprints);
             }
             _dirtyTree = _dirtyGrid = true;
         }
@@ -300,6 +303,13 @@ namespace MapMaker.Editor.UI
 
         private void RefreshShortlists()
         {
+            if (_blueprintVersion != BlueprintStore.Version)
+            {
+                _blueprintVersion = BlueprintStore.Version;
+                bool selected = _blueprints != null && ReferenceEquals(_selectedNode, _blueprints);
+                Replace(ref _blueprints, "Blueprints", string.Join("|", BlueprintStore.Ids()));
+                if (selected) _dirtyGrid = true;
+            }
             if (_favouritesCsv != Plugin.PaletteFavourites.Value)
             {
                 _favouritesCsv = Plugin.PaletteFavourites.Value;
@@ -320,7 +330,7 @@ namespace MapMaker.Editor.UI
         private void Replace(ref PieceTreeNode branch, string name, string csv)
         {
             var old = branch;
-            branch = PieceShortlists.Branch(name, csv, id => PieceCatalog.Instance.TryGet(id, out _));
+            branch = PieceShortlists.Branch(name, csv, id => Blueprints.IsId(id) || PieceCatalog.Instance.TryGet(id, out _));
             if (old != null && ReferenceEquals(_selectedNode, old)) _selectedNode = branch;
             if (_query.Length > 0) CountMatches(branch);
             _dirtyTree = true;
@@ -377,6 +387,7 @@ namespace MapMaker.Editor.UI
             }
             Add(_favourites, 0); // empty branches are left out
             Add(_recent, 0);
+            Add(_blueprints, 0); // above "All"
             foreach (var c in _tree.Children) Add(c, 0);
             if (rows >= MaxRows) UiKit.Text(_treeContent, "... refine the search to see more", 14, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
             if (rows == 0) UiKit.Text(_treeContent, searching ? "No piece matches." : "The catalog is empty.", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
@@ -433,7 +444,7 @@ namespace MapMaker.Editor.UI
             int total = ids.Count;
             foreach (var id in ids.Take(MaxCards)) _cards.Add(MakeCard(id));
             string where = node == _tree ? "All pieces" : node.Name;
-            _info.text = total > MaxCards ? $"{where}: first {MaxCards} of {total} (pick a category or search)" : $"{where}: {total} piece{(total == 1 ? "" : "s")}";
+            _info.text = total > MaxCards ? $"{where}: first {MaxCards} of {total} (pick a category or search)" : $"{where}: {total} {(node == _blueprints ? "blueprint" : "piece")}{(total == 1 ? "" : "s")}";
             var sr = _gridContent.GetComponentInParent<ScrollRect>();
             if (sr) sr.verticalNormalizedPosition = 1;
         }
@@ -444,6 +455,7 @@ namespace MapMaker.Editor.UI
         {
             PieceCatalog.Instance.TryGet(id, out var t);
             var info = t?.Info;
+            bool blueprint = Blueprints.IsId(id);
             var holder = UiKit.Panel(_gridContent, "Card", UiKit.CardBorder);
             var card = new Card { Id = id, Rect = holder.rectTransform };
 
@@ -470,17 +482,27 @@ namespace MapMaker.Editor.UI
             var n = UiKit.Text(bg.transform, Label(info, id), 13, TextAlignmentOptions.Center, UiKit.CardText);
             n.fontStyle = FontStyles.Bold;
             card.Name = n.rectTransform;
-            string detail = info == null ? id : $"{info.ShapeCode} {info.SourceLevel}";
+            string detail = blueprint ? "Blueprint" : info == null ? id : $"{info.ShapeCode} {info.SourceLevel}";
             var d = UiKit.Text(bg.transform, detail, 10, TextAlignmentOptions.Center, new Color(UiKit.CardText.r, UiKit.CardText.g, UiKit.CardText.b, 0.65f));
             card.Detail = d.rectTransform;
             LayoutCard(card);
 
+            if (blueprint)
+            {
+                // A blueprint has no star; its corner button deletes it (the file is kept as *.deleted).
+                var x = UiKit.Button(holder.transform, "X", () => BlueprintStore.Delete(id), -1, 22, 13);
+                UiKit.Anchor((RectTransform)x.transform, Vector2.one, Vector2.one, Vector2.one, new Vector2(-4, -4), new Vector2(22, 22));
+                ((Image)x.targetGraphic).color = UiKit.Danger;
+            }
+            else
+            {
             // Its own button above the card: a click on the star does not pick the piece.
             var star = UiKit.Button(holder.transform, "", () => Plugin.PaletteFavourites.Value = PieceShortlists.Toggle(Plugin.PaletteFavourites.Value, id), -1, 22);
             UiKit.Anchor((RectTransform)star.transform, Vector2.one, Vector2.one, Vector2.one, new Vector2(-4, -4), new Vector2(22, 22));
             ((Image)star.targetGraphic).color = new Color(0, 0, 0, 0.45f);
             card.Star = UiKit.Star(star.transform, 16);
             SetStar(card, _favourites.PieceIds.Contains(id));
+            }
 
             var b = holder.gameObject.AddComponent<Button>();
             b.targetGraphic = holder;
@@ -507,6 +529,7 @@ namespace MapMaker.Editor.UI
 
         private static string Label(PieceInfo info, string id)
         {
+            if (Blueprints.IsId(id)) return Blueprints.NameOf(id);
             if (info == null) return id.Substring(id.LastIndexOf('/') + 1);
             if (info.Family == PieceFamilies.Traps) return info.DisplayName; // ShapeLabel is the whole group's
             if (!string.IsNullOrEmpty(info.ShapeLabel)) return info.ShapeLabel;
@@ -529,7 +552,7 @@ namespace MapMaker.Editor.UI
             if (c.Mode == CursorMode.Place && c.CurrentPieceId == id) { c.Drop(); return; }
             c.CurrentPieceId = id;
             c.Mode = CursorMode.Place;
-            Plugin.PaletteRecent.Value = PieceShortlists.PushRecent(Plugin.PaletteRecent.Value, id);
+            if (!Blueprints.IsId(id)) Plugin.PaletteRecent.Value = PieceShortlists.PushRecent(Plugin.PaletteRecent.Value, id);
         }
 
         // Cards in (or near) the viewport ask for their thumbnail; the renderer makes one per frame.
@@ -556,7 +579,10 @@ namespace MapMaker.Editor.UI
                 }
                 var p = c.Rect.position.y;
                 if (p > top + margin || p < bottom - margin) continue;
-                var tex = _thumbs.Get(c.Id, out bool failed);
+                // A blueprint shows its first piece.
+                var thumb = Blueprints.IsId(c.Id) ? BlueprintStore.Load(c.Id)?.Pieces.FirstOrDefault()?.Piece : c.Id;
+                if (thumb == null) { c.HasThumb = true; c.Failed = true; continue; }
+                var tex = _thumbs.Get(thumb, out bool failed);
                 if (tex)
                 {
                     c.Preview.texture = tex;

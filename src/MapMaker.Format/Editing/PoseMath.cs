@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace MapMaker.Format.Editing
 {
@@ -191,6 +192,59 @@ namespace MapMaker.Format.Editing
             float m = (float)(Math.Round(Math.Abs(s) / step, MidpointRounding.AwayFromZero) * step);
             if (m < step) m = step;
             return ClampScale(sign * m);
+        }
+
+        /// <summary>
+        /// Scales one piece of a group, keeping the group one structure: its visual centre's offset from
+        /// <paramref name="pivot"/> and its own size grow by <paramref name="factor"/>, along the world
+        /// <paramref name="direction"/> only (the piece's local axis nearest it takes the factor) or, when null, in all
+        /// directions. A piece scaled alone about its own centre stays put.
+        /// </summary>
+        public static (Vec3 pos, Vec3 scale) ScaleInGroup(Vec3 pos, Quat rot, Vec3 boundsCentre, Quat nativeRotation,
+            Vec3 scale, Vec3 pivot, Vec3? direction, float factor)
+        {
+            var newScale = new Vec3(scale.X * factor, scale.Y * factor, scale.Z * factor);
+            var offset = pos + rot * LocalCentre(boundsCentre, nativeRotation, scale) - pivot;
+            if (direction is Vec3 d)
+            {
+                int axis = NearestAxis(rot * nativeRotation, d);
+                newScale = new Vec3(axis == 0 ? newScale.X : scale.X, axis == 1 ? newScale.Y : scale.Y, axis == 2 ? newScale.Z : scale.Z);
+                float along = (offset.X * d.X + offset.Y * d.Y + offset.Z * d.Z) * (factor - 1f);
+                offset = offset + new Vec3(d.X * along, d.Y * along, d.Z * along);
+            }
+            else offset = new Vec3(offset.X * factor, offset.Y * factor, offset.Z * factor);
+            return (pivot + offset - rot * LocalCentre(boundsCentre, nativeRotation, newScale), newScale);
+        }
+
+        /// <summary>The local axis (0, 1, 2) of <paramref name="rotation"/> nearest the world line along <paramref name="direction"/>.</summary>
+        public static int NearestAxis(Quat rotation, Vec3 direction)
+        {
+            int best = 0;
+            float bestDot = -1f;
+            for (int i = 0; i < 3; i++)
+            {
+                var a = rotation * new Vec3(i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0);
+                float dot = Math.Abs(a.X * direction.X + a.Y * direction.Y + a.Z * direction.Z);
+                if (dot > bestDot + 1e-5f) { best = i; bestDot = dot; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// <paramref name="factor"/> held back so no listed scale component leaves [<see cref="MinScale"/>,
+        /// <see cref="MaxScale"/>] (one already outside may stay, not move further). A group is limited as a whole.
+        /// </summary>
+        public static float LimitFactor(float factor, IEnumerable<float> components)
+        {
+            float lo = 0f, hi = float.MaxValue;
+            foreach (var c in components)
+            {
+                float m = Math.Abs(c);
+                if (m <= 0f) continue;
+                lo = Math.Max(lo, Math.Min(1f, MinScale / m));
+                hi = Math.Min(hi, Math.Max(1f, MaxScale / m));
+            }
+            return Math.Max(lo, Math.Min(hi, factor));
         }
 
         /// <summary>

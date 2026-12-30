@@ -17,7 +17,8 @@ namespace MapMaker.Editor.UI
 {
     /// <summary>
     /// Right panel for the selected piece: index and id, editable position, rotation (Euler degrees) and scale
-    /// (each field commits one <see cref="SetPose"/> or <see cref="SetScale"/>), a surface dropdown with the game's
+    /// (each field commits one <see cref="SetPose"/> or <see cref="SetScale"/>; with several
+    /// pieces selected a Scale field stretches them all as one structure), a name field with "Save as blueprint", a surface dropdown with the game's
     /// surfaces (committed as <see cref="SetSurface"/>) and the map's presets (<see cref="PresetEdits.Assign"/>), and
     /// Delete. Below them, always there, the button of the <see cref="PresetPanel"/>. With
     /// only markers selected it shows the last one's position and rotation (yaw), editable when it is
@@ -45,8 +46,10 @@ namespace MapMaker.Editor.UI
         // selection before the field's end-edit commits, and the commit must still go to this piece.
         private PieceRef _editPiece;
         private MarkerKind? _editMarker; // the same for a marker
+        private PieceRef[] _editPieces; // the pieces a focused Scale field edits (the whole selection at focus)
         private string _shownDefault;
-        private GameObject _posRow, _scaleRow, _surfaceLabel, _deleteButton;
+        private GameObject _posRow, _scaleRow, _surfaceLabel, _deleteButton, _blueprintSave;
+        private TMP_InputField _blueprintName;
 
         // The rotation label drag: the axis (-1: none), what it turns, and the angles as it began. The other two
         // fields stay at those: the document's Euler angles can flip to another form past 90 degrees of pitch.
@@ -100,6 +103,9 @@ namespace MapMaker.Editor.UI
             UiKit.Size(sl.gameObject, -1, 20);
             _surfaceLabel = sl.gameObject;
             _surface = UiKit.Dropdown(_body.transform, "Surface", OnSurface, -1, 36); // the whole row is the target
+
+            _blueprintName = UiKit.Input(_body.transform, "Blueprint name", null, -1, 30);
+            _blueprintSave = UiKit.Button(_body.transform, "Save as blueprint", SaveBlueprint, -1, 30).gameObject;
 
             var del = UiKit.Button(_body.transform, "Delete piece", DeleteSelected, -1, 32);
             ((Image)del.targetGraphic).color = UiKit.Danger;
@@ -177,10 +183,14 @@ namespace MapMaker.Editor.UI
             if (s != null && (!ReferenceEquals(s.Doc, _listedDoc) || !ReferenceEquals(s.Doc.Surfaces, _listedPresets))) LoadSurfaces(s.Doc);
             if (_scrub >= 0 && !Equals(ScrubKey(), _scrubKey)) EndScrub(); // selection, hand or map changed
             bool focused = AnyFieldFocused();
-            if (!focused) { _editPiece = null; _editMarker = null; }
+            if (!focused) { _editPiece = null; _editMarker = null; _editPieces = null; }
             else if (_editPiece == null && _editMarker == null && s != null && Held() == null)
             {
-                if (s.Selection.Primary is int fs && fs >= 0 && fs < s.Doc.Pieces.Count) _editPiece = s.Doc.Pieces[fs];
+                if (s.Selection.Primary is int fs && fs >= 0 && fs < s.Doc.Pieces.Count)
+                {
+                    _editPiece = s.Doc.Pieces[fs];
+                    _editPieces = s.Selection.Indexes.Select(i => s.Doc.Pieces[i]).ToArray();
+                }
                 else _editMarker = SelectedMarker(s);
             }
             var held = Held();
@@ -201,9 +211,6 @@ namespace MapMaker.Editor.UI
             ShowPieceRows(true);
 
             var p = s.Doc.Pieces[sel];
-            // Scale is per piece: with several selected the fields show the primary's and are read-only.
-            bool scaleEditable = count <= 1;
-            foreach (var f in _scale) if (f && f.interactable != scaleEditable) f.interactable = scaleEditable;
             _id.text = $"[{sel}] {p.Piece}";
             var pos = HostLevelAdapter.ToVec(p.Pos);
             var e = ShownEuler(p, HostLevelAdapter.ToQuat(p.Rot));
@@ -211,7 +218,7 @@ namespace MapMaker.Editor.UI
             {
                 UiKit.SetField(_pos[i], F(pos[i]));
                 ShowRot(i, e[i]);
-                UiKit.SetField(_scale[i], F(p.Scale != null && p.Scale.Length == 3 ? p.Scale[i] : 1f));
+                UiKit.SetField(_scale[i], F(ScaleAt(p, i)));
             }
             if (_surface && !_surface.IsExpanded)
             {
@@ -248,19 +255,19 @@ namespace MapMaker.Editor.UI
         {
             if (_title.text != "HOLDING") _title.text = "HOLDING";
             // Not off and on again each frame: that would take the focus from a Scale field being typed in.
-            ShowPieceRows(false, scale: !c.HoldingMarker);
+            bool scalable = !c.HoldingMarker && !Blueprints.IsId(c.CurrentPieceId);
+            ShowPieceRows(false, scale: scalable);
             if (_posRow.activeSelf) _posRow.SetActive(false);
             SetInteractable(true, !c.HoldingMarker);
-            if (!c.HoldingMarker)
+            if (scalable)
             {
                 var scale = c.HeldExtras.Scale;
                 for (int i = 0; i < 3; i++)
                 {
-                    if (_scale[i] && !_scale[i].interactable) _scale[i].interactable = true;
                     UiKit.SetField(_scale[i], F(scale[i]));
                 }
             }
-            _id.text = c.HeldName;
+            _id.text = Blueprints.NameOf(c.HeldName);
             var e = HeldShown(c);
             for (int i = 0; i < 3; i++) ShowRot(i, e[i]);
             _shownIndex = -4;
@@ -341,6 +348,8 @@ namespace MapMaker.Editor.UI
             if (_surfaceLabel.activeSelf != piece) _surfaceLabel.SetActive(piece);
             if (_surface && _surface.gameObject.activeSelf != piece) _surface.gameObject.SetActive(piece);
             if (_deleteButton.activeSelf != piece) _deleteButton.SetActive(piece);
+            if (_blueprintSave.activeSelf != piece) _blueprintSave.SetActive(piece);
+            if (_blueprintName && _blueprintName.transform.parent && _blueprintName.gameObject.activeSelf != piece) _blueprintName.gameObject.SetActive(piece);
             if (piece) SetInteractable(true, true);
         }
 
@@ -530,7 +539,8 @@ namespace MapMaker.Editor.UI
                 return;
             }
             if (!Selected(out var s, out int sel)) return;
-            if (s.Selection.Total > 1) { ForceRefresh(); return; } // scale works on one piece
+            var targets = ScaleTargets(s, sel);
+            if (targets.Length > 1) { CommitScales(s, targets, sel); return; }
             var p = s.Doc.Pieces[sel];
             if (!TryRead(_scale, out var v) || v.x == 0f || v.y == 0f || v.z == 0f)
             {
@@ -548,6 +558,28 @@ namespace MapMaker.Editor.UI
             if (!changed) return;
             s.Execute(new SetScale(sel, before, new[] { v.x, v.y, v.z }));
         }
+
+        // Several pieces stretch as one structure: each field's change on the shown piece is a factor for all of them.
+        private void CommitScales(EditSession s, int[] targets, int sel)
+        {
+            if (!TryRead(_scale, out var v) || v.x == 0f || v.y == 0f || v.z == 0f)
+            {
+                Toast.Show("Scale must be a non-zero number on each axis");
+                return; // Tick shows the piece's scale again
+            }
+            if (!(_ctrl.Placement is PlacementCursor c)) return;
+            for (int i = 0; i < 3; i++) c.ScalePieces(targets, sel, i, v[i]);
+        }
+
+        // The pieces the Scale fields belong to: those recorded while a field is focused, else the selected ones.
+        private int[] ScaleTargets(EditSession s, int sel)
+        {
+            var list = _editPieces != null ? _editPieces.Select(p => s.Doc.Pieces.IndexOf(p)).Where(i => i >= 0).ToArray()
+                     : s.Selection.Count > 1 ? s.Selection.Indexes.ToArray() : Array.Empty<int>();
+            return list.Length > 1 ? list : new[] { sel };
+        }
+
+        private static float ScaleAt(PieceRef p, int i) => p.Scale != null && p.Scale.Length == 3 ? p.Scale[i] : 1f;
 
         private void ForceRefresh()
         {
@@ -585,6 +617,15 @@ namespace MapMaker.Editor.UI
             }
             if (string.Equals(before ?? "", after ?? "", StringComparison.Ordinal)) return;
             s.Execute(new SetSurface(sel, before, after));
+        }
+
+        private void SaveBlueprint()
+        {
+            if (!(_ctrl?.Placement is PlacementCursor c)) return;
+            var used = c.SaveBlueprint(_blueprintName.text);
+            if (used == null) return;
+            _blueprintName.text = "";
+            Toast.Show($"Saved blueprint '{used}' (Blueprints in the piece list)", 3);
         }
 
         private void DeleteSelected()

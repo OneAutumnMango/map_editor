@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Blueprints: select pieces, name them and Save as blueprint, then place the whole group again from Blueprints in the piece list.
+- Scale works on several pieces at once: the selection grows or shrinks as one structure, with the handles or the Scale fields.
+
 ## 1.0.1
 
 - Added a link to the source code on the mod page.

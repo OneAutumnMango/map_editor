@@ -37,7 +37,7 @@ namespace MapMaker.Editor
     /// <item><b>Select</b> (empty hands, the initial state): LMB selects a piece (Ctrl+LMB toggles one, a re-click deselects it, empty space clears);
     /// a drag from empty space box-selects what has its centre inside (Ctrl adds); Ctrl+A selects all. The cursor drives the selection: one piece as merged <see cref="SetPose"/>s, several as
     /// merged <see cref="Batch"/>es of them, about the pivot at the centre of their world bounds.</item>
-    /// <item><b>Scale</b> (B, E8): as Select with one piece, plus the <see cref="ScaleGizmo"/> handles; dragging one scales the
+    /// <item><b>Scale</b> (B, E8): as Select (pieces only), plus the <see cref="ScaleGizmo"/> handles; dragging one scales the
     /// piece along that local axis about its centre (one <see cref="SetTransform"/> per drag).</item>
     /// <item><b>MarkerStart / MarkerFinish / MarkerPodium</b> (holding a marker): the cursor drives that marker's gizmo; a press of place commits <see cref="SetMarkers"/>.</item>
     /// </list>
@@ -136,11 +136,12 @@ namespace MapMaker.Editor
         // Scale tool (E8).
         private readonly ScaleGizmo _gizmo = new ScaleGizmo();
         private int _scaleHandle = ScaleGizmo.None, _hoverHandle = ScaleGizmo.None;
-        private Vector3 _scaleDir, _scaleOrigin, _scale0, _scaleNow;
-        private Vector3 _scalePos0, _scalePosNow;
+        private Vector3 _scaleDir, _scaleOrigin, _scale0;
+        private Vector3 _scalePos0;
         private Quaternion _scaleRot0;
         private float _scaleT0, _scaleExtent0;
-        private int _scaleIndex = -1; // the piece the drag started on
+        private ScaleMember[] _scaleMembers = Array.Empty<ScaleMember>(); // the pieces the drag scales (none while held)
+        private struct ScaleMember { public int Index; public Vector3 Pos0, Pos, Scale0, Scale; public Quaternion Rot; }
         private Vector2 _scaleMouse0;
         public const float ScaleSnapStep = 0.25f;
 
@@ -175,6 +176,7 @@ namespace MapMaker.Editor
         private bool Group => _drivenSet.Length + DrivenMarkerCount > 1;
 
         private GameObject _ghost;
+        private MapDocument _blueprint; // the held blueprint (CurrentPieceId is its "blueprint:" id), else null
         private Renderer[] _ghostRenderers = Array.Empty<Renderer>();
         private bool _ghostInvalid;
         private Material _validMat, _invalidMat;
@@ -225,6 +227,7 @@ namespace MapMaker.Editor
                 if (_pieceId == value && _ghost) return;
                 if (_pieceId != value) { _heldScale = Vector3.one; _heldSurface = null; _lockAxis = -1; } // a mirror is per piece (its scale is in that piece's native frame)
                 _pieceId = value;
+                _blueprint = Blueprints.IsId(value) ? BlueprintStore.Load(value) : null;
                 RebuildGhost();
                 int i = _roadPieces.IndexOf(value);
                 Plugin.Log.LogInfo($"[Editor] piece: {value ?? "(none)"}" + (i >= 0 ? $" ({i + 1}/{_roadPieces.Count})" : ""));
@@ -303,7 +306,6 @@ namespace MapMaker.Editor
                 EndSphere();
                 _lockAxis = -1;
                 ReleaseDriven();
-                if (value == CursorMode.Scale && _s.Selection.Total > 1) KeepPrimaryOnly();
                 bool keepDriven = Drives && (value == CursorMode.Select || value == CursorMode.Scale);
                 _mode = value;
                 if (Holding) _s.Selection.Clear(); // an item in hand: nothing stays selected for Delete, copy or the inspector
@@ -321,17 +323,6 @@ namespace MapMaker.Editor
                 RefreshMarkerGizmos();
                 Plugin.Log.LogInfo($"[Editor] mode: {value}" + (value == CursorMode.Select && _s.Selection.Primary == null ? " (empty hands)" : ""));
             }
-        }
-
-        public const string ScaleOnePieceToast = "Scale works on one piece: kept the last one clicked";
-
-        // Scale acts on one piece: the selection keeps only its primary (selected markers are dropped).
-        private void KeepPrimaryOnly()
-        {
-            if (!(_s.Selection.Primary is int p) || _s.Selection.Total <= 1) return;
-            _s.Selection.Set(p);
-            UI.Toast.Show(ScaleOnePieceToast, 3);
-            Plugin.Log.LogInfo($"[Editor] scale: kept only [{p}] selected");
         }
 
         public CursorSpeed Speed { get; set; } = CursorSpeed.Standard;
@@ -556,6 +547,7 @@ namespace MapMaker.Editor
         {
             if (_mode == CursorMode.Place)
             {
+                if (_blueprint != null) { UI.Toast.Show("Blueprints can't be mirrored while held", 2); return; }
                 if (string.IsNullOrEmpty(_pieceId) || !_cat.TryGet(_pieceId, out _)) return;
                 // The held piece's visual centre stays put: the target pivot moves, and the eased centre is kept as is.
                 var (hp, hs) = PoseOps.MirrorInPlace(ToVec3(_rawPos), ToQ(_rawRot), ToArr(_heldScale),
@@ -734,7 +726,7 @@ namespace MapMaker.Editor
 
         // Select: a click selects that piece alone, a click on a selected piece deselects it, Ctrl+click toggles one
         // and keeps the rest, a click on empty space clears (Ctrl+click on empty space does nothing). Scale: a click
-        // selects that piece (Scale acts on one). While holding, PickFromHand drops first. A click on a
+        // selects that piece alone, Ctrl+click toggles one (a handle under the mouse wins). While holding, PickFromHand drops first. A click on a
         // Start / Finish marker selects it as Select does a piece (in Scale it switches to Select first).
         // The camera never moves on a selection (FollowSelection keeps it).
         private void Pick()
@@ -754,14 +746,13 @@ namespace MapMaker.Editor
             }
             if (i < 0)
             {
-                if (_mode == CursorMode.Scale) { Deselect(); return; }
+                if (_mode == CursorMode.Scale) { if (!ctrl) Deselect(); return; }
                 // Select: a drag from empty space is a box; the click (deselect) waits for the release.
                 _boxing = true;
                 _boxStart = _in.MousePos;
                 return;
             }
-            if (_mode == CursorMode.Scale) _s.Selection.Set(i);
-            else if (ctrl || _s.Selection.Contains(i)) _s.Selection.Toggle(i);
+            if (ctrl || (_mode == CursorMode.Select && _s.Selection.Contains(i))) _s.Selection.Toggle(i);
             else _s.Selection.Set(i);
             bool now = _s.Selection.Contains(i);
             Plugin.Log.LogInfo($"[Editor] {(now ? "selected" : "deselected")} [{i}] {_s.Doc.Pieces[i].Piece}" +
@@ -850,7 +841,6 @@ namespace MapMaker.Editor
         // markers (undo, redo, another tool).
         private void FollowSelection()
         {
-            if (_mode == CursorMode.Scale && _s.Selection.Total > 1) KeepPrimaryOnly(); // e.g. a paste of several in Scale
             if (_mode == CursorMode.Scale && _s.Selection.Primary == null) Mode = CursorMode.Select; // undo, inspector Delete
             int sel = _s.Selection.Primary ?? -1;
             var idx = sel >= 0 ? _s.Selection.Indexes : Array.Empty<int>();
@@ -1491,6 +1481,7 @@ namespace MapMaker.Editor
             switch (_mode)
             {
                 case CursorMode.Place:
+                    if (_blueprint != null) return BlueprintBounds(pos, rot);
                     return PieceBounds(_pieceId, pos, rot, _heldScale);
                 default:
                     if (!DrivingAny) return null;
@@ -1680,7 +1671,12 @@ namespace MapMaker.Editor
             if (_ghost)
             {
                 if (_ghost.activeSelf != place) _ghost.SetActive(place);
-                if (place && _cat.TryGet(_pieceId, out var t))
+                if (place && _blueprint != null)
+                {
+                    _ghost.transform.SetPositionAndRotation(_shownPos, _shownRot);
+                    SetGhostInvalid(IsInvalid);
+                }
+                else if (place && _cat.TryGet(_pieceId, out var t))
                 {
                     _ghost.transform.SetPositionAndRotation(_shownPos, _shownRot * t.Info.NativeRotation);
                     _ghost.transform.localScale = Vector3.Scale(_heldScale, t.Info.NativeScale);
@@ -1806,6 +1802,7 @@ namespace MapMaker.Editor
         private void Place()
         {
             if (SelectTool) return;
+            if (_mode == CursorMode.Place && _blueprint != null) { PlaceBlueprint(); return; }
             if (_mode == CursorMode.Place)
             {
                 if (string.IsNullOrEmpty(_pieceId) || !_cat.TryGet(_pieceId, out _)) { Plugin.Log.LogWarning("[Editor] place: no current piece"); return; }
@@ -1852,7 +1849,7 @@ namespace MapMaker.Editor
         private Vector3 RawCentre() => _rawPos + _rawRot * LocalCentre();
 
         private bool SphereAvailable =>
-            (_mode == CursorMode.Place && _pieceId != null && _cat.TryGet(_pieceId, out _)) ||
+            (_mode == CursorMode.Place && (_blueprint != null || (_pieceId != null && _cat.TryGet(_pieceId, out _)))) ||
             DrivingPiece;
 
         private float SphereRotateSpeed => Speed == CursorSpeed.Slow ? 0.25f : Speed == CursorSpeed.Fast ? 2f : 1f; // Obstacle.GetRotateSpeed
@@ -2007,16 +2004,26 @@ namespace MapMaker.Editor
             var piece = held ? null : _s.Doc.Pieces[_drivenIndex];
             string id = held ? _pieceId : piece.Piece;
             if (!_cat.TryGet(id, out var t) || t?.Info == null) return;
-            _scalePos0 = _scalePosNow = held ? _rawPos : HostLevelAdapter.ToVec(piece.Pos);
+            _scalePos0 = held ? _rawPos : HostLevelAdapter.ToVec(piece.Pos);
             _scaleRot0 = held ? _rawRot : HostLevelAdapter.ToQuat(piece.Rot);
-            _scale0 = _scaleNow = held ? _heldScale : HostLevelAdapter.ToVec(piece.Scale);
-            _scaleOrigin = (held ? _shownPos : _scalePos0) + _scaleRot0 * CentrePivot.LocalCentre(_cat, id, _scale0);
+            _scale0 = held ? _heldScale : HostLevelAdapter.ToVec(piece.Scale);
+            // Several pieces: the handles sit at the group pivot and the whole structure scales about it.
+            _scaleOrigin = (held ? _shownPos : _scalePos0) +
+                           _scaleRot0 * (!held && Group ? _groupCentre : CentrePivot.LocalCentre(_cat, id, _scale0));
+            _scaleMembers = held ? Array.Empty<ScaleMember>() : _drivenSet.Select(i =>
+            {
+                var p = _s.Doc.Pieces[i];
+                return new ScaleMember
+                {
+                    Index = i, Pos0 = HostLevelAdapter.ToVec(p.Pos), Pos = HostLevelAdapter.ToVec(p.Pos),
+                    Rot = HostLevelAdapter.ToQuat(p.Rot), Scale0 = ScaleOf(p), Scale = ScaleOf(p),
+                };
+            }).ToArray();
             _scaleMouse0 = _in.MousePos;
             _scaleHandle = handle;
-            _scaleIndex = _drivenIndex;
             if (handle != ScaleGizmo.Uniform)
             {
-                _scaleDir = (_scaleRot0 * (t.Info.NativeRotation * Axis(handle))).normalized;
+                _scaleDir = (_scaleRot0 * (t.Info.NativeRotation * Axis(handle))).normalized; // world
                 var ob = t.Prototype ? CentrePivot.ObjectLocalBounds(t.Prototype) : new Bounds(Vector3.zero, Vector3.one);
                 float size = handle == 0 ? ob.size.x : handle == 1 ? ob.size.y : ob.size.z;
                 float lossy = Mathf.Abs((handle == 0 ? t.Info.NativeScale.x : handle == 1 ? t.Info.NativeScale.y : t.Info.NativeScale.z) *
@@ -2033,55 +2040,117 @@ namespace MapMaker.Editor
         private void ScaleDrag()
         {
             bool held = _mode == CursorMode.Place;
-            if (!held && (!DrivingPiece || _drivenIndex != _scaleIndex)) { CancelScaleDrag(); return; }
-            string id = held ? _pieceId : _s.Doc.Pieces[_drivenIndex].Piece;
+            if (!held && (!DrivingPiece || !ScaleSetIsDriven())) { CancelScaleDrag(); return; }
             if (!_in.ClickHeld) { CommitScaleDrag(); return; }
             bool snap = _in.ShiftHeld;
-            var s = _scale0;
-            if (_scaleHandle == ScaleGizmo.Uniform)
+            // One factor for every piece: on the dragged handle's axis (each piece's own), or on all three.
+            int axis = _scaleHandle == ScaleGizmo.Uniform ? -1 : _scaleHandle;
+            float f, step = 0f;
+            if (axis < 0)
             {
                 var d = _in.MousePos - _scaleMouse0;
-                float f = Mathf.Exp((d.x + d.y) / 250f);
+                f = Mathf.Exp((d.x + d.y) / 250f);
                 if (snap) f = Mathf.Max(ScaleSnapStep, Mathf.Round(f / ScaleSnapStep) * ScaleSnapStep);
-                s = new Vector3(PoseMath.ClampScale(s.x * f), PoseMath.ClampScale(s.y * f), PoseMath.ClampScale(s.z * f));
             }
             else
             {
                 var cam = ViewCamera;
                 var param = cam ? ScaleGizmo.AxisParam(cam.ScreenPointToRay(_in.MousePos), _scaleOrigin, _scaleDir) : null;
-                if (param.HasValue)
-                {
-                    float f = Mathf.Max(0.01f, (_scaleExtent0 + (param.Value - _scaleT0)) / _scaleExtent0);
-                    float v = (_scaleHandle == 0 ? s.x : _scaleHandle == 1 ? s.y : s.z) * f;
-                    v = snap ? PoseMath.SnapScale(v, ScaleSnapStep) : PoseMath.ClampScale(v);
-                    if (_scaleHandle == 0) s.x = v; else if (_scaleHandle == 1) s.y = v; else s.z = v;
-                }
-                else s = _scaleNow;
+                if (!param.HasValue) return; // as last frame
+                f = Mathf.Max(0.01f, (_scaleExtent0 + (param.Value - _scaleT0)) / _scaleExtent0);
+                if (snap) step = ScaleSnapStep;
             }
-            _scaleNow = s;
-            _scalePosNow = ScaledAbout(id, _scalePos0, _scaleRot0, _scale0, s);
+            // The dragged (primary) piece's scale snaps; every piece takes the factor that gives it that.
+            var first = held ? _scale0 : _scaleMembers.First(x => x.Index == _drivenIndex).Scale0;
+            if (step > 0f)
+            {
+                float was = axis == 0 ? first.x : axis == 1 ? first.y : first.z;
+                if (was != 0f) f = PoseMath.SnapScale(was * f, step) / was;
+            }
+            var limited = held ? new[] { first } : _scaleMembers.Select(x => x.Scale0).ToArray();
+            f = PoseMath.LimitFactor(f, limited.SelectMany(v => axis < 0 ? new[] { v.x, v.y, v.z } : new[] { axis == 0 ? v.x : axis == 1 ? v.y : v.z }));
             if (held)
             {
+                var s = first * f;
+                if (axis >= 0) for (int k = 0; k < 3; k++) if (k != axis) s[k] = first[k];
+                _rawPos = ScaledAbout(_pieceId, _scalePos0, _scaleRot0, _scale0, s);
                 _heldScale = s;
-                _rawPos = _scalePosNow;
                 _easedC = LocalCentre();
                 return;
             }
-            ScaleLive(_drivenIndex, _scalePosNow, _scaleRot0, s);
+            for (int k = 0; k < _scaleMembers.Length; k++)
+            {
+                var m = _scaleMembers[k];
+                (m.Pos, m.Scale) = ScaledInGroup(m.Index, m.Pos0, m.Rot, m.Scale0, _scaleOrigin, axis < 0 ? (Vector3?)null : _scaleDir, f);
+                _scaleMembers[k] = m;
+                ScaleLive(m.Index, m.Pos, m.Rot, m.Scale);
+            }
         }
+
+        private (Vector3 pos, Vector3 scale) ScaledInGroup(int index, Vector3 pos, Quaternion rot, Vector3 scale, Vector3 pivot, Vector3? direction, float factor)
+        {
+            string id = _s.Doc.Pieces[index].Piece;
+            var r = PoseMath.ScaleInGroup(ToVec3(pos), ToQ(rot), ToVec3(CentrePivot.NativeCentre(_cat, id)), ToQ(NativeRotation(id)),
+                ToVec3(scale), ToVec3(pivot), direction is Vector3 d ? ToVec3(d) : (Vec3?)null, factor);
+            return (ToV(r.pos), ToV(r.scale));
+        }
+
+        /// <summary>
+        /// The inspector's scale for several pieces: object axis <paramref name="axis"/> of <paramref name="primary"/>
+        /// becomes <paramref name="value"/> and the whole structure stretches with it, about its centre.
+        /// </summary>
+        public void ScalePieces(IReadOnlyList<int> indexes, int primary, int axis, float value)
+        {
+            var p = _s.Doc.Pieces[primary];
+            float was = ScaleOf(p)[axis];
+            if (was == 0f || Mathf.Abs(value - was) <= 0.0011f) return;
+            EndDrags();
+            var direction = (HostLevelAdapter.ToQuat(p.Rot) * NativeRotation(p.Piece) * Axis(axis)).normalized;
+            var pivot = CentreOf(indexes);
+            var cmds = new List<IEditCommand>(indexes.Count);
+            foreach (int i in indexes)
+            {
+                var m = _s.Doc.Pieces[i];
+                var scale = ScaleOf(m);
+                var (pos, to) = ScaledInGroup(i, HostLevelAdapter.ToVec(m.Pos), HostLevelAdapter.ToQuat(m.Rot), scale, pivot, direction, value / was);
+                cmds.Add(new SetTransform(i, new Pose { Pos = m.Pos, Rot = m.Rot }, ToArr(scale), new Pose { Pos = ToArr(pos), Rot = m.Rot }, ToArr(to)));
+            }
+            _s.Execute(new Batch(cmds)); // one undo step
+        }
+
+        // The centre of the pieces' combined world bounds, as the group pivot is.
+        private Vector3 CentreOf(IReadOnlyList<int> indexes)
+        {
+            Bounds? all = null;
+            foreach (int i in indexes)
+            {
+                var p = _s.Doc.Pieces[i];
+                var b = LiveScene.WorldBounds(_scene.Get(i)) ??
+                        PieceBounds(p.Piece, HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), ScaleOf(p));
+                if (b.HasValue) { if (all.HasValue) { var x = all.Value; x.Encapsulate(b.Value); all = x; } else all = b; }
+            }
+            return all.HasValue ? all.Value.center : HostLevelAdapter.ToVec(_s.Doc.Pieces[indexes[0]].Pos);
+        }
+
+        private bool ScaleSetIsDriven() => SameSet(_scaleMembers.Select(m => m.Index).ToArray(), _drivenSet);
 
         private void CommitScaleDrag()
         {
-            int i = _drivenIndex;
             _scaleHandle = ScaleGizmo.None;
             if (_mode == CursorMode.Place) return; // nothing in the document yet
-            if (i < 0 || i >= _s.Doc.Pieces.Count || i != _scaleIndex) return;
-            if (_scaleNow == _scale0) { ScaleLive(i, _scalePos0, _scaleRot0, _scale0); return; }
-            var rotArr = ToArr(_scaleRot0);
-            _s.Execute(new SetTransform(i,
-                new Pose { Pos = ToArr(_scalePos0), Rot = rotArr }, ToArr(_scale0),
-                new Pose { Pos = ToArr(_scalePosNow), Rot = rotArr }, ToArr(_scaleNow)));
-            Plugin.Log.LogInfo($"[Editor] scaled [{i}] to {HostLevelAdapter.V(_scaleNow)}");
+            if (!ScaleSetIsDriven() || _scaleMembers.Any(m => m.Index >= _s.Doc.Pieces.Count)) return;
+            var cmds = new List<IEditCommand>(_scaleMembers.Length);
+            foreach (var m in _scaleMembers)
+            {
+                if (m.Scale == m.Scale0) { ScaleLive(m.Index, m.Pos0, m.Rot, m.Scale0); continue; }
+                var rotArr = ToArr(m.Rot);
+                cmds.Add(new SetTransform(m.Index,
+                    new Pose { Pos = ToArr(m.Pos0), Rot = rotArr }, ToArr(m.Scale0),
+                    new Pose { Pos = ToArr(m.Pos), Rot = rotArr }, ToArr(m.Scale)));
+            }
+            if (cmds.Count == 0) return;
+            _s.Execute(cmds.Count == 1 ? cmds[0] : new Batch(cmds)); // one undo step
+            Plugin.Log.LogInfo($"[Editor] scaled {cmds.Count} piece(s): [{string.Join(", ", _scaleMembers.Select(m => m.Index))}]");
             // FollowSelection re-seeds the cursor from the new document pose (camera kept).
         }
 
@@ -2097,11 +2166,11 @@ namespace MapMaker.Editor
                 _easedC = LocalCentre();
                 return;
             }
-            int i = _scaleIndex; // back to whatever the document holds at that index (it may have changed under the drag)
-            if (i >= 0 && i < _s.Doc.Pieces.Count)
+            foreach (var m in _scaleMembers) // back to whatever the document holds at that index (it may have changed under the drag)
             {
-                var p = _s.Doc.Pieces[i];
-                ScaleLive(i, HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), HostLevelAdapter.ToVec(p.Scale));
+                if (m.Index >= _s.Doc.Pieces.Count) continue;
+                var p = _s.Doc.Pieces[m.Index];
+                ScaleLive(m.Index, HostLevelAdapter.ToVec(p.Pos), HostLevelAdapter.ToQuat(p.Rot), ScaleOf(p));
             }
             Plugin.Log.LogInfo("[Editor] scale drag cancelled");
         }
@@ -2139,10 +2208,11 @@ namespace MapMaker.Editor
             if (_ghost) UObject.Destroy(_ghost);
             _ghost = null;
             _ghostRenderers = Array.Empty<Renderer>();
-            if (string.IsNullOrEmpty(_pieceId) || !_cat.TryGet(_pieceId, out var t) || t?.Prototype == null) return;
+            PieceTemplate t = null;
+            if (_blueprint == null && (string.IsNullOrEmpty(_pieceId) || !_cat.TryGet(_pieceId, out t) || t?.Prototype == null)) return;
             try
             {
-                var go = UObject.Instantiate(t.Prototype); // inactive like the prototype: configure before activating
+                var go = _blueprint != null ? BlueprintGhost() : UObject.Instantiate(t.Prototype); // inactive: configure before activating
                 go.name = "MapMakerGhost";
                 foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true)) mb.enabled = false; // no game logic (tile Start, culling)
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
@@ -2160,6 +2230,58 @@ namespace MapMaker.Editor
                 if (_ghost) UObject.Destroy(_ghost);
                 _ghost = null;
             }
+        }
+
+        // One inactive parent at the blueprint's origin, a prototype clone per piece under it.
+        private GameObject BlueprintGhost()
+        {
+            var root = new GameObject();
+            root.SetActive(false);
+            foreach (var p in _blueprint.Pieces)
+            {
+                if (!_cat.TryGet(p.Piece, out var t) || t?.Info == null || t.Prototype == null) continue;
+                var child = UObject.Instantiate(t.Prototype, root.transform);
+                child.transform.localPosition = HostLevelAdapter.ToVec(p.Pos);
+                child.transform.localRotation = HostLevelAdapter.ToQuat(p.Rot) * t.Info.NativeRotation;
+                child.transform.localScale = Vector3.Scale(ScaleOf(p), t.Info.NativeScale);
+                child.SetActive(true);
+            }
+            return root;
+        }
+
+        private Bounds? BlueprintBounds(Vector3 pos, Quaternion rot)
+        {
+            Bounds? all = null;
+            foreach (var p in _blueprint.Pieces)
+            {
+                var b = PieceBounds(p.Piece, pos + rot * HostLevelAdapter.ToVec(p.Pos), rot * HostLevelAdapter.ToQuat(p.Rot), ScaleOf(p));
+                if (b.HasValue) { if (all.HasValue) { var x = all.Value; x.Encapsulate(b.Value); all = x; } else all = b; }
+            }
+            return all;
+        }
+
+        private void PlaceBlueprint()
+        {
+            if (IsInvalid) { Plugin.Log.LogWarning("[Editor] place refused: below the death plane"); return; }
+            if (_blueprint.Pieces.Any(p => !_cat.TryGet(p.Piece, out _)))
+            {
+                UI.Toast.Show("This blueprint has pieces this game version doesn't have", 4);
+                return;
+            }
+            int before = _s.Doc.Pieces.Count;
+            var cmd = Blueprints.Place(_s.Doc, _blueprint, ToVec3(_outPos), ToQ(_outRot), SurfaceRegistry.IsGameSurfaceName, out var missing);
+            if (cmd != null) _s.Execute(cmd); // one undo step
+            if (missing.Count > 0) UI.Toast.Show($"Placed without a surface: this map has no room for {string.Join(", ", missing)}", 4);
+            AfterAdd(before, $"placed {_pieceId} at {HostLevelAdapter.V(_outPos)}:", select: false);
+        }
+
+        /// <summary>Saves the selected pieces as a blueprint. Returns the name used, or null with nothing selected.</summary>
+        public string SaveBlueprint(string name)
+        {
+            var idx = _s.Selection.Indexes.ToArray();
+            if (idx.Length == 0) return null;
+            ReleaseDriven(); // the live objects at their document poses, for the bounds
+            return BlueprintStore.Save(name, Blueprints.Create(_s.Doc, idx, ToVec3(CentreOf(idx))));
         }
 
         private void SetGhostInvalid(bool invalid)
