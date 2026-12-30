@@ -44,6 +44,9 @@ namespace MapMaker.Editor
                 Plugin.Log.LogWarning($"[Editor] faces: '{pieceId}' failed ({e.Message}); anchor snap uses its box");
                 list = BoxFaces(cat, pieceId, scale);
             }
+            int all = list.Count;
+            list = FaceSnap.JointFaces(list);
+            if (Plugin.DebugSnapLog != null && Plugin.DebugSnapLog.Value) Plugin.Log.LogInfo($"[Editor] faces: '{pieceId}' {list.Count} joint faces of {all}");
             if (Cache.Count > 2048) Cache.Clear();
             Cache[key] = list;
             if (Plugin.DebugSnapLog != null && Plugin.DebugSnapLog.Value) Dump(pieceId, scale, list);

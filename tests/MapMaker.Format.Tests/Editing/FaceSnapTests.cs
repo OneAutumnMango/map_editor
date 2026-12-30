@@ -204,6 +204,48 @@ namespace MapMaker.Format.Tests.Editing
             }
         }
 
+        // ---------------------------------------------------------------- joint faces
+
+        [Fact]
+        public void Joint_faces_keep_all_six_box_faces()
+        {
+            var faces = Faces(BoxMesh(new Vec3(0, 0, 0), new Vec3(2, 1, 4)));
+            Assert.Equal(6, FaceSnap.JointFaces(faces).Count);
+        }
+
+        [Fact]
+        public void Joint_faces_drop_inner_faces()
+        {
+            // A road with one border: the road's top beside the border is not on the piece's bounds.
+            var m = BoxMesh(new Vec3(0, 0, 0), new Vec3(10, 1, 10));
+            var border = BoxMesh(new Vec3(0, 1, 0), new Vec3(10, 2, 1));
+            m.t.AddRange(border.t.ConvertAll(i => i + m.v.Count));
+            m.v.AddRange(border.v);
+            var joint = FaceSnap.JointFaces(Faces(m));
+            Assert.DoesNotContain(joint, f => f.Normal.Y > 0.99f && Math.Abs(f.Centre.Y - 1f) < 1e-3f);
+            Assert.Contains(joint, f => f.Normal.Y > 0.99f && Math.Abs(f.Centre.Y - 2f) < 1e-3f);
+            Assert.Contains(joint, f => f.Normal.X > 0.99f && Math.Abs(f.Centre.X - 10f) < 1e-3f);
+            Assert.Contains(joint, f => f.Normal.X < -0.99f && Math.Abs(f.Centre.X) < 1e-3f);
+        }
+
+        [Fact]
+        public void Joint_faces_drop_angled_faces()
+        {
+            var joint = FaceSnap.JointFaces(Slope());
+            Assert.DoesNotContain(joint, f => Math.Abs(Math.Abs(f.Normal.Y) - 0.707f) < 0.01f);
+            Assert.Contains(joint, f => f.Normal.X > 0.99f);
+            Assert.Contains(joint, f => f.Normal.X < -0.99f);
+        }
+
+        [Fact]
+        public void No_joint_face_falls_back_to_the_largest_eight()
+        {
+            var turn = Quat.AngleAxis(30f, Y) * Quat.AngleAxis(30f, X);
+            var joint = FaceSnap.JointFaces(Faces(BoxMesh(new Vec3(0, 0, 0), new Vec3(2, 1, 4), p => turn * p)));
+            Assert.Equal(6, joint.Count);
+            for (int i = 1; i < joint.Count; i++) Assert.True(joint[i - 1].Area >= joint[i].Area - 1e-4f, "largest first");
+        }
+
         // ---------------------------------------------------------------- faces from ray hits (unreadable meshes)
 
         // An analytic ray cast against oriented boxes (world = rot * local + offset): the nearest entry hit and its normal.

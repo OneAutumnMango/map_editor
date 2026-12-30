@@ -427,6 +427,42 @@ namespace MapMaker.Format.Editing
             return result;
         }
 
+        // ------------------------------------------------------------ joint faces
+
+        public const float JointAngleDeg = 5f, JointPlaneTol = 0.05f;
+        public const int JointFallback = 8;
+
+        /// <summary>
+        /// The faces pieces join by: square to a piece axis (within <see cref="JointAngleDeg"/>) and on the piece's
+        /// bounds on that side (within <see cref="JointPlaneTol"/>). If none qualifies, the <see cref="JointFallback"/>
+        /// largest faces, largest first.
+        /// </summary>
+        public static List<FacePatch> JointFaces(IReadOnlyList<FacePatch> faces)
+        {
+            var result = new List<FacePatch>();
+            if (faces == null) return result;
+            float cosTol = (float)Math.Cos(JointAngleDeg * Math.PI / 180.0);
+            foreach (var f in faces)
+            {
+                var d = default(Vec3);
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    float c = Get(f.Normal, axis);
+                    if (Math.Abs(c) >= cosTol) d = Set(default, axis, Math.Sign(c));
+                }
+                if (d.Equals(default(Vec3))) continue;
+                float bound = float.MinValue;
+                foreach (var other in faces)
+                    foreach (var p in other.Corners) bound = Math.Max(bound, V3.Dot(p, d));
+                if (bound - V3.Dot(f.Centre, d) <= JointPlaneTol) result.Add(f);
+            }
+            if (result.Count > 0) return result;
+            result.AddRange(faces);
+            result.Sort((a, b) => b.Area.CompareTo(a.Area));
+            if (result.Count > JointFallback) result.RemoveRange(JointFallback, result.Count - JointFallback);
+            return result;
+        }
+
         // ------------------------------------------------------------ snapping
 
         /// <summary>
