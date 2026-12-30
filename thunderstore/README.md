@@ -1,5 +1,5 @@
 > **AI Disclosure:** this mod was made with AI. I have personally tested most of it (locally).
-> Online is yet to be tested and is currently a WIP.
+> Online play is working.
 
 # MapMaker
 

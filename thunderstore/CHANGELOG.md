@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0
+
+- Online play is working.
+
 ## 0.9.4
 
 - Validate: every round you finish counts until you leave the test drive, and the fastest time becomes the author time.
