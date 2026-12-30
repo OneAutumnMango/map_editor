@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
 
 - Surfaces: **Magma time** sets how long a car lasts on a magma surface (0.5 to 30 s).
 
