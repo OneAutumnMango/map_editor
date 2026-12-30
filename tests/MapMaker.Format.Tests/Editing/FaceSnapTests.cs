@@ -268,6 +268,32 @@ namespace MapMaker.Format.Tests.Editing
             Assert.Contains(joint, f => f.Normal.X < -0.99f && Math.Abs(f.Centre.X) < 1e-2f);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Long_road_keeps_both_end_caps(bool rays)
+        {
+            // Each cap (10 m²) is under 1% of the top (2000 m²).
+            Vec3 min = new Vec3(-5, 0, 0), max = new Vec3(5, 1, 200);
+            var faces = rays ? FaceSnap.FromRays(min, max, BoxCaster((Quat.Identity, default, min, max))) : Faces(BoxMesh(min, max));
+            var joint = FaceSnap.JointFaces(faces);
+            Assert.Contains(joint, f => f.Normal.Z < -0.99f && Math.Abs(f.Centre.Z) < 1e-2f);
+            Assert.Contains(joint, f => f.Normal.Z > 0.99f && Math.Abs(f.Centre.Z - 200f) < 1e-2f);
+        }
+
+        [Fact]
+        public void Small_faces_inside_the_bounds_are_still_dropped()
+        {
+            // A 0.5 m cube on a 100 x 10 road, lower than the kerb beside it: over MinArea, under 1%, not on the bounds.
+            var m = BoxMesh(new Vec3(0, 0, 0), new Vec3(10, 1, 100));
+            foreach (var extra in new[] { BoxMesh(new Vec3(4, 1, 50), new Vec3(4.5f, 1.5f, 50.5f)), BoxMesh(new Vec3(0, 1, 0), new Vec3(1, 3, 100)) })
+            {
+                m.t.AddRange(extra.t.ConvertAll(i => i + m.v.Count));
+                m.v.AddRange(extra.v);
+            }
+            Assert.DoesNotContain(Faces(m), f => Math.Abs(f.Area - 0.25f) < 1e-3f);
+        }
+
         // ---------------------------------------------------------------- faces from ray hits (unreadable meshes)
 
         // An analytic ray cast against oriented boxes (world = rot * local + offset): the nearest entry hit and its normal.
@@ -622,10 +648,10 @@ namespace MapMaker.Format.Tests.Editing
 
         // ---------------------------------------------------------------- ranked choices and cycling
 
-        private static List<SnapChoice> RankFacing(float maxMove, params FacedPiece[] targets)
+        private static List<SnapChoice> RankFacing(float maxGap, params FacedPiece[] targets)
         {
             var moving = new[] { FaceSnap.FromBox(new Vec3(-1, 0, -1), new Vec3(1, 1, 0)).Find(f => f.Normal.Z > 0.99f) };
-            return FaceSnap.Rank(default, Quat.Identity, moving, targets, FaceSnap.MaxDistance, maxMove, out _);
+            return FaceSnap.Rank(default, Quat.Identity, moving, targets, FaceSnap.MaxDistance, maxGap, out _);
         }
 
         [Fact]
@@ -651,7 +677,33 @@ namespace MapMaker.Format.Tests.Editing
         }
 
         [Fact]
-        public void Rank_drops_moves_beyond_max_move() => Assert.Empty(RankFacing(2f, Facing(0f, 3.0f)));
+        public void Rank_drops_gaps_beyond_max_gap() => Assert.Empty(RankFacing(2f, Facing(0f, 3.0f)));
+
+        [Fact]
+        public void Max_gap_limits_the_gap_at_the_joint_not_how_far_the_pivot_moves()
+        {
+            // The end face is 25 m from the piece's pivot, so turning it 30° swings the pivot over 10 m for a 2 m gap.
+            var end = FaceSnap.FromBox(new Vec3(-1, 0, -1), new Vec3(1, 1, 0)).Find(f => f.Normal.Z > 0.99f);
+            var offset = new Vec3(0, 0, 25);
+            var corners = new List<Vec3>();
+            foreach (var c in end.Corners) corners.Add(c + offset);
+            var moving = new[] { new FacePatch(end.Centre + offset, end.Normal, end.Axis, end.HalfLength, end.HalfWidth, end.Area, corners) };
+            var start = new Vec3(0, 0, -25);
+            var choices = FaceSnap.Rank(start, Quat.Identity, moving, new[] { Facing(30f, 2f) }, FaceSnap.MaxDistance, 10f, out _);
+            var choice = Assert.Single(choices);
+            Assert.True(Math.Abs(choice.Distance - 2f) < 1e-2f && Math.Abs(choice.RotationDeg - 30f) < 0.1f, $"{choice.Distance} m, {choice.RotationDeg}°");
+            Assert.True(V3.Len(choice.Fit.Pos - start) > 10f, $"pivot moves {V3.Len(choice.Fit.Pos - start)} m");
+        }
+
+        [Fact]
+        public void Rank_lists_automatic_choices_first_even_with_a_higher_score()
+        {
+            var choices = RankFacing(float.PositiveInfinity, Facing(70f, 0.1f), Facing(0f, 3.5f));
+            Assert.Equal(2, choices.Count);
+            Assert.Equal(1, choices[0].Fit.Target);
+            Assert.True(choices[0].Auto && !choices[1].Auto);
+            Assert.True(choices[1].Score < choices[0].Score, $"scores {choices[0].Score}, {choices[1].Score}");
+        }
 
         [Fact]
         public void Rank_drops_duplicate_poses() => Assert.Single(RankFacing(float.PositiveInfinity, Facing(0f, 0.4f), Facing(0f, 0.4f)));

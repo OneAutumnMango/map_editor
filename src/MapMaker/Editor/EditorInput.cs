@@ -62,8 +62,8 @@ namespace MapMaker.Editor
         /// <summary>The map's ResetGhosts action (X / R3) fired this frame: restart the replay ghost near the cursor (E7).</summary>
         public bool ResetGhostsPressed => !Blocked && _resetGhostsFrame == Time.frameCount && !Key(Ctrl) // not with Ctrl (shortcut chords)
                                           && !Key(k => k.gKey.isPressed); // G + X steps through joints
-        /// <summary>X this frame: show the next joint of the anchor snap. Not with Ctrl.</summary>
-        public bool NextJointPressed => Key(k => k.xKey.wasPressedThisFrame && !Ctrl(k));
+        /// <summary>X this frame with G held: show the next joint of the anchor snap. Not with Ctrl, nor while only a gamepad holds the snap.</summary>
+        public bool NextJointPressed => Key(k => k.gKey.isPressed && k.xKey.wasPressedThisFrame && !Ctrl(k));
         public Vector2 RotateAxis => Blocked ? Vector2.zero : _rotateAxis;
         public float YawAxis => Blocked ? 0f : _yaw;
         public float PitchAxis => Blocked ? 0f : _pitch;

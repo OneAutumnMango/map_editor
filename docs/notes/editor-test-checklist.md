@@ -60,21 +60,7 @@ Built from the test lists of tasks E1 to E5. None of it can be run without the g
       overshoot, about the piece's middle; the camera does not move. Pressing again mid-turn continues smoothly.
       Shift+R does not drop the piece onto the surface; Alt+R does not show the rotation sphere (Alt alone still
       does, and orbiting works again after Alt+R). Try holding, selected and in Scale, with Grid on and off.
-- [ ] (E8) Anchor snap joins the closest faces: place a 45° slope, bring a second identical slope near its top end and
-      hold G: a yellow slab covers the top end cap and the second slope continues it as one straight, even 45° slope
-      (no step, no kink, no gap). Release G: it stays. Then flat road against flat road (end to end, flush), a
-      small block against a tall one (bottoms line up, not centred), a piece twisted a little (it turns the least that
-      lines the edges up), a scaled piece and a yawed target. Holding G and moving jumps to the best pair of faces
-      (closest lowest corners within about 4 m, or 1.2 x the face diagonal for big faces; among pairs within 0.5 m of the
-      closest, the least turn; sizes and shapes do not matter; never more than 100° of turn): a ghost in the same orientation dropped a
-      few metres past either end of a slope continues it without turning; a reversed ghost turns the least it needs. The log lists each piece's faces once ("faces: '<id>' N planar
-      faces (mesh|rays|box: ...)"); stock pieces should say "rays" (their meshes are unreadable, so their colliders are
-      ray-cast); "box" means no colliders either. While G is held the log notes which piece and face it joins, once
-      per change. With `[Editor] DebugSnapLog = true` it also gives the distance and turn or why nothing
-      snapped, one line per near piece (pairs behind, beyond reach, over the turn cap, ok), and dumps each piece's faces
-      once ("faces of '<id>' ...": centre, normal, half sizes, area); with it off, none of that is logged. A 10 m R004 slope dropped 10 m past another's low end at
-      the same height snaps onto its top face, with a turn (the top face is closer than the low end cap). Report a joint that lands off (name both
-      pieces).
+- [ ] Snap: use `docs/notes/snap-test-checklist.md`.
 - [ ] (E8) Camera re-centre: select a piece far from the screen centre: the camera does not move. Press W (or R,
       Shift, G snap, a scale drag): the camera glides to the piece's centre in about 0.4 s, then follows it; MMB
       orbit turns around the piece's centre. Same for a held ghost. Selecting another piece or undo

@@ -50,7 +50,7 @@ namespace MapMaker.Editor
         // ---- game values (Obstacle.cs) ----
         public const float SurfaceRayUp = 1f;
         public const float DefaultSnapRange = 10f;
-        /// <summary>Metres a snap may move the piece (config [Editor] SnapRange); beyond it the piece doesn't snap.</summary>
+        /// <summary>Metres between the joined ends (anchor snap) or down to the surface (surface snap), config [Editor] SnapRange; beyond it the piece doesn't snap.</summary>
         public static float SnapRange => Plugin.SnapRange != null ? Mathf.Clamp(Plugin.SnapRange.Value, 1f, 100f) : DefaultSnapRange;
         public const int SurfaceMask = 1 << 0; // brief: layer 0
         public const float QuarterTurnSeconds = 0.4f; // ours: the game's 0.75 s BackOut overshoots (user feedback)
@@ -97,6 +97,7 @@ namespace MapMaker.Editor
         // GridStep.TapSeconds the key moves continuously.
         private readonly KeyTap[] _taps = { new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap() };
         private float _anchorHeld;
+        private int _nextJoints; // X presses not applied yet
         // Modifier hold (Ctrl/Shift/G/LT/LB): snaps alone do not commit while it is down; a shortcut chord during it
         // reverts them on release (fix round 1).
         private bool _modDown, _chordUsed, _movedByInput;
@@ -1275,6 +1276,10 @@ namespace MapMaker.Editor
 
             OutputPose(out _outPos, out _outRot, out _angleAdj);
 
+            // X counts from the moment G goes down; AnchorSnap applies it once the joints are ranked.
+            if (_anchorHeld <= 0f || _sphereOn) _nextJoints = 0;
+            else if (_in.NextJointPressed) _nextJoints++;
+
             if (_anchorHeld >= AnchorHoldDelay && !_sphereOn) AnchorSnap();
             else { _anchorLogKey = NoLogKey; _snapDirty = true; }
 
@@ -1318,7 +1323,7 @@ namespace MapMaker.Editor
         // from readable meshes, else ray-cast from the piece's own colliders, else its box). Every face pair in reach is
         // placed (normals turned exactly opposite, the least twist lining the edges up, lowest corners together) and
         // ranked by distance plus a turn cost; the best one turning 45° or less shows, X steps through the others
-        // (SnapCycle). Pairs over the 100° turn cap never snap, nor ones moving the piece more than SnapRange.
+        // (SnapCycle). Pairs over the 100° turn cap never snap, nor ones with a gap over SnapRange.
         // Neighbours come from the document poses; the mesh boxes only pick which pieces are near. The list is rebuilt
         // only when the pose, the piece or the document changed.
         private void AnchorSnap()
@@ -1339,8 +1344,8 @@ namespace MapMaker.Editor
                 _snapRot = _outRot;
                 RankJoints(movingId, movingScale, dbg);
             }
+            for (; _nextJoints > 0; _nextJoints--) _cycle.Next();
             if (_snapTargets.Count == 0) return;
-            if (_in.NextJointPressed) _cycle.Next();
             var shown = _cycle.Current;
 
             // The log key is built from ints only; text is formatted only when it changes.

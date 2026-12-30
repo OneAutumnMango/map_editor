@@ -64,7 +64,7 @@ namespace MapMaker
             PresetPanelX = Config.Bind("Editor", "SurfacePanelX", 0f, "How far the surface editor was dragged sideways.");
             PresetPanelY = Config.Bind("Editor", "SurfacePanelY", 0f, "How far the surface editor was dragged up or down.");
             SnapRange = Config.Bind("Editor", "SnapRange", 10f,
-                new ConfigDescription("Snaps (G anchor snap, Shift surface snap) only join something within this many metres of the piece; farther away the piece doesn't snap.",
+                new ConfigDescription("In metres. Anchor snap (G): the widest gap between the two ends being joined. Surface snap (Shift): how far below the piece the surface may be. Beyond it the piece doesn't snap.",
                     new AcceptableValueRange<float>(1f, 100f)));
             DebugSnapLog = Config.Bind("Editor", "DebugSnapLog", false,
                 "Logs the anchor snap in detail: every piece's faces once, and for each anchor snap (G) outcome why each nearby piece's face pairs were or weren't usable. Off: one line when the joined piece or face changes.");

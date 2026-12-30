@@ -136,7 +136,8 @@ namespace MapMaker.Format.Editing
         /// Planar faces of a triangle mesh (vertices already in the pose frame; triangles wound as Unity, so
         /// cross(b - a, c - a) points out). Triangles sharing a vertex (welded at 1 mm) whose planes agree (normals within
         /// <paramref name="angleTolDeg"/>, offsets within <paramref name="planeTol"/>) merge into one face. Faces smaller
-        /// than <see cref="MinArea"/> m² or <see cref="RelMinArea"/> of the largest face are dropped.
+        /// than <see cref="MinArea"/> m² are dropped, as are those under <see cref="RelMinArea"/> of the largest face unless
+        /// they are on the piece's bounds (<see cref="DropSmall"/>).
         /// </summary>
         public static List<FacePatch> FromMesh(IReadOnlyList<Vec3> vertices, IReadOnlyList<int> triangles, float angleTolDeg = 2f, float planeTol = 0.02f)
         {
@@ -198,7 +199,6 @@ namespace MapMaker.Format.Editing
                 if (!groups.TryGetValue(r, out var g)) groups[r] = g = new List<int>();
                 g.Add(t);
             }
-            float maxArea = 0f;
             var patches = new List<FacePatch>();
             foreach (var g in groups.Values)
             {
@@ -223,11 +223,8 @@ namespace MapMaker.Format.Editing
                 var corners = new List<Vec3>();
                 foreach (int id in ids) corners.Add(wpos[id]);
                 patches.Add(Make(centre, V3.Norm(nsum), A, corners));
-                maxArea = Math.Max(maxArea, A);
             }
-            float min = Math.Max(MinArea, RelMinArea * maxArea);
-            foreach (var p in patches) if (p.Area >= min) result.Add(p);
-            return result;
+            return DropSmall(patches);
         }
 
         /// <summary>The six faces of a pose-frame box (fallback for pieces without a usable mesh).</summary>
@@ -300,7 +297,7 @@ namespace MapMaker.Format.Editing
         /// normals agree within <paramref name="angleTolDeg"/> and whose planes agree within <paramref name="planeTol"/>
         /// form one face. Each face is the smallest rectangle (edges along the box axes or square to them in the face
         /// plane) around its hits, and each side of it is found exactly by bisecting rays between the outermost hit and
-        /// the next ray out. Faces under <see cref="MinArea"/> m² or <see cref="RelMinArea"/> of the largest are dropped.
+        /// the next ray out. Small faces are dropped (<see cref="DropSmall"/>).
         /// </summary>
         public static List<FacePatch> FromRays(Vec3 min, Vec3 max, SurfaceCast cast, int grid = 24, float angleTolDeg = 3f, float planeTol = 0.02f)
         {
@@ -345,7 +342,6 @@ namespace MapMaker.Format.Editing
             }
 
             var patches = new List<FacePatch>();
-            float maxArea = 0f;
             // Face edges run where face planes meet: the candidate edge directions of a face are its normal crossed
             // with the other faces' normals (and the box axes in its plane).
             var normals = new List<Vec3>();
@@ -447,11 +443,8 @@ namespace MapMaker.Format.Editing
                     centre - V3.Mul(axisDir, hl) + V3.Mul(crossDir, hw), centre - V3.Mul(axisDir, hl) - V3.Mul(crossDir, hw),
                 };
                 patches.Add(new FacePatch(centre, n, axisDir, hl, hw, area, corners, cl.hits.ConvertAll(h => h.P)));
-                maxArea = Math.Max(maxArea, area);
             }
-            float minArea = Math.Max(MinArea, RelMinArea * maxArea);
-            foreach (var p in patches) if (p.Area >= minArea) result.Add(p);
-            return result;
+            return DropSmall(patches);
         }
 
         // ------------------------------------------------------------ joint faces
@@ -468,8 +461,31 @@ namespace MapMaker.Format.Editing
         {
             var result = new List<FacePatch>();
             if (faces == null) return result;
-            float cosTol = (float)Math.Cos(JointAngleDeg * Math.PI / 180.0);
-            // The piece's bounds towards +x, +y, +z, -x, -y, -z.
+            var bounds = PieceBounds(faces);
+            foreach (var f in faces) if (OnBounds(f, bounds)) result.Add(f);
+            if (result.Count > 0) return result;
+            result.AddRange(faces);
+            result.Sort((a, b) => b.Area.CompareTo(a.Area));
+            if (result.Count > JointFallback) result.RemoveRange(JointFallback, result.Count - JointFallback);
+            return result;
+        }
+
+        /// <summary>
+        /// Without the faces under <see cref="MinArea"/> m², and without those under <see cref="RelMinArea"/> of the
+        /// largest unless they are square to an axis and on the bounds: a long road's end cap is far smaller than its top.
+        /// </summary>
+        private static List<FacePatch> DropSmall(List<FacePatch> faces)
+        {
+            var kept = faces.FindAll(f => f.Area >= MinArea);
+            float maxArea = 0f;
+            foreach (var f in kept) maxArea = Math.Max(maxArea, f.Area);
+            var bounds = PieceBounds(kept);
+            return kept.FindAll(f => f.Area >= RelMinArea * maxArea || OnBounds(f, bounds));
+        }
+
+        // The faces' bounds towards +x, +y, +z, -x, -y, -z.
+        private static float[] PieceBounds(IReadOnlyList<FacePatch> faces)
+        {
             var bounds = new float[6];
             for (int k = 0; k < 6; k++) bounds[k] = float.MinValue;
             foreach (var f in faces)
@@ -479,19 +495,21 @@ namespace MapMaker.Format.Editing
                         bounds[axis] = Math.Max(bounds[axis], Get(p, axis));
                         bounds[axis + 3] = Math.Max(bounds[axis + 3], -Get(p, axis));
                     }
-            foreach (var f in faces)
-                for (int axis = 0; axis < 3; axis++)
-                {
-                    float c = Get(f.Normal, axis);
-                    if (Math.Abs(c) < cosTol) continue;
-                    float at = Math.Sign(c) * Get(f.Centre, axis);
-                    if (bounds[c > 0 ? axis : axis + 3] - at <= JointPlaneTol) result.Add(f);
-                }
-            if (result.Count > 0) return result;
-            result.AddRange(faces);
-            result.Sort((a, b) => b.Area.CompareTo(a.Area));
-            if (result.Count > JointFallback) result.RemoveRange(JointFallback, result.Count - JointFallback);
-            return result;
+            return bounds;
+        }
+
+        // Square to an axis (JointAngleDeg) and on the bounds on that side (JointPlaneTol).
+        private static bool OnBounds(FacePatch f, float[] bounds)
+        {
+            float cosTol = (float)Math.Cos(JointAngleDeg * Math.PI / 180.0);
+            for (int axis = 0; axis < 3; axis++)
+            {
+                float c = Get(f.Normal, axis);
+                if (Math.Abs(c) < cosTol) continue;
+                float at = Math.Sign(c) * Get(f.Centre, axis);
+                if (bounds[c > 0 ? axis : axis + 3] - at <= JointPlaneTol) return true;
+            }
+            return false;
         }
 
         // ------------------------------------------------------------ snapping
@@ -554,10 +572,10 @@ namespace MapMaker.Format.Editing
         /// <summary>
         /// Every way to join, best first: the automatic choices (turning <see cref="AutoTurn"/> or less) by score, then
         /// the rest by score. Score is the lowest-corner distance plus <see cref="TurnCost"/> per <see cref="AutoTurn"/>
-        /// of turn. Choices moving the piece more than <paramref name="maxMove"/> are left out, as are repeats of a pose
+        /// of turn. Choices whose distance is over <paramref name="maxGap"/> are left out, as are repeats of a pose
         /// (within 0.01 m and 1°); at most <see cref="MaxChoices"/>.
         /// </summary>
-        public static List<SnapChoice> Rank(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, float maxMove, out JoinInfo info)
+        public static List<SnapChoice> Rank(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, float maxGap, out JoinInfo info)
         {
             info = new JoinInfo { Nearest = float.PositiveInfinity, Targets = new TargetStats[targets?.Count ?? 0] };
             var result = new List<SnapChoice>();
@@ -588,8 +606,8 @@ namespace MapMaker.Format.Editing
                         var c = Place(pos, rot, mf, t, tf, lt);
                         if (c.RotationDeg > MaxRotation) { st.OverCap++; continue; }
                         st.Ok++;
+                        if (d > maxGap) continue;
                         var f = c.Fit;
-                        if (V3.Len(f.Pos - pos) > maxMove) continue;
                         found.Add(new SnapChoice(new AnchorFit(f.Pos, f.Rot, ti, f.FaceCentre, f.FaceNormal, f.FaceU, f.FaceV, d),
                             d, c.RotationDeg, d + TurnCost * c.RotationDeg / AutoTurn, c.RotationDeg <= AutoTurn + TieRotation));
                     }

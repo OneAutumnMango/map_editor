@@ -33,13 +33,7 @@ Watch `BepInEx/LogOutput.log` for `[Editor]` lines.
 
 ## Closest-face snap (G)
 
-- [ ] G joins the closest pair of faces. Among pairs about equally close (within 0.5 m), it takes the one that turns
-      the piece least. A size or shape difference does not change which face wins.
-- [ ] It never turns a piece more than 100 degrees, and snaps nothing out of range.
-- [ ] **Judge this one.** Place an R004 slope (10 m long), yawed 90 degrees. Hold the same piece, same rotation, 10 m
-      further along the slope axis past its low end, at the same height, and hold G. It now stands on the target's
-      top face, turning about 63 degrees, because that face is about 1 m closer than the low end cap. Before, the two
-      end caps met with no turn. Try it 1 m higher too. Which do you want?
+- [ ] Snap: use `docs/notes/snap-test-checklist.md`.
 
 ## Rotation
 
@@ -75,4 +69,3 @@ Watch `BepInEx/LogOutput.log` for `[Editor]` lines.
 - [ ] While typing in a text field, 0, 1, 2, 3 and Esc do nothing to the cursor.
 - [ ] Esc, or a click in the world, that ends a text field edit does only that: nothing is dropped, deselected or
       placed. The keys work again right after.
-- [ ] G between two road ends where another face is nearer joins the nearer face. Say if that is wrong in practice.

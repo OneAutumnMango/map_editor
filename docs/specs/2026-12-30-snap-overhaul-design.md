@@ -23,6 +23,9 @@ A face is a joint face when both hold, in the piece's pose frame:
 This keeps the ends of straights, curves and slopes, the outer sides of walls and borders, and flat tops and
 bottoms that reach the bounds. It drops curved-surface facets (a small facet tangent to the bounds may survive).
 
+Faces under 1% of the largest face are ignored, except those that meet both conditions, so long roads and large curves
+keep their end caps. Faces under 0.02 m² are always ignored.
+
 A piece with no joint face falls back to its 8 largest faces.
 
 The filter is a pure function in `FaceSnap`, applied to both the moving piece and the targets. `FaceProbe` caches the
@@ -30,7 +33,9 @@ filtered list. It works on the output of all three sources (mesh, rays, box).
 
 ### 2. Ranking
 
-Reach, `FrontMargin`, lowest-corner anchoring and `SnapRange` are unchanged.
+Reach, `FrontMargin` and lowest-corner anchoring are unchanged. For G snap, `SnapRange` limits the gap between the
+joined ends (the distance between their lowest corners), not how far the piece's pivot moves: turning a large curve
+swings its pivot far even when the ends nearly touch. Surface snap uses `SnapRange` as before.
 
 - Each pair that survives them scores `distance + 2 m * (turn / 45°)`. Lowest score wins. So a joint needing less turn
   is preferred, but a far one does not beat a near one for a few degrees.
@@ -40,8 +45,8 @@ Reach, `FrontMargin`, lowest-corner anchoring and `SnapRange` are unchanged.
 ### 3. Cycle key
 
 - `FaceSnap` returns a ranked list instead of one fit: the automatic choices by score, then the pairs turning
-  45-100° by score. Poses within 0.01 m and 1° of an earlier entry are dropped. At most 16 entries. Entries beyond
-  `SnapRange` are dropped.
+  45-100° by score. Poses within 0.01 m and 1° of an earlier entry are dropped. At most 16 entries. Entries whose
+  gap is over `SnapRange` are dropped.
 - While G is held, **X** steps to the next entry and wraps. The face preview follows. Releasing G keeps the shown
   pose, as today.
 - With no automatic choice but some 45-100° entries, nothing is shown until X is pressed.

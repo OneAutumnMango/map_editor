@@ -2,7 +2,7 @@
 
 Run in game with `DebugSnapLog = true`.
 
-- Straight, curve (R20, R30), S-bend, slope, banked curve, bank transition, junction, tunnel bend, standalone border: every road end is reachable with G + X.
+- Straight, curve (R20, R30), S-bend, slope, banked curve, bank transition, junction, tunnel bend, standalone border: the near end, facing the held piece, is reachable with G + X. A curve's far end is out of reach: to use the held curve's other end, turn it with R first (before holding G).
 - Curve to curve and wall to wall join flush; a mirrored (H/J/K) and a stretched piece too.
 - A joint needing 90°: nothing until X; releasing G without X moves nothing.
 - Ctrl+Z while holding G: one undo, no snap; preview follows the change.
