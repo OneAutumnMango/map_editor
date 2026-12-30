@@ -42,7 +42,7 @@ namespace MapMaker.Editor
     /// <item><b>MarkerStart / MarkerFinish / MarkerPodium</b> (holding a marker): the cursor drives that marker's gizmo; a press of place commits <see cref="SetMarkers"/>.</item>
     /// </list>
     /// R / Shift+R / Alt+R: 90° yaw / pitch / roll. H / J / K: mirror X / Y / Z (the held piece, one selected piece in
-    /// its local axes, or several across a world plane through their centre). G (hold): anchor snap, X: its next joint. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+R (repeat step) / Ctrl+Z / Ctrl+Y go through the session. P: eyedropper.
+    /// its local axes, or several across a world plane through their centre). G (hold): anchor snap, X: its next joint, V: without turning. Delete / Ctrl+C / Ctrl+V / Ctrl+D / Ctrl+R (repeat step) / Ctrl+Z / Ctrl+Y go through the session. P: eyedropper.
     /// The editor <see cref="EditorController.Target"/> (what the camera orbits) follows the shown position.
     /// </summary>
     public sealed class PlacementCursor
@@ -98,6 +98,7 @@ namespace MapMaker.Editor
         private readonly KeyTap[] _taps = { new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap(), new KeyTap() };
         private float _anchorHeld;
         private int _nextJoints; // X presses not applied yet
+        private bool _noTurn; // V was used during this G hold: snap without turning until G is released
         // Modifier hold (Ctrl/Shift/G/LT/LB): snaps alone do not commit while it is down; a shortcut chord during it
         // reverts them on release (fix round 1).
         private bool _modDown, _chordUsed, _movedByInput;
@@ -1280,6 +1281,14 @@ namespace MapMaker.Editor
             if (_anchorHeld <= 0f || _sphereOn) _nextJoints = 0;
             else if (_in.NextJointPressed) _nextJoints++;
 
+            // Latched until G is released, so letting go of V first doesn't bring the turned pose back.
+            if (_anchorHeld <= 0f) _noTurn = false;
+            else if (!_noTurn && _in.NoTurnHeld)
+            {
+                _noTurn = _snapDirty = true;
+                _anchorLogKey = NoLogKey;
+            }
+
             if (_anchorHeld >= AnchorHoldDelay && !_sphereOn) AnchorSnap();
             else { _anchorLogKey = NoLogKey; _snapDirty = true; }
 
@@ -1420,7 +1429,7 @@ namespace MapMaker.Editor
                 if (_anchorLogKey != NoneKey) { _anchorLogKey = NoneKey; if (dbg) Plugin.Log.LogInfo($"[Editor] anchor snap: no pieces near '{movingId}'"); }
                 return;
             }
-            _cycle.Reset(FaceSnap.Rank(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, SnapRange, out _snapInfo));
+            _cycle.Reset(FaceSnap.Rank(ToVec3(_outPos), ToQ(_outRot), movingFaces, targets, FaceSnap.MaxDistance, SnapRange, out _snapInfo, turn: !_noTurn));
         }
 
         private readonly List<FacedPiece> _snapTargets = new List<FacedPiece>();
@@ -1455,6 +1464,7 @@ namespace MapMaker.Editor
                 if (dbg) sb.Append($" ({c.Fit.Target + 1}/{_snapTargets.Count} near): choice {_cycle.Index + 1}/{_cycle.Choices.Count}, distance {c.Distance:0.0} m, turn {c.RotationDeg:0}°");
             }
             else if (_cycle.Choices.Count > 0) sb.Append($"only joints needing over {FaceSnap.AutoTurn:0}° (press X)");
+            else if (_noTurn && (ok || overCap)) sb.Append($"no joint within the {SnapRange:0.#} m snap range lines up without turning");
             else if (ok) sb.Append($"joints are beyond the {SnapRange:0.#} m snap range"); // usable, but Rank left them all out
             else if (!dbg) sb.Append($"nothing to join for '{movingId}'");
             else sb.Append(overCap ? $"no aligned face pair (all in reach need more than {FaceSnap.MaxRotation:0}° of turn)"

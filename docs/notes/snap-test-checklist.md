@@ -8,4 +8,5 @@ Run in game with `DebugSnapLog = true`.
 - Ctrl+Z while holding G: one undo, no snap; preview follows the change.
 - X while holding G does not restart the replay; X alone does.
 - LT still snaps.
+- G + V: a slightly turned piece moves to the joint and keeps its rotation; releasing V first, then G, keeps the unturned pose. Ctrl+V still pastes.
 - Hold G beside large curves and move: frame rate holds. Note any hitch on the first G near a new piece type.

@@ -222,6 +222,7 @@ namespace MapMaker.Editor.UI
             Fixed("All", K(kb?.ctrlKey, "Ctrl"), K(kb?.aKey, "A"));
             Fixed("Snap", K(kb?.gKey, "G"));
             Fixed("Next joint", K(kb?.gKey, "G"), K(kb?.xKey, "X"));
+            Fixed("No turn", K(kb?.gKey, "G"), K(kb?.vKey, "V"));
             Fixed("Grid", K(kb?.nKey, "N"));
             Fixed("Mirror", K(kb?.hKey, "H"), K(kb?.jKey, "J"), K(kb?.kKey, "K"));
             Fixed("Orbit", K(mouse?.middleButton, "MMB"));

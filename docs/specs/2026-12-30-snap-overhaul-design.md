@@ -61,6 +61,13 @@ swings its pivot far even when the ends nearly touch. Surface snap uses `SnapRan
 The list is rebuilt only when the held pose, piece, scale or document changes, or G is pressed. Otherwise the
 current entry is reused each frame. The filter cuts the pair count, so moving with G held is cheap too.
 
+### 5. Snap without turning
+
+Holding **V** with G moves the piece without rotating it: position is the target face's lowest corner minus the moving
+face's lowest corner under the current rotation. Only pairs whose would-be turn is 45° or less are listed, all
+automatic; the would-be turn still counts in the score, so better-aligned faces win. Once V is used, the mode lasts
+until G is released, so releasing V first doesn't commit a turned pose. Ctrl+V is unaffected. Keyboard only.
+
 ### Errors and logging
 
 No new failure paths. The existing `[Editor] anchor snap` lines stay; `DebugSnapLog` also prints the joint-face count

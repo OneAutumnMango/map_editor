@@ -574,8 +574,10 @@ namespace MapMaker.Format.Editing
         /// the rest by score. Score is the lowest-corner distance plus <see cref="TurnCost"/> per <see cref="AutoTurn"/>
         /// of turn. Choices whose distance is over <paramref name="maxGap"/> are left out, as are repeats of a pose
         /// (within 0.01 m and 1°); at most <see cref="MaxChoices"/>.
+        /// With <paramref name="turn"/> false the piece keeps <paramref name="rot"/> and only moves: just the pairs that
+        /// would turn it <see cref="AutoTurn"/> or less are listed (their would-be turn still counts in the score).
         /// </summary>
-        public static List<SnapChoice> Rank(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, float maxGap, out JoinInfo info)
+        public static List<SnapChoice> Rank(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, float maxGap, out JoinInfo info, bool turn = true)
         {
             info = new JoinInfo { Nearest = float.PositiveInfinity, Targets = new TargetStats[targets?.Count ?? 0] };
             var result = new List<SnapChoice>();
@@ -603,13 +605,15 @@ namespace MapMaker.Format.Editing
                         float d = V3.Len(LowestCorner(mf, pos, rot, side) - lt);
                         st.Nearest = Math.Min(st.Nearest, d);
                         if (d > Reach(mf, tf, maxDistance)) { st.Beyond++; continue; }
-                        var c = Place(pos, rot, mf, t, tf, lt);
+                        var c = Place(pos, rot, mf, t, tf, lt, turn);
                         if (c.RotationDeg > MaxRotation) { st.OverCap++; continue; }
                         st.Ok++;
                         if (d > maxGap) continue;
+                        bool auto = c.RotationDeg <= AutoTurn + TieRotation;
+                        if (!turn && !auto) continue;
                         var f = c.Fit;
                         found.Add(new SnapChoice(new AnchorFit(f.Pos, f.Rot, ti, f.FaceCentre, f.FaceNormal, f.FaceU, f.FaceV, d),
-                            d, c.RotationDeg, d + TurnCost * c.RotationDeg / AutoTurn, c.RotationDeg <= AutoTurn + TieRotation));
+                            d, turn ? c.RotationDeg : 0f, d + TurnCost * c.RotationDeg / AutoTurn, auto));
                     }
                 }
                 info.Targets[ti] = st;
@@ -645,8 +649,9 @@ namespace MapMaker.Format.Editing
         }
 
         // The pose putting moving face mf flat against target face tf (normals opposite, the twist about the normal that
-        // turns the piece least from its current pose while lining the edges up), lowest corners together.
-        private static Candidate Place(Vec3 pos, Quat rot, FacePatch mf, FacedPiece target, FacePatch tf, Vec3 lt)
+        // turns the piece least from its current pose while lining the edges up), lowest corners together. With turn false the
+        // piece keeps rot and only moves; RotationDeg is still the turn it would have needed.
+        private static Candidate Place(Vec3 pos, Quat rot, FacePatch mf, FacedPiece target, FacePatch tf, Vec3 lt, bool turn)
         {
             var Nt = V3.Norm(target.Rot * tf.Normal);
             var At = V3.Norm(target.Rot * tf.Axis);
@@ -665,6 +670,7 @@ namespace MapMaker.Format.Editing
                 float ang = Quat.Angle(rot, q);
                 if (ang < bestAngle - 1e-3f) { bestAngle = ang; newRot = q; }
             }
+            if (!turn) newRot = rot;
             // The moving face's lowest corner after the turn, on the same side as the target's.
             var lm = LowestCorner(mf, default, newRot, SideOf(Nt, At));
             var across = V3.Cross(Nt, At);

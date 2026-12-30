@@ -52,6 +52,8 @@ namespace MapMaker.Editor
         /// EnableAnchorSnap action from a gamepad (its keyboard binding, Ctrl, is ignored: see Attach).
         /// </summary>
         public bool AnchorSnapHeld => !Blocked && (_anchorSnap || Key(k => k.gKey.isPressed && !Ctrl(k)));
+        /// <summary>V held with G: the anchor snap moves the piece without turning it. Not with Ctrl (Ctrl+V pastes).</summary>
+        public bool NoTurnHeld => Key(k => k.gKey.isPressed && k.vKey.isPressed && !Ctrl(k));
         public bool QuarterTurnPressed => !Blocked && _quarterFrame == Time.frameCount && !Key(Ctrl); // Ctrl+R repeats, not turns
         /// <summary>EnableRotation held (RMB / Alt / RT), unless <see cref="SuppressRotateHold"/> was called during this hold.</summary>
         public bool RotateHeld => !Blocked && _rotate && !_rotateSuppressed;

@@ -721,6 +721,39 @@ namespace MapMaker.Format.Tests.Editing
         }
 
         [Fact]
+        public void Without_turning_the_rotation_is_kept_and_the_corners_meet()
+        {
+            var moving = FaceSnap.FromBox(new Vec3(-1, 0, -1), new Vec3(1, 1, 0)).Find(f => f.Normal.Z > 0.99f);
+            var target = Facing(0f, 1f);
+            var rot = Quat.AngleAxis(12f, Y);
+            var choice = Assert.Single(FaceSnap.Rank(default, rot, new[] { moving }, new[] { target }, FaceSnap.MaxDistance, 10f, out _, turn: false));
+            Assert.Equal(rot, choice.Fit.Rot);
+            Assert.True(choice.Auto);
+            Assert.Equal(0f, choice.RotationDeg);
+            Assert.True(Math.Abs(choice.Score - (choice.Distance + FaceSnap.TurnCost * 12f / FaceSnap.AutoTurn)) < 0.01f, $"score {choice.Score}");
+            var face = target.Faces[0];
+            var side = FaceSnap.SideOf(target.Rot * face.Normal, target.Rot * face.Axis);
+            Near(FaceSnap.LowestCorner(face, target.Pos, target.Rot, side), FaceSnap.LowestCorner(moving, choice.Fit.Pos, rot, side));
+        }
+
+        [Fact]
+        public void Without_turning_a_joint_needing_70_degrees_is_not_listed()
+        {
+            var moving = new[] { FaceSnap.FromBox(new Vec3(-1, 0, -1), new Vec3(1, 1, 0)).Find(f => f.Normal.Z > 0.99f) };
+            var targets = new[] { Facing(70f, 0.1f) };
+            Assert.Single(FaceSnap.Rank(default, Quat.Identity, moving, targets, FaceSnap.MaxDistance, 10f, out _));
+            Assert.Empty(FaceSnap.Rank(default, Quat.Identity, moving, targets, FaceSnap.MaxDistance, 10f, out _, turn: false));
+        }
+
+        [Fact]
+        public void Without_turning_an_aligned_face_beats_an_equally_near_misaligned_one()
+        {
+            var moving = new[] { FaceSnap.FromBox(new Vec3(-1, 0, -1), new Vec3(1, 1, 0)).Find(f => f.Normal.Z > 0.99f) };
+            var choices = FaceSnap.Rank(default, Quat.Identity, moving, new[] { Facing(30f, 1f), Facing(0f, 1f) }, FaceSnap.MaxDistance, 10f, out _, turn: false);
+            Assert.Equal(1, choices[0].Fit.Target);
+        }
+
+        [Fact]
         public void Cycle_starts_on_the_automatic_choice_and_wraps()
         {
             var cycle = new SnapCycle();
