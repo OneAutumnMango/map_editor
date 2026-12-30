@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Snap (G) joins only the ends and outer sides of pieces, and prefers joints that don't turn the piece. It no longer turns a piece more than 45° on its own.
+- Press X while holding G to step through the other joints.
+- Snap is much faster with large pieces.
+
 ## 1.2.1
 
 - Surfaces: **Magma time** sets how long a car lasts on a magma surface (0.5 to 30 s).

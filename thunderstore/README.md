@@ -45,6 +45,7 @@ The placement keys are the game's own obstacle placement bindings, so rebinds ap
 | Cycle speed (slow, standard, fast) | F | X |
 | Snap to the surface below (hold) | Shift | LB |
 | Anchor snap to a neighbouring piece (hold) | G | LT |
+| Next snap joint (while holding G) | X | |
 | Quarter turn (90° yaw) | R | B |
 | 90° pitch / 90° roll (tilt) | Shift+R / Alt+R | - |
 | Rotation sphere (hold): the camera locks and a sphere appears around the piece | RMB or Alt | RT |
