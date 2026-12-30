@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace MapMaker.Format.Editing
 {
@@ -64,6 +65,26 @@ namespace MapMaker.Format.Editing
         public override string ToString() => $"{Pairs} pairs: {Behind} behind, {Beyond} beyond reach, {OverCap} over {FaceSnap.MaxRotation:0}° turn, {Ok} ok; closest corners {(float.IsPositiveInfinity(Nearest) ? "-" : Nearest.ToString("0.00"))} m";
     }
 
+    /// <summary>One ranked way to join (<see cref="FaceSnap.Rank"/>).</summary>
+    public readonly struct SnapChoice
+    {
+        public AnchorFit Fit { get; }
+        public float Distance { get; }
+        public float RotationDeg { get; }
+        public float Score { get; }
+        /// <summary>Turns little enough to snap without being asked for.</summary>
+        public bool Auto { get; }
+
+        public SnapChoice(AnchorFit fit, float distance, float rotationDeg, float score, bool auto)
+        {
+            Fit = fit;
+            Distance = distance;
+            RotationDeg = rotationDeg;
+            Score = score;
+            Auto = auto;
+        }
+    }
+
     /// <summary>A placed piece and its faces (pose frame).</summary>
     public readonly struct FacedPiece
     {
@@ -86,16 +107,19 @@ namespace MapMaker.Format.Editing
     /// pair (moving face, target face in front of which the moving face lies) within reach of the anchors is placed:
     /// the moving piece turns so the normals are exactly opposite, twists about the normal to line the dominant edges
     /// up (parallel either way; any 90° for square faces) choosing the twist that turns it least overall, and moves so
-    /// the anchors coincide. The closest pair wins (anchor distance); among pairs within <see cref="TieDistance"/> of
-    /// the closest, the smallest turn, then the distance. Pairs turning more than <see cref="MaxRotation"/> never snap;
-    /// reach grows with the faces (<see cref="Reach"/>).
+    /// the anchors coincide. Pairs are ranked by anchor distance plus <see cref="TurnCost"/> per <see cref="AutoTurn"/>
+    /// of turn; those turning more than <see cref="AutoTurn"/> are never chosen automatically, and those turning more
+    /// than <see cref="MaxRotation"/> never snap; reach grows with the faces (<see cref="Reach"/>).
     /// </summary>
     public static class FaceSnap
     {
         public const float MaxDistance = 4f;
-        /// <summary>Pairs within this much of the closest count as equally close; the smallest turn among them wins.</summary>
-        public const float TieDistance = 0.5f;
-        /// <summary>Turns within this many degrees are the same turn (float noise), so the distance decides.</summary>
+        /// <summary>The most an automatic choice turns the piece.</summary>
+        public const float AutoTurn = 45f;
+        /// <summary>Metres a turn of <see cref="AutoTurn"/> counts as when ranking.</summary>
+        public const float TurnCost = 2f;
+        public const int MaxChoices = 16;
+        /// <summary>Float noise allowed over <see cref="AutoTurn"/>.</summary>
         private const float TieRotation = 0.5f;
         /// <summary>The moving face must not sit deeper than this behind the target face's plane (no snapping through a piece).</summary>
         public const float FrontMargin = 0.25f;
@@ -496,9 +520,8 @@ namespace MapMaker.Format.Editing
 
         /// <summary>
         /// The pose joining the moving piece (at <paramref name="pos"/>, <paramref name="rot"/>, faces in its pose frame)
-        /// to the target face whose lowest corner is closest to one of its faces' lowest corners (facing faces only,
-        /// within <paramref name="maxDistance"/>; the smallest turn among those within <see cref="TieDistance"/> of the
-        /// closest). The fit's face is the matched target face (centre, normal, half
+        /// to a target face, lowest corners together: the best automatic choice of <see cref="Rank"/> (facing faces
+        /// only, within <paramref name="maxDistance"/>). The fit's face is the matched target face (centre, normal, half
         /// extents along its axis and across) for the preview. Null when no pair qualifies.
         /// </summary>
         public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance = MaxDistance) =>
@@ -511,10 +534,28 @@ namespace MapMaker.Format.Editing
         /// </summary>
         public static AnchorFit? Join(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, out JoinInfo info)
         {
+            foreach (var c in Rank(pos, rot, moving, targets, maxDistance, float.PositiveInfinity, out info))
+                if (c.Auto)
+                {
+                    info.Distance = c.Distance;
+                    info.RotationDeg = c.RotationDeg;
+                    return c.Fit;
+                }
+            return null;
+        }
+
+        /// <summary>
+        /// Every way to join, best first: the automatic choices (turning <see cref="AutoTurn"/> or less) by score, then
+        /// the rest by score. Score is the lowest-corner distance plus <see cref="TurnCost"/> per <see cref="AutoTurn"/>
+        /// of turn. Choices moving the piece more than <paramref name="maxMove"/> are left out, as are repeats of a pose
+        /// (within 0.01 m and 1°); at most <see cref="MaxChoices"/>.
+        /// </summary>
+        public static List<SnapChoice> Rank(Vec3 pos, Quat rot, IReadOnlyList<FacePatch> moving, IReadOnlyList<FacedPiece> targets, float maxDistance, float maxMove, out JoinInfo info)
+        {
             info = new JoinInfo { Nearest = float.PositiveInfinity, Targets = new TargetStats[targets?.Count ?? 0] };
-            if (moving == null || moving.Count == 0 || targets == null) return null;
-            var found = new List<Candidate>();
-            float dMin = float.PositiveInfinity;
+            var result = new List<SnapChoice>();
+            if (moving == null || moving.Count == 0 || targets == null) return result;
+            var found = new List<SnapChoice>();
             var mC = new Vec3[moving.Count];
             for (int i = 0; i < moving.Count; i++) mC[i] = pos + rot * moving[i].Centre;
             for (int ti = 0; ti < targets.Count; ti++)
@@ -540,28 +581,23 @@ namespace MapMaker.Format.Editing
                         var c = Place(pos, rot, mf, t, tf, lt);
                         if (c.RotationDeg > MaxRotation) { st.OverCap++; continue; }
                         st.Ok++;
-                        c.Target = ti;
-                        c.Distance = d;
-                        found.Add(c);
-                        dMin = Math.Min(dMin, d);
+                        var f = c.Fit;
+                        if (V3.Len(f.Pos - pos) > maxMove) continue;
+                        found.Add(new SnapChoice(new AnchorFit(f.Pos, f.Rot, ti, f.FaceCentre, f.FaceNormal, f.FaceU, f.FaceV, d),
+                            d, c.RotationDeg, d + TurnCost * c.RotationDeg / AutoTurn, c.RotationDeg <= AutoTurn + TieRotation));
                     }
                 }
                 info.Targets[ti] = st;
                 info.Pairs += st.Pairs;
                 info.Nearest = Math.Min(info.Nearest, st.Nearest);
             }
-            if (found.Count == 0) return null;
-            float turn = float.PositiveInfinity;
-            foreach (var c in found)
-                if (c.Distance <= dMin + TieDistance) turn = Math.Min(turn, c.RotationDeg);
-            var best = new Candidate { Distance = float.PositiveInfinity };
-            foreach (var c in found)
-                if (c.Distance <= dMin + TieDistance && c.RotationDeg <= turn + TieRotation && c.Distance < best.Distance)
-                    best = c;
-            info.Distance = best.Distance;
-            info.RotationDeg = best.RotationDeg;
-            var f = best.Fit;
-            return new AnchorFit(f.Pos, f.Rot, best.Target, f.FaceCentre, f.FaceNormal, f.FaceU, f.FaceV, best.Distance);
+            foreach (var c in found.OrderByDescending(c => c.Auto).ThenBy(c => c.Score))
+            {
+                if (result.Exists(o => V3.Len(o.Fit.Pos - c.Fit.Pos) <= 0.01f && Quat.Angle(o.Fit.Rot, c.Fit.Rot) <= 1f)) continue;
+                result.Add(c);
+                if (result.Count == MaxChoices) break;
+            }
+            return result;
         }
 
         /// <summary>How far apart two faces' lowest corners may be: <paramref name="minReach"/>, or 1.2 × the larger face's diagonal for big faces.</summary>
@@ -580,8 +616,7 @@ namespace MapMaker.Format.Editing
         private struct Candidate
         {
             public AnchorFit Fit;
-            public int Target;
-            public float Distance, RotationDeg;
+            public float RotationDeg;
         }
 
         // The pose putting moving face mf flat against target face tf (normals opposite, the twist about the normal that

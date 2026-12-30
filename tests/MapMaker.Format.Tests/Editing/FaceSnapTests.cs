@@ -130,12 +130,12 @@ namespace MapMaker.Format.Tests.Editing
         {
             var mesh = Faces(BoxMesh(new Vec3(0, 0, 0), new Vec3(2, 1, 4)));
             var target = new FacedPiece(default, Quat.Identity, mesh);
-            // Twisted 70° about the face normal: back to square (-70°), not over to 180° (+110°).
-            var fit = JoinOne(new Vec3(0.2f, 0.1f, 4.3f), Quat.AngleAxis(70f, Z), mesh, target);
+            // Twisted 30° about the face normal: back to square (-30°), not over to 180° (+150°).
+            var fit = JoinOne(new Vec3(0.2f, 0.1f, 4.3f), Quat.AngleAxis(30f, Z), mesh, target);
             Assert.True(Quat.Angle(Quat.Identity, fit.Rot) < 0.1f, $"got {Quat.Angle(Quat.Identity, fit.Rot)}");
             Near(new Vec3(0, 0, 4), fit.Pos);
-            // Twisted 110°: on over to 180° (upside down, edges parallel), occupying the same footprint.
-            fit = JoinOne(new Vec3(1.8f, 0.9f, 4.3f), Quat.AngleAxis(110f, Z), mesh, target);
+            // Twisted 150°: on over to 180° (upside down, edges parallel), occupying the same footprint.
+            fit = JoinOne(new Vec3(1.8f, 0.9f, 4.3f), Quat.AngleAxis(150f, Z), mesh, target);
             Assert.True(Quat.Angle(Quat.AngleAxis(180f, Z), fit.Rot) < 0.1f, $"got {Quat.Angle(Quat.AngleAxis(180f, Z), fit.Rot)}");
             Near(new Vec3(2, 1, 4), fit.Pos);
         }
@@ -357,7 +357,7 @@ namespace MapMaker.Format.Tests.Editing
             Near(tPos + tRot * run, fit.Pos, 3e-3f);
         }
 
-        // ---------------------------------------------------------------- choosing: closest, then least turn
+        // ---------------------------------------------------------------- choosing: distance plus a turn cost
 
         private static readonly Vec3 Run = Quat.AngleAxis(-45f, X) * new Vec3(0, 0, 4);
         private static readonly Vec3 Up45 = V3.Norm(Quat.AngleAxis(-45f, X) * new Vec3(0, 0, 1));
@@ -396,14 +396,14 @@ namespace MapMaker.Format.Tests.Editing
         }
 
         [Fact]
-        public void The_closest_pair_wins_even_when_it_needs_a_turn()
+        public void A_joint_needing_no_turn_beats_a_closer_one_at_45_degrees()
         {
             var faces = Slope();
             var target = new FacedPiece(default, Quat.Identity, faces);
             // The ghost lined up 1.5 m past the top end.
             var start = Run + V3.Mul(Up45, 1.5f);
             // A big plate whose top face's lowest corner touches the ghost's underside lowest corner: the closest pair,
-            // though it needs a 45° turn, the faces differ in size and the slope's end cap (over 1 m off) needs none.
+            // but it needs a 45° turn, while the slope's end cap (over 1 m off) needs none.
             var under = faces.Find(f => V3.Dot(f.Normal, Quat.AngleAxis(-45f, X) * V3.Mul(Y, -1f)) > 0.99f);
             var uLow = FaceSnap.LowestCorner(under, start, Quat.Identity, FaceSnap.SideOf(under.Normal, under.Axis));
             var plateFaces = Faces(BoxMesh(new Vec3(-2, -0.5f, -2), new Vec3(2, 0, 2)));
@@ -412,9 +412,8 @@ namespace MapMaker.Format.Tests.Editing
             var plate = new FacedPiece(uLow - pLow, Quat.Identity, plateFaces);
             var fit = FaceSnap.Join(start, Quat.Identity, faces, new[] { plate, target }, FaceSnap.MaxDistance, out var info);
             Assert.True(fit.HasValue);
-            Assert.Equal(0, fit.Value.Target); // the plate
-            Assert.True(info.Distance <= info.Nearest + FaceSnap.TieDistance);
-            Assert.True(info.RotationDeg > 30f);
+            Assert.Equal(1, fit.Value.Target); // the slope
+            Assert.True(info.RotationDeg < 0.1f, $"turn {info.RotationDeg}");
         }
 
         // A 2 x 1 face looking +Z, and a single-face target looking back at it, yawed, its lowest corner `gap` m below.
@@ -437,7 +436,7 @@ namespace MapMaker.Format.Tests.Editing
         }
 
         [Fact]
-        public void Within_half_a_metre_the_smallest_turn_wins()
+        public void A_smaller_turn_beats_a_slightly_closer_pair()
         {
             var (target, info) = JoinFacing(Facing(45f, 0.1f), Facing(0f, 0.4f));
             Assert.Equal(1, target);
@@ -453,9 +452,9 @@ namespace MapMaker.Format.Tests.Editing
         }
 
         [Fact]
-        public void Outside_half_a_metre_distance_wins()
+        public void A_much_closer_pair_beats_a_smaller_turn()
         {
-            var (target, info) = JoinFacing(Facing(0f, 1.0f), Facing(45f, 0.1f));
+            var (target, info) = JoinFacing(Facing(0f, 3.0f), Facing(45f, 0.1f));
             Assert.Equal(1, target);
             Assert.True(Math.Abs(info.Distance - 0.1f) < 1e-3f && Math.Abs(info.RotationDeg - 45f) < 0.1f, $"{info.Distance} m, {info.RotationDeg}°");
         }
@@ -463,28 +462,16 @@ namespace MapMaker.Format.Tests.Editing
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void Reversed_ghost_joins_an_end_cap_with_the_least_turn(bool rays)
+        public void Reversed_ghost_can_reach_the_top_end_cap(bool rays)
         {
             var faces = rays ? RaySlope() : Slope();
             var target = new FacedPiece(default, Quat.Identity, faces);
             var ghostRot = Quat.AngleAxis(180f, Y);
             // Its high end a metre and a half past the target's high end (a peak, as dropped in the game).
             var start = new Vec3(0.6f, 0f, 6.2f);
-            var fit = FaceSnap.Join(start, ghostRot, faces, new[] { target }, FaceSnap.MaxDistance, out var info);
-            Assert.True(fit.HasValue, $"pairs {info.Pairs} nearest {info.Nearest}");
-            Near(Up45, fit.Value.FaceNormal); // the target's top end cap
-            Assert.True(info.RotationDeg <= 90.5f, $"turn {info.RotationDeg}");
-            // One of the moving piece's end caps now lies flush on the target's top cap, centred: the slope continues.
-            var capC = Quat.Identity * faces.Find(f => V3.Dot(f.Normal, Up45) > 0.99f).Centre;
-            bool flush = false;
-            foreach (var f in faces)
-            {
-                if (Math.Abs(V3.Dot(f.Normal, Up45)) < 0.99f) continue; // end caps only
-                var n = fit.Value.Rot * f.Normal;
-                var c = fit.Value.Pos + fit.Value.Rot * f.Centre;
-                if (V3.Dot(n, Up45) < -0.999f && V3.Len(c - capC) < 3e-3f) flush = true;
-            }
-            Assert.True(flush, "an end cap of the ghost sits on the target's top cap");
+            var choices = FaceSnap.Rank(start, ghostRot, faces, new[] { target }, FaceSnap.MaxDistance, float.PositiveInfinity, out var info);
+            Assert.True(choices.Exists(c => V3.Len(c.Fit.FaceNormal - Up45) <= 2e-3f && c.RotationDeg <= FaceSnap.MaxRotation),
+                $"no choice on the top end cap among {choices.Count}; pairs {info.Pairs} nearest {info.Nearest}");
         }
 
         // ---------------------------------------------------------------- R004-like: a sheared 10 m tile slope
@@ -560,11 +547,11 @@ namespace MapMaker.Format.Tests.Editing
         [InlineData(false, 0f)]
         [InlineData(true, 0f)]
         [InlineData(false, 1f)]
-        public void R004_ghost_ten_metres_past_the_low_end_takes_the_closer_top_face(bool twoBoxes, float lift)
+        public void R004_ghost_ten_metres_past_the_low_end_takes_the_low_end_cap(bool twoBoxes, float lift)
         {
             // The game test: #27 at (-4, 31, 35) yawed 90°; the same piece 10 m further along the slope axis past the low
             // end, at the same height: its high end cap faces #27's low end cap, 5 m above it. #27's top face is a metre
-            // closer to that cap than the low end cap is (outside the tie window), so the ghost stands on it.
+            // closer to that cap but needs a 63° turn (not automatic), so the ghost joins the low end cap.
             var faces = R004Faces(twoBoxes);
             var rot = Quat.AngleAxis(90f, Y);
             var tPos = new Vec3(-4, 31, 35);
@@ -572,9 +559,9 @@ namespace MapMaker.Format.Tests.Editing
             var start = tPos + rot * new Vec3(0, lift, -10f);
             var fit = FaceSnap.Join(start, rot, faces, new[] { target }, FaceSnap.MaxDistance, out var info);
             Assert.True(fit.HasValue, $"no fit: pairs {info.Pairs}, nearest {info.Nearest}");
-            Assert.True(Math.Abs(info.Distance - (4f + lift)) < 1e-2f, $"distance {info.Distance}");
-            Assert.True(Math.Abs(info.RotationDeg - 63.43f) < 0.1f, $"turn {info.RotationDeg}");
-            Near(rot * V3.Norm(new Vec3(0, 1, -0.5f)), fit.Value.FaceNormal);
+            Assert.True(Math.Abs(info.Distance - (5f + lift)) < 1e-2f, $"distance {info.Distance}");
+            Assert.True(info.RotationDeg < 0.1f, $"turn {info.RotationDeg}");
+            Near(rot * new Vec3(0, 0, -1), fit.Value.FaceNormal);
         }
 
         [Fact]
@@ -609,6 +596,86 @@ namespace MapMaker.Format.Tests.Editing
             Assert.True(fit.HasValue);
             Assert.True(Math.Abs(info.Distance - 3f) < 1e-3f, $"distance {info.Distance}");
             Near(new Vec3(0, 0, 4), fit.Value.Pos);
+        }
+
+        // ---------------------------------------------------------------- ranked choices and cycling
+
+        private static List<SnapChoice> RankFacing(float maxMove, params FacedPiece[] targets)
+        {
+            var moving = new[] { FaceSnap.FromBox(new Vec3(-1, 0, -1), new Vec3(1, 1, 0)).Find(f => f.Normal.Z > 0.99f) };
+            return FaceSnap.Rank(default, Quat.Identity, moving, targets, FaceSnap.MaxDistance, maxMove, out _);
+        }
+
+        [Fact]
+        public void Rank_orders_automatic_choices_by_distance_plus_turn()
+        {
+            var choices = RankFacing(float.PositiveInfinity, Facing(45f, 0.1f), Facing(0f, 1.0f));
+            Assert.Equal(2, choices.Count);
+            Assert.Equal(1, choices[0].Fit.Target);
+            Assert.Equal(0, choices[1].Fit.Target);
+            Assert.True(choices[0].Auto && choices[1].Auto);
+            Assert.True(Math.Abs(choices[1].Score - 2.1f) < 0.01f, $"score {choices[1].Score}");
+        }
+
+        [Fact]
+        public void Turns_over_45_degrees_are_listed_but_not_automatic()
+        {
+            var target = Facing(70f, 0.1f);
+            var choices = RankFacing(float.PositiveInfinity, target);
+            Assert.Single(choices);
+            Assert.False(choices[0].Auto);
+            var moving = new[] { FaceSnap.FromBox(new Vec3(-1, 0, -1), new Vec3(1, 1, 0)).Find(f => f.Normal.Z > 0.99f) };
+            Assert.False(FaceSnap.Join(default, Quat.Identity, moving, new[] { target }).HasValue);
+        }
+
+        [Fact]
+        public void Rank_drops_moves_beyond_max_move() => Assert.Empty(RankFacing(2f, Facing(0f, 3.0f)));
+
+        [Fact]
+        public void Rank_drops_duplicate_poses() => Assert.Single(RankFacing(float.PositiveInfinity, Facing(0f, 0.4f), Facing(0f, 0.4f)));
+
+        [Fact]
+        public void Rank_keeps_at_most_sixteen()
+        {
+            var targets = new FacedPiece[30];
+            for (int i = 0; i < targets.Length; i++)
+            {
+                var f = Facing(0f, 0.1f);
+                targets[i] = new FacedPiece(f.Pos - new Vec3(0, 0.05f * i, 0), f.Rot, f.Faces);
+            }
+            Assert.Equal(16, RankFacing(float.PositiveInfinity, targets).Count);
+        }
+
+        [Fact]
+        public void Cycle_starts_on_the_automatic_choice_and_wraps()
+        {
+            var cycle = new SnapCycle();
+            cycle.Reset(RankFacing(float.PositiveInfinity, Facing(0f, 0.1f), Facing(0f, 0.5f)));
+            Assert.Equal(2, cycle.Choices.Count);
+            Assert.Equal(0, cycle.Index);
+            Assert.True(cycle.Next());
+            Assert.Equal(1, cycle.Index);
+            Assert.True(cycle.Next());
+            Assert.Equal(0, cycle.Index);
+        }
+
+        [Fact]
+        public void Cycle_without_automatic_choice_shows_nothing_until_next()
+        {
+            var cycle = new SnapCycle();
+            cycle.Reset(RankFacing(float.PositiveInfinity, Facing(70f, 0.1f)));
+            Assert.Null(cycle.Current);
+            Assert.True(cycle.Next());
+            Assert.NotNull(cycle.Current);
+        }
+
+        [Fact]
+        public void Cycle_of_nothing_stays_empty()
+        {
+            var cycle = new SnapCycle();
+            cycle.Reset(new List<SnapChoice>());
+            Assert.False(cycle.Next());
+            Assert.Null(cycle.Current);
         }
     }
 }

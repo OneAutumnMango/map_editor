@@ -1316,7 +1316,7 @@ namespace MapMaker.Editor
         // E8 anchor snap by faces (FaceSnap.Join): the planar faces of the moving piece and of its neighbours (FaceProbe:
         // from readable meshes, else ray-cast from the piece's own colliders, else its box). Every face pair in reach is
         // placed (normals turned exactly opposite, the least twist lining the edges up, lowest corners together); the
-        // closest pair by lowest corners wins; within FaceSnap.TieDistance of it, the least turn. Pairs over the 100°
+        // best by distance plus a turn cost among those turning 45° or less wins (FaceSnap.Rank). Pairs over the 100°
         // turn cap never snap. Neighbours come from the document poses; the mesh boxes only pick which pieces are near.
         private void AnchorSnap()
         {
