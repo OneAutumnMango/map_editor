@@ -73,7 +73,7 @@ Ids and traits:
 | `banner` | yes (posts) | yes | no | `#E03030` | `FINISH LINE` |
 | `light-strip` | no | no | no | `#40E0FF` | |
 
-- [ ] **Step 1: Write failing tests** in `AssetTests.cs`:
+- [x] **Step 1: Write failing tests** in `AssetTests.cs`:
   - `RoundTrip_KeepsTextAndColor`
   - `Save_IsVersion4_OnlyWithAssetPieces` (with asset: 4; without: same as before)
   - `Validator_AcceptsAssetPieceId`
@@ -82,10 +82,10 @@ Ids and traits:
   - `LayoutHash_CountsSolidAssets` (moving `asset/cone` changes it)
   - `Copies_KeepTextAndColor` (through copy/paste and `DeepCopy` paths already tested in `Editing/`)
   - `SetStyle_ChangesAll_UndoRestoresEach`
-- [ ] **Step 2:** Run tests. Expected: FAIL to compile (`AssetIds` missing).
-- [ ] **Step 3: Implement.** Add `asset/[^/]+` to `PieceRegex`, and both fields to `Copies.Of(PieceRef)`.
-- [ ] **Step 4:** Run tests. Expected: all PASS, including `SampleMapsTests`.
-- [ ] **Step 5:** Commit `Signs & Decor: ids, piece text and colour, format 4`.
+- [x] **Step 2:** Run tests. Expected: FAIL to compile (`AssetIds` missing).
+- [x] **Step 3: Implement.** Add `asset/[^/]+` to `PieceRegex`, and both fields to `Copies.Of(PieceRef)`.
+- [x] **Step 4:** Run tests. Expected: all PASS, including `SampleMapsTests`.
+- [x] **Step 5:** Commit `Signs & Decor: ids, piece text and colour, format 4`.
 
 ### Task 3: Arrow outlines and subdivision
 
@@ -166,7 +166,7 @@ Sizes in metres (w x h x d): flat arrow 4 x 6; flat text area 8 x 2; sign board 
 
 **Does NOT cover:** styling an item before it is placed (place it, then edit).
 
-- [ ] **Step 1:** Add a `Text` input (character limit 64, shown when any selected piece `HasText`) and a `Colour` row (hex input plus 8 swatches: `#FFFFFF #000000 #FFCC00 #FF6A00 #E03030 #3ADB5A #3A7BFF #40E0FF`, shown for any asset). Commit with one `SetStyle` over the captured selection, following the `_editPieces` pattern; add the text field to `AnyFieldFocused`. Carry `_heldText`/`_heldColor` through eyedropper, place and repeat.
+- [ ] **Step 1:** Add a `Text` input (character limit 64, shown when any selected piece `HasText`) and a `Colour` row (hex input plus 8 swatches: `#FFFFFF #000000 #FFCC00 #FF6A00 #E03030 #3ADB5A #3A7BFF #40E0FF`, shown for any asset). Commit with one `SetStyle` over the captured selection, following the `_editPieces` pattern; add the text field to `AnyFieldFocused`. Carry `_heldText`/`_heldColor` through eyedropper and place (set in `Eyedrop`, reset in the `CurrentPieceId` setter, include in `HeldExtras`, copy in `Place`); repeat was done in Task 2.
 - [ ] **Step 2:** Build. Expected: typing hotkey letters changes nothing in the map; one Ctrl+Z undoes a multi-selection edit; all copy paths keep style; bad hex reverts the field.
 - [ ] **Step 3:** Commit `Signs & Decor: inspector text and colour`.
 
