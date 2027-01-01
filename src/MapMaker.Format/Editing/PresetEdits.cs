@@ -68,10 +68,11 @@ namespace MapMaker.Format.Editing
         }
 
         /// <summary>
-        /// Puts the preset <paramref name="name"/> on the listed pieces. The built-in Magnet is added to the map
-        /// first when it is asked for and missing.
+        /// Puts the preset <paramref name="name"/> on the listed pieces. One the map lacks is first copied into it from
+        /// <paramref name="library"/>, or is the built-in Magnet.
         /// </summary>
-        public static IEditCommand Assign(MapDocument d, IEnumerable<int> pieces, string name, bool edges = false)
+        public static IEditCommand Assign(MapDocument d, IEnumerable<int> pieces, string name, bool edges = false,
+            IEnumerable<SurfacePreset> library = null)
         {
             if (d == null) throw new ArgumentNullException(nameof(d));
             var indexes = (pieces ?? throw new ArgumentNullException(nameof(pieces)))
@@ -81,11 +82,16 @@ namespace MapMaker.Format.Editing
             var preset = d.FindSurface(name);
             if (preset != null) return GroupEdits.SetSurfaces(d, indexes, preset.Name, edges);
 
-            var magnet = SurfacePreset.BuiltInMagnet();
-            if (!string.Equals(name, magnet.Name, StringComparison.OrdinalIgnoreCase)) return null;
-            var add = Add(d, magnet);
+            var added = library?.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))?.Clone();
+            if (added == null)
+            {
+                var magnet = SurfacePreset.BuiltInMagnet();
+                if (!string.Equals(name, magnet.Name, StringComparison.OrdinalIgnoreCase)) return null;
+                added = magnet;
+            }
+            var add = Add(d, added);
             if (add == null) return null;
-            var set = GroupEdits.SetSurfaces(d, indexes, magnet.Name, edges);
+            var set = GroupEdits.SetSurfaces(d, indexes, added.Name, edges);
             return set == null ? add : new Batch(new[] { add, set });
         }
 
@@ -172,7 +178,7 @@ namespace MapMaker.Format.Editing
         }
 
         // The validator's rules, plus the loader's refusal of NaN and Infinity.
-        private static bool CanSave(SurfacePreset p)
+        internal static bool CanSave(SurfacePreset p)
         {
             var r = new ValidationResult();
             MapValidator.ValidateSurfaces(r, new List<SurfacePreset> { p });

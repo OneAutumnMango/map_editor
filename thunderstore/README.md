@@ -125,7 +125,7 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 
 ### Surface editor (new in 0.9.0)
 
-**Surfaces** in the Map panel, or **F6** (`PresetPanelKey` in the config file), opens the map's own road surfaces. **New** makes one, **Duplicate** copies it and **Delete** removes it (its pieces go back to its base). Give a piece one with the Selection panel's Surface list. Drag the editor by its title.
+**Surfaces** in the Map panel, or **F6** (`PresetPanelKey` in the config file), opens the map's own road surfaces. **New** makes one, **Duplicate** copies it and **Delete** removes it (its pieces go back to its base). Give a piece one with the Selection panel's Surface list. **Save to library** saves the surface to the map and keeps a copy for all your maps (`BepInEx/config/MapMaker/surfaces.json`): it is listed as "(library)", and using it copies it into that map. **Save** changes only the current map, and other maps keep their copy. **Remove from library** leaves maps that use it unchanged. The first time, the surfaces in your own maps are added to the library. Drag the editor by its title.
 
 | Setting | Range | What it does |
 |---|---|---|

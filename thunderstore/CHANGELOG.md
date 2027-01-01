@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0
+
+- Surfaces: **Save to library** keeps a surface for use in all your maps. The surfaces in your existing maps are added to the library the first time.
+
 ## 1.4.0
 
 - A crosshair marks the centre of the screen while editing.

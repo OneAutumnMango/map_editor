@@ -14,7 +14,7 @@ using World;
 namespace MapMaker.Editor.UI
 {
     /// <summary>
-    /// The map's surface presets: pick, create, duplicate, delete, rename, and change base, tint and values. Edits go
+    /// The map's surface presets, and the player's library of them (<see cref="SurfaceStore"/>): pick, create, duplicate, delete, rename, and change base, tint and values. Edits go
     /// to a draft that only Save puts in the map, as one undoable command; the live scene hands it to the game at once,
     /// so the panel also works during a test drive. It follows the document, so undo shows here too.
     /// </summary>
@@ -70,6 +70,9 @@ namespace MapMaker.Editor.UI
         private MapDocument _shownDoc;
         private List<SurfacePreset> _shownList;
         private bool _stale = true;
+        private int _shownLibrary;
+        private readonly Button _keep, _forget;
+        private float _keepUntil, _forgetUntil; // as _confirmUntil, for replacing in and removing from the library
         private float _confirmUntil; // a second click on Delete counts until then; 0: not asked
 
         /// <summary>The panel itself, which stays up during a test drive when it is open.</summary>
@@ -130,7 +133,9 @@ namespace MapMaker.Editor.UI
             foreach (var value in _values.Where(v => v.MagmaOnly)) AddSlider(value); // under the tick that shows it
             _locked = UiKit.Button(_body.transform, "Locked from traps [  ]", () => Change(p => p.Locked = !p.Locked));
             _reset = UiKit.Button(_body.transform, "Reset to default", ResetToDefault);
-            _save = UiKit.Button(_body.transform, "Save", Save, -1, 34);
+            _save = UiKit.Button(_body.transform, "Save", () => Save(), -1, 34);
+            _keep = UiKit.Button(_body.transform, "Save to library", SaveToLibrary);
+            _forget = UiKit.Button(_body.transform, "Remove from library", RemoveFromLibrary);
             _panel.SetActive(false);
         }
 
@@ -181,8 +186,10 @@ namespace MapMaker.Editor.UI
             _ctrl = ctrl;
             if (!IsOpen) return;
             if (_confirmUntil > 0 && Time.unscaledTime > _confirmUntil) AskDelete(0);
+            if (_keepUntil > 0 && Time.unscaledTime > _keepUntil) AskKeep(0);
+            if (_forgetUntil > 0 && Time.unscaledTime > _forgetUntil) AskForget(0);
             var doc = ctrl.Session?.Doc;
-            if (_stale || !ReferenceEquals(doc, _shownDoc) || !ReferenceEquals(doc?.Surfaces, _shownList)) Refresh(doc);
+            if (_stale || _shownLibrary != SurfaceStore.Version || !ReferenceEquals(doc, _shownDoc) || !ReferenceEquals(doc?.Surfaces, _shownList)) Refresh(doc);
         }
 
         private void Refresh(MapDocument doc)
@@ -191,6 +198,9 @@ namespace MapMaker.Editor.UI
             _shownDoc = doc;
             _shownList = doc?.Surfaces;
             AskDelete(0);
+            AskKeep(0);
+            AskForget(0);
+            _shownLibrary = SurfaceStore.Version;
 
             int count = _shownList?.Count ?? 0;
             int at = count == 0 ? -1 : _shownList.FindIndex(x => Same(x.Name, _selected));
@@ -202,10 +212,18 @@ namespace MapMaker.Editor.UI
             var entries = new List<string>();
             if (p == null) entries.Add(null);
             if (count > 0) entries.AddRange(_shownList.Select(x => x.Name));
-            bool offerMagnet = doc != null && doc.FindSurface(MagnetName) == null && !SurfaceRegistry.IsGameSurfaceName(MagnetName);
-            if (offerMagnet) entries.Add(MagnetName);
+            // Then what the map lacks: the library's, and the built-in Magnet.
+            int inMap = entries.Count;
+            if (doc != null)
+            {
+                entries.AddRange(SurfaceStore.All.Select(x => x.Name)
+                    .Where(n => doc.FindSurface(n) == null && !SurfaceRegistry.IsGameSurfaceName(n)));
+                if (doc.FindSurface(MagnetName) == null && SurfaceStore.Find(MagnetName) == null &&
+                    !SurfaceRegistry.IsGameSurfaceName(MagnetName)) entries.Add(MagnetName);
+            }
             Fill(_preset, _entries, entries, Math.Max(at, 0),
-                 (name, i) => name == null ? "(choose a surface)" : offerMagnet && i == entries.Count - 1 ? name + " (built in)" : name);
+                 (name, i) => name == null ? "(choose a surface)" : i < inMap ? name
+                     : name + (SurfaceStore.Find(name) != null ? " (library)" : " (built in)"));
 
             if (_duplicate.interactable != (p != null)) _duplicate.interactable = _delete.interactable = p != null;
             if (_body.activeSelf != (p != null)) _body.SetActive(p != null);
@@ -245,6 +263,7 @@ namespace MapMaker.Editor.UI
             string lockTick = p.Locked ? "Locked from traps [x]" : "Locked from traps [  ]";
             if (locked.text != lockTick) { locked.text = lockTick; UiKit.SetOn(_locked, p.Locked); }
             if (_reset.gameObject.activeSelf != magnet) _reset.gameObject.SetActive(magnet);
+            _forget.interactable = SurfaceStore.Find(p.Name) != null;
         }
 
         // New options only when they differ: a slider drag refreshes the panel many times a second.
@@ -274,7 +293,7 @@ namespace MapMaker.Editor.UI
             var doc = _ctrl?.Session?.Doc;
             if (doc == null || i < 0 || i >= _entries.Count || _entries[i] == null) return;
             if (doc.FindSurface(_entries[i]) != null) _selected = _entries[i];
-            else Add(SurfacePreset.BuiltInMagnet());
+            else Add(SurfaceStore.Find(_entries[i])?.Clone() ?? SurfacePreset.BuiltInMagnet());
         }
 
         private void Add(SurfacePreset p)
@@ -366,9 +385,57 @@ namespace MapMaker.Editor.UI
             _stale = true;
         }
 
-        private void Save()
+        // Saves to the map first, so the library never holds what the map refused.
+        private void SaveToLibrary()
         {
-            if (!(Current() is SurfacePreset p) || !Dirty) return;
+            if (!(Current() is SurfacePreset) || _draft == null || (Dirty && !Save())) return;
+            var p = Current();
+            if (p == null) return;
+            var kept = SurfaceStore.Find(p.Name);
+            if (kept != null && JsonConvert.SerializeObject(kept) != JsonConvert.SerializeObject(p) && _keepUntil <= 0)
+            {
+                AskKeep(Time.unscaledTime + ConfirmSeconds);
+                Toast.Show($"The library has a different '{p.Name}': click again to replace it", ConfirmSeconds);
+                return;
+            }
+            AskKeep(0);
+            if (SurfaceStore.Put(p)) Toast.Show($"'{p.Name}' is in your library, for all maps", 2);
+        }
+
+        private void RemoveFromLibrary()
+        {
+            if (!(Current() is SurfacePreset p) || SurfaceStore.Find(p.Name) == null) return;
+            if (_forgetUntil <= 0)
+            {
+                AskForget(Time.unscaledTime + ConfirmSeconds);
+                Toast.Show($"Click again to remove '{p.Name}' from the library. Maps that use it keep it.", ConfirmSeconds);
+                return;
+            }
+            AskForget(0);
+            if (SurfaceStore.Remove(p.Name)) Toast.Show($"Removed '{p.Name}' from the library", 2);
+        }
+
+        private void AskKeep(float until)
+        {
+            _keepUntil = until;
+            Label(_keep, until > 0 ? "Click again to replace" : "Save to library");
+        }
+
+        private void AskForget(float until)
+        {
+            _forgetUntil = until;
+            Label(_forget, until > 0 ? "Click again to remove" : "Remove from library");
+        }
+
+        private static void Label(Button b, string text)
+        {
+            var label = b.GetComponentInChildren<TextMeshProUGUI>();
+            if (label.text != text) label.text = text;
+        }
+
+        private bool Save()
+        {
+            if (!(Current() is SurfacePreset p) || !Dirty) return false;
             var s = _ctrl.Session;
             string name = _draft.Name;
             var other = s.Doc.FindSurface(name);
@@ -380,12 +447,13 @@ namespace MapMaker.Editor.UI
             if (save == null)
             {
                 Toast.Show(refused ?? "A surface name can't have < or > or invisible characters", 4);
-                return;
+                return false;
             }
             s.Execute(save);
             _selected = name;
             _stale = true;
             Toast.Show($"Saved '{name}'", 2);
+            return true;
         }
     }
 }

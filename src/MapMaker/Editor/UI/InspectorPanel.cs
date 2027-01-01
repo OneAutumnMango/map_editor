@@ -41,6 +41,7 @@ namespace MapMaker.Editor.UI
         private int _firstPreset; // from here _surfaceNames are the map's presets
         private MapDocument _listedDoc;
         private List<SurfacePreset> _listedPresets; // every preset change gives the document a new list
+        private int _listedLibrary;
         private EditorController _ctrl;
         private int _shownIndex = -2;
         // The piece a focused field edits, recorded when the field gains focus: a click elsewhere can change the
@@ -186,7 +187,8 @@ namespace MapMaker.Editor.UI
         {
             _ctrl = ctrl;
             var s = ctrl.Session;
-            if (s != null && (!ReferenceEquals(s.Doc, _listedDoc) || !ReferenceEquals(s.Doc.Surfaces, _listedPresets))) LoadSurfaces(s.Doc);
+            if (s != null && (!ReferenceEquals(s.Doc, _listedDoc) || !ReferenceEquals(s.Doc.Surfaces, _listedPresets) ||
+                              _listedLibrary != SurfaceStore.Version)) LoadSurfaces(s.Doc);
             if (_scrub >= 0 && !Equals(ScrubKey(), _scrubKey)) EndScrub(); // selection, hand or map changed
             bool focused = AnyFieldFocused();
             if (!focused) { _editPiece = null; _editMarker = null; _editPieces = null; }
@@ -630,9 +632,9 @@ namespace MapMaker.Editor.UI
                 .Where(n => !edges || HasEdges(s.Doc.Pieces[n].Piece)).ToList();
             if (i >= _firstPreset)
             {
-                var assign = PresetEdits.Assign(s.Doc, targets, after, edges);
+                var assign = PresetEdits.Assign(s.Doc, targets, after, edges, SurfaceStore.All);
                 if (assign != null) s.Execute(assign);
-                else if (s.Doc.FindSurface(after) == null) // the built-in Magnet, not in the map yet
+                else if (s.Doc.FindSurface(after) == null) // from the library or built in, not in the map yet
                     Toast.Show($"Can't add {after}: a map can have at most {SurfacePreset.MaxPerMap} surfaces");
                 return;
             }
@@ -666,7 +668,7 @@ namespace MapMaker.Editor.UI
 
         // ------------------------------------------------------------ surfaces
 
-        // The game's surfaces, then the map's presets, then the built-in Magnet while the map has none.
+        // The game's surfaces, then the map's presets, the library's, and the built-in Magnet while neither has one.
         private void LoadSurfaces(MapDocument doc)
         {
             _listedDoc = doc;
@@ -687,6 +689,8 @@ namespace MapMaker.Editor.UI
             int firstPreset = names.Count;
             if (doc.Surfaces != null)
                 foreach (var preset in doc.Surfaces) Add(preset.Name);
+            _listedLibrary = SurfaceStore.Version;
+            foreach (var preset in SurfaceStore.All) Add(preset.Name);
             Add(SurfacePreset.BuiltInMagnet().Name);
             if (firstPreset == _firstPreset && names.SequenceEqual(_surfaceNames)) return; // only values changed
             _firstPreset = firstPreset;
