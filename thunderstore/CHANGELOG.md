@@ -2,6 +2,9 @@
 
 ## 1.5.0
 
+- New built-in surface **Penalty**: green asphalt with Slowdown 1.
+- Surfaces: **Slowdown** makes a penalty road that steadily slows fast cars; slow cars drive on it as usual.
+- Hover over Slowdown or a magnet setting to see what it does.
 - Surfaces: **Save to library** keeps a surface for use in all your maps. The surfaces in your existing maps are added to the library the first time.
 
 ## 1.4.0

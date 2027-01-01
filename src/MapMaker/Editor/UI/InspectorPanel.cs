@@ -668,7 +668,7 @@ namespace MapMaker.Editor.UI
 
         // ------------------------------------------------------------ surfaces
 
-        // The game's surfaces, then the map's presets, the library's, and the built-in Magnet while neither has one.
+        // The game's surfaces, then the map's presets, the library's, and the built-ins that neither has.
         private void LoadSurfaces(MapDocument doc)
         {
             _listedDoc = doc;
@@ -691,7 +691,7 @@ namespace MapMaker.Editor.UI
                 foreach (var preset in doc.Surfaces) Add(preset.Name);
             _listedLibrary = SurfaceStore.Version;
             foreach (var preset in SurfaceStore.All) Add(preset.Name);
-            Add(SurfacePreset.BuiltInMagnet().Name);
+            foreach (var builtIn in SurfacePreset.BuiltIns()) Add(builtIn.Name);
             if (firstPreset == _firstPreset && names.SequenceEqual(_surfaceNames)) return; // only values changed
             _firstPreset = firstPreset;
             _surfaceNames.Clear();

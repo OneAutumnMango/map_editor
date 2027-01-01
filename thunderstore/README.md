@@ -132,6 +132,8 @@ F5 can be changed in the `[Editor]` section of the config file (`TestDriveKey`).
 | Base | the game's surfaces | the look and handling it starts from |
 | Tint | six colours | a Magma-based surface keeps its lava look, untinted |
 | Acceleration, Friction, Grip, Drift friction | 0 to 5, 1, 3, 5 | the car's handling; "base" means the base surface's value; middle click a slider or its name to go back to it |
+| Slowdown | 0 to 3, off by default | a fast car loses speed steadily while on it (40% of top speed per second at 1), never below a quarter of top speed (about 40 km/h) |
+| Built-ins | Magnet, Penalty | ready to use; Penalty is green asphalt with Slowdown 1 |
 | Magnet | 0 to 3 | above 0, pulls the car onto the surface, also on walls and ceilings |
 | Magnet grab / release | 0.5 to 5 m / 0 to 1 s | how near it grabs, and how long it holds after contact is lost |
 | Magma time | 0.5 to 30 s, the game's by default | how long a car lasts on magma; crossing to another magma surface never adds time |

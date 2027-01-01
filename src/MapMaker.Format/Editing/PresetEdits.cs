@@ -69,7 +69,7 @@ namespace MapMaker.Format.Editing
 
         /// <summary>
         /// Puts the preset <paramref name="name"/> on the listed pieces. One the map lacks is first copied into it from
-        /// <paramref name="library"/>, or is the built-in Magnet.
+        /// <paramref name="library"/>, or is a built-in.
         /// </summary>
         public static IEditCommand Assign(MapDocument d, IEnumerable<int> pieces, string name, bool edges = false,
             IEnumerable<SurfacePreset> library = null)
@@ -83,12 +83,8 @@ namespace MapMaker.Format.Editing
             if (preset != null) return GroupEdits.SetSurfaces(d, indexes, preset.Name, edges);
 
             var added = library?.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))?.Clone();
-            if (added == null)
-            {
-                var magnet = SurfacePreset.BuiltInMagnet();
-                if (!string.Equals(name, magnet.Name, StringComparison.OrdinalIgnoreCase)) return null;
-                added = magnet;
-            }
+            if (added == null) added = SurfacePreset.BuiltIn(name);
+            if (added == null) return null;
             var add = Add(d, added);
             if (add == null) return null;
             var set = GroupEdits.SetSurfaces(d, indexes, added.Name, edges);
@@ -97,8 +93,8 @@ namespace MapMaker.Format.Editing
 
         /// <summary>
         /// Appends copies of <paramref name="pieces"/>, moved by <paramref name="offset"/>, with only surfaces the map
-        /// can have: a held or copied piece may name a preset that was renamed, deleted or undone since. The built-in
-        /// Magnet is added to the map first when it is named and missing; any other unknown name becomes no surface and
+        /// can have: a held or copied piece may name a preset that was renamed, deleted or undone since. A built-in
+        /// is added to the map first when it is named and missing; any other unknown name becomes no surface and
         /// is listed in <paramref name="missing"/>.
         /// </summary>
         public static IEditCommand Paste(MapDocument d, IEnumerable<PieceRef> pieces, Vec3 offset, Func<string, bool> isGameSurface,
@@ -112,16 +108,21 @@ namespace MapMaker.Format.Editing
             // Too many pieces: Paste does nothing, so no preset may be added either.
             if (d.Pieces.Count + copies.Count > MapSerializer.MaxPieces) return new Paste(copies, offset);
 
-            var magnet = SurfacePreset.BuiltInMagnet();
-            IEditCommand add = null;
+            var added = new List<SurfacePreset>();
             string Known(string name)
             {
                 if (string.IsNullOrEmpty(name)) return name;
                 var preset = d.FindSurface(name);
                 if (preset != null) return preset.Name;
                 if (isGameSurface(name)) return name;
-                if (string.Equals(name, magnet.Name, StringComparison.OrdinalIgnoreCase) && (add = add ?? Add(d, magnet)) != null)
-                    return magnet.Name;
+                var builtIn = added.Find(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (builtIn != null) return builtIn.Name;
+                builtIn = SurfacePreset.BuiltIn(name);
+                if (builtIn != null && (d.Surfaces?.Count ?? 0) + added.Count < SurfacePreset.MaxPerMap)
+                {
+                    added.Add(builtIn);
+                    return builtIn.Name;
+                }
                 if (!unknown.Contains(name, StringComparer.OrdinalIgnoreCase)) unknown.Add(name);
                 return null;
             }
@@ -131,7 +132,9 @@ namespace MapMaker.Format.Editing
                 p.EdgeSurface = Known(p.EdgeSurface);
             }
             var paste = new Paste(copies, offset);
-            return add == null ? (IEditCommand)paste : new Batch(new[] { add, paste });
+            if (added.Count == 0) return paste;
+            var list = List(d);
+            return new Batch(new IEditCommand[] { new SetSurfacePresets(list, list.Concat(added).ToList()), paste });
         }
 
         /// <summary><paramref name="wanted"/>, or it with the first free number from 2, cut to fit the name limit.</summary>
@@ -182,7 +185,7 @@ namespace MapMaker.Format.Editing
         {
             var r = new ValidationResult();
             MapValidator.ValidateSurfaces(r, new List<SurfacePreset> { p });
-            var values = new[] { p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Magnet, p.MagnetGrab, p.MagnetRelease };
+            var values = new[] { p.Acceleration, p.Friction, p.Grip, p.DriftFriction, p.Magnet, p.MagnetGrab, p.MagnetRelease, p.Slowdown };
             return r.IsValid && values.All(v => !v.HasValue || !float.IsNaN(v.Value) && !float.IsInfinity(v.Value));
         }
     }

@@ -22,11 +22,10 @@ namespace MapMaker.Editor.UI
     {
         private const float Width = 400, LabelWidth = 60, ConfirmSeconds = 4;
         private static readonly string[] Tints = { "#B040FF", "#40C0FF", "#40E070", "#FFD040", "#FF5040", "#F0F0F0" };
-        private static readonly string MagnetName = SurfacePreset.BuiltInMagnet().Name;
 
         private sealed class Value
         {
-            public string Label;
+            public string Label, Hint;
             public float Min, Max;
             public Func<SurfacePreset, float?> Get;
             public Action<SurfacePreset, float> Set;
@@ -43,9 +42,10 @@ namespace MapMaker.Editor.UI
             new Value { Label = "Friction", Max = 1, Get = p => p.Friction, Set = (p, v) => p.Friction = v, Reset = p => p.Friction = null, OfBase = s => s.friction },
             new Value { Label = "Grip", Max = 3, Get = p => p.Grip, Set = (p, v) => p.Grip = v, Reset = p => p.Grip = null, OfBase = s => s.stickyness },
             new Value { Label = "Drift friction", Max = 5, Get = p => p.DriftFriction, Set = (p, v) => p.DriftFriction = v, Reset = p => p.DriftFriction = null, OfBase = s => s.driftFriction },
-            new Value { Label = "Magnet", Max = 3, Get = p => p.Magnet, Set = (p, v) => p.Magnet = v, Reset = p => p.Magnet = new SurfacePreset().Magnet },
-            new Value { Label = "Magnet grab", Min = 0.5f, Max = 5, Get = p => p.MagnetGrab, Set = (p, v) => p.MagnetGrab = v, Reset = p => p.MagnetGrab = new SurfacePreset().MagnetGrab },
-            new Value { Label = "Magnet release", Max = 1, Get = p => p.MagnetRelease, Set = (p, v) => p.MagnetRelease = v, Reset = p => p.MagnetRelease = new SurfacePreset().MagnetRelease },
+            new Value { Label = "Slowdown", Max = 3, Hint = "Steadily slows a fast car while it is on the road, throttle or not. At 1 it loses 40% of top speed each second, higher is faster. It stops braking at about 40 km/h. 0 is off.", Get = p => p.Slowdown, Set = (p, v) => p.Slowdown = v, Reset = p => p.Slowdown = 0 },
+            new Value { Label = "Magnet", Max = 3, Hint = "How hard the road pulls the car onto it, also on walls and ceilings. 1 is as strong as gravity. 0 is off.", Get = p => p.Magnet, Set = (p, v) => p.Magnet = v, Reset = p => p.Magnet = new SurfacePreset().Magnet },
+            new Value { Label = "Magnet grab", Min = 0.5f, Max = 5, Hint = "How far from the road, in metres, the magnet still holds a car. Only used when Magnet is above 0.", Get = p => p.MagnetGrab, Set = (p, v) => p.MagnetGrab = v, Reset = p => p.MagnetGrab = new SurfacePreset().MagnetGrab },
+            new Value { Label = "Magnet release", Max = 1, Hint = "Seconds the pull lasts after the car loses contact. Only used when Magnet is above 0.", Get = p => p.MagnetRelease, Set = (p, v) => p.MagnetRelease = v, Reset = p => p.MagnetRelease = new SurfacePreset().MagnetRelease },
             new Value { Label = "Magma time", Min = SurfacePreset.MinMagmaTime, Max = SurfacePreset.MaxMagmaTime, MagmaOnly = true, Get = p => p.MagmaTime, Set = (p, v) => p.MagmaTime = v, Reset = p => p.MagmaTime = null, OfBase = KillTime },
         };
 
@@ -139,9 +139,15 @@ namespace MapMaker.Editor.UI
             _panel.SetActive(false);
         }
 
-        private void AddSlider(Value value) =>
+        private void AddSlider(Value value)
+        {
             value.Slider = UiKit.Slider(_body.transform, value.Label, value.Min, value.Max,
                 v => Change(p => value.Set(p, v)), () => { }, () => { }, () => Change(value.Reset));
+            if (value.Hint == null) return;
+            var hint = value.Slider.transform.parent.gameObject.AddComponent<HoverHint>();
+            hint.Root = _root;
+            hint.Message = value.Hint;
+        }
 
         private Transform Labelled(string label)
         {
@@ -212,14 +218,14 @@ namespace MapMaker.Editor.UI
             var entries = new List<string>();
             if (p == null) entries.Add(null);
             if (count > 0) entries.AddRange(_shownList.Select(x => x.Name));
-            // Then what the map lacks: the library's, and the built-in Magnet.
+            // Then what the map lacks: the library's, and the built-ins.
             int inMap = entries.Count;
             if (doc != null)
             {
                 entries.AddRange(SurfaceStore.All.Select(x => x.Name)
                     .Where(n => doc.FindSurface(n) == null && !SurfaceRegistry.IsGameSurfaceName(n)));
-                if (doc.FindSurface(MagnetName) == null && SurfaceStore.Find(MagnetName) == null &&
-                    !SurfaceRegistry.IsGameSurfaceName(MagnetName)) entries.Add(MagnetName);
+                entries.AddRange(SurfacePreset.BuiltIns().Select(x => x.Name)
+                    .Where(n => doc.FindSurface(n) == null && SurfaceStore.Find(n) == null && !SurfaceRegistry.IsGameSurfaceName(n)));
             }
             Fill(_preset, _entries, entries, Math.Max(at, 0),
                  (name, i) => name == null ? "(choose a surface)" : i < inMap ? name
@@ -237,7 +243,7 @@ namespace MapMaker.Editor.UI
             }
             if (p == null) return;
             if (_save.interactable != Dirty) { _save.interactable = Dirty; UiKit.SetOn(_save, Dirty); }
-            bool magnet = Same(p.Name, MagnetName);
+            bool builtIn = SurfacePreset.BuiltIn(p.Name) != null;
             p = _draft; // everything below shows the unsaved values
 
             UiKit.SetField(_name, p.Name);
@@ -262,7 +268,7 @@ namespace MapMaker.Editor.UI
             var locked = _locked.GetComponentInChildren<TextMeshProUGUI>();
             string lockTick = p.Locked ? "Locked from traps [x]" : "Locked from traps [  ]";
             if (locked.text != lockTick) { locked.text = lockTick; UiKit.SetOn(_locked, p.Locked); }
-            if (_reset.gameObject.activeSelf != magnet) _reset.gameObject.SetActive(magnet);
+            if (_reset.gameObject.activeSelf != builtIn) _reset.gameObject.SetActive(builtIn);
             _forget.interactable = SurfaceStore.Find(p.Name) != null;
         }
 
@@ -293,7 +299,7 @@ namespace MapMaker.Editor.UI
             var doc = _ctrl?.Session?.Doc;
             if (doc == null || i < 0 || i >= _entries.Count || _entries[i] == null) return;
             if (doc.FindSurface(_entries[i]) != null) _selected = _entries[i];
-            else Add(SurfaceStore.Find(_entries[i])?.Clone() ?? SurfacePreset.BuiltInMagnet());
+            else Add(SurfaceStore.Find(_entries[i])?.Clone() ?? SurfacePreset.BuiltIn(_entries[i]));
         }
 
         private void Add(SurfacePreset p)
@@ -378,10 +384,10 @@ namespace MapMaker.Editor.UI
 
         private void ResetToDefault()
         {
-            var magnet = SurfacePreset.BuiltInMagnet();
-            if (_draft == null) return;
-            magnet.Name = _draft.Name;
-            _draft = magnet;
+            var builtIn = _draft == null ? null : SurfacePreset.BuiltIn(_draft.Name);
+            if (builtIn == null) return;
+            builtIn.Name = _draft.Name;
+            _draft = builtIn;
             _stale = true;
         }
 

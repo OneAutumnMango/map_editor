@@ -26,6 +26,10 @@ namespace MapMaker.Format
         public float MagnetGrab { get; set; } = 1.5f;
         public float MagnetRelease { get; set; } = 0.25f;
 
+        /// <summary>How hard the road brakes a fast car, 0 (off) to 3; see <see cref="Format.Slowdown"/>.</summary>
+        public float Slowdown { get; set; }
+        public bool ShouldSerializeSlowdown() => Slowdown != 0;
+
         /// <summary>Kills like the game's magma, with its timer and countdown.</summary>
         public bool Magma { get; set; }
         public bool ShouldSerializeMagma() => Magma;
@@ -44,5 +48,15 @@ namespace MapMaker.Format
 
         public static SurfacePreset BuiltInMagnet() =>
             new SurfacePreset { Name = "Magnet", Base = "Asphalt", Tint = "#B040FF", Magnet = 1.5f, Locked = true };
+
+        public static SurfacePreset BuiltInPenalty() =>
+            new SurfacePreset { Name = "Penalty", Base = "Asphalt", Tint = "#40E070", Slowdown = 1f };
+
+        /// <summary>The surfaces every map can use without making them; fresh copies.</summary>
+        public static SurfacePreset[] BuiltIns() => new[] { BuiltInMagnet(), BuiltInPenalty() };
+
+        /// <summary>The built-in called <paramref name="name"/>, or null.</summary>
+        public static SurfacePreset BuiltIn(string name) =>
+            BuiltIns().FirstOrDefault(p => string.Equals(p.Name, name, System.StringComparison.OrdinalIgnoreCase));
     }
 }
