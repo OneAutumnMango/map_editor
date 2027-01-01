@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1
+
+- The no-trap box at the start now moves with the start.
+- Validating: the infinite jumps, infinite dashes and magma immunity buttons show as off and greyed out.
+
 ## 1.5.0
 
 - New built-in surface **Penalty**: green asphalt with Slowdown 1.

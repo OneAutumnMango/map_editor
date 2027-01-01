@@ -93,6 +93,9 @@ namespace MapMaker.Editor.UI
         private static void ShowToggle(Button b, string name, bool on)
         {
             if (!b) return;
+            var locked = Patches.GhostRecords.Validating; // validating ignores all three
+            b.interactable = !locked;
+            on &= !locked;
             var t = b.GetComponentInChildren<TextMeshProUGUI>();
             t.text = $"{name}: {(on ? "on" : "off")}";
             UiKit.SetOn(b, on);
