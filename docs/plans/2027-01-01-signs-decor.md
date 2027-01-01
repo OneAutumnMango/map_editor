@@ -18,7 +18,7 @@ All paths are relative to `map_editor/`. Unit tests: `dotnet test tests/MapMaker
 - Text and colour are never in `LayoutHash`; existing maps keep their hashes.
 - Palette family name: `Signs & Decor`.
 - No asset bundles, no new assembly references (a new one needs `pwsh build/make-stubs.ps1`).
-- Solid items: static colliders, no rigidbody, the scenery props' layer. Non-solid items: no collider.
+- Solid items: static colliders, no rigidbody, layer 0. Materials: URP/Unlit, `_BaseColor`, one per colour. Non-solid items: no collider.
 
 ## Review Focus
 
@@ -38,9 +38,9 @@ All paths are relative to `map_editor/`. Unit tests: `dotnet test tests/MapMaker
 
 **Security flag:** none
 
-- [ ] **Step 1:** Spawn at the start marker one runtime-mesh quad with a material cloned from a harvested piece, tinted `#FFCC00`, and one 3D `TextMeshPro` reading `TEST <b>` with `richText = false`. Log the material shader, colour property, font name and a scenery prop collider's layer.
-- [ ] **Step 2:** Build, load any map. Expected: yellow quad and the literal text `TEST <b>` visible, not pink, not black, and depth-tested (hidden behind walls).
-- [ ] **Step 3:** Write the note, delete the spike, commit the note. If Step 2 fails, stop and report to the user.
+- [x] **Step 1:** Spawn at the start marker one runtime-mesh quad with a material cloned from a harvested piece, tinted `#FFCC00`, and one 3D `TextMeshPro` reading `TEST <b>` with `richText = false`. Log the material shader, colour property, font name and a scenery prop collider's layer.
+- [x] **Step 2:** Build, load any map. Expected: yellow quad and the literal text `TEST <b>` visible, not pink, not black, and depth-tested (hidden behind walls).
+- [x] **Step 3:** Write the note, delete the spike, commit the note. If Step 2 fails, stop and report to the user.
 
 ### Task 2: Ids, data and format rules
 

@@ -18,7 +18,7 @@ Non-goals: custom images or models, animation, movable cones, a font choice, dra
 
 ## Architecture
 
-Meshes are generated at runtime; text uses TextMeshPro with a font the game already ships. Materials are cloned from game materials so shaders are guaranteed to be in the build. No asset bundles.
+Meshes are generated at runtime; text uses TextMeshPro with a font the game already ships. Materials are new instances of the URP Unlit shader, which the game ships (see docs/notes/signs-spike.md). No asset bundles.
 
 - `MapMaker.Format/Catalog/AssetIds.cs`: the ids, and for each id its traits (solid, has text, drapes, default colour). No Unity dependency.
 - `MapMaker/Catalog/AssetCatalog.cs`: one `PieceTemplate` per id, registered next to the harvested pieces and obstacles, so palette, placement, selection, scale and thumbnails work unchanged. `PieceInfo.Family` is "Signs & Decor".
@@ -46,7 +46,7 @@ A map containing any `asset/` piece is written as `formatVersion` 4. `SupportedF
 
 ## Collision
 
-Solid items get static colliders with no rigidbody, on the same layer as scenery props. Non-solid items get no physics collider that a car can touch, but must still be clickable in the editor.
+Solid items get static colliders with no rigidbody, on layer 0 (Default). Non-solid items get no physics collider that a car can touch, but must still be clickable in the editor.
 
 ## Errors
 
