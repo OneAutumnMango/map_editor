@@ -96,13 +96,13 @@ Ids and traits:
 - Consumes: nothing.
 - Produces:
   - `static (float[] Xz, int[] Triangles) ArrowShapes.Get(string kind)`; `kind` = `straight|left|right|uturn`; metres, centred, pointing +Z, fits 4 x 6 m, triangles wind clockwise seen from +Y.
-  - `static (float[] Xz, int[] Triangles, int[] FromA, int[] FromB, float[] T) MeshSubdivision.Split(float[] xz, int[] triangles, float maxEdge)`; each output vertex is `lerp(in[FromA], in[FromB], T)`, so UVs can be interpolated the same way.
+  - `static (float[] Xz, int[] Triangles, int[] FromA, int[] FromB, float[] T) MeshSubdivision.Split(float[] xz, int[] triangles, float maxEdge)`; `FromA`/`FromB` index **output** vertices (always earlier ones): copy the input UVs first, then fill each later vertex in index order as `lerp(out[FromA], out[FromB], T)`.
 
-- [ ] **Step 1: Write failing tests:** every kind fits the 4 x 6 box with all triangles wound the same way; `Left` is `Right` mirrored in X; `Split` leaves no edge longer than `maxEdge = 0.5f` and preserves total area within 1e-3.
-- [ ] **Step 2:** Run tests. Expected: FAIL.
-- [ ] **Step 3:** Implement. Split by repeatedly bisecting the longest edge, sharing midpoints between neighbours.
-- [ ] **Step 4:** Run tests. Expected: PASS.
-- [ ] **Step 5:** Commit `Signs & Decor: arrow outlines and subdivision`.
+- [x] **Step 1: Write failing tests:** every kind fits the 4 x 6 box with all triangles wound the same way; `Left` is `Right` mirrored in X; `Split` leaves no edge longer than `maxEdge = 0.5f` and preserves total area within 1e-3.
+- [x] **Step 2:** Run tests. Expected: FAIL.
+- [x] **Step 3:** Implement. Split by repeatedly bisecting the longest edge, sharing midpoints between neighbours.
+- [x] **Step 4:** Run tests. Expected: PASS.
+- [x] **Step 5:** Commit `Signs & Decor: arrow outlines and subdivision`.
 
 ### Task 4: Catalog entries and meshes
 
