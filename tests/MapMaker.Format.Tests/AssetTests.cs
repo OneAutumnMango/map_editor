@@ -1,0 +1,192 @@
+using System.Collections.Generic;
+using System.Linq;
+using MapMaker.Format.Catalog;
+using MapMaker.Format.Editing;
+using MapMaker.Format.Records;
+using Xunit;
+
+namespace MapMaker.Format.Tests
+{
+    public class AssetTests
+    {
+        private static PieceRef Asset(string name, string text = null, string color = null) =>
+            new PieceRef { Piece = "asset/" + name, Text = text, Color = color };
+
+        private static MapDocument Doc(params PieceRef[] pieces) => new MapDocument
+        {
+            Id = "author.assets",
+            Host = "Snake",
+            Difficulty = 1,
+            Pieces = pieces.ToList(),
+            Markers = new Markers { Start = new Pose(), Finish = new Pose() },
+        };
+
+        [Theory]
+        [InlineData("flat-arrow-straight", false, false, true, "#FFCC00", null)]
+        [InlineData("flat-arrow-left", false, false, true, "#FFCC00", null)]
+        [InlineData("flat-arrow-right", false, false, true, "#FFCC00", null)]
+        [InlineData("flat-arrow-uturn", false, false, true, "#FFCC00", null)]
+        [InlineData("flat-text", false, true, true, "#FFFFFF", "TEXT")]
+        [InlineData("sign-arrow", true, false, false, "#FFCC00", null)]
+        [InlineData("sign-text", true, true, false, "#FFFFFF", "TEXT")]
+        [InlineData("sign-jump", true, false, false, "#FFCC00", "JUMP")]
+        [InlineData("sign-danger", true, false, false, "#E03030", "DANGER")]
+        [InlineData("sign-slow", true, false, false, "#FFFFFF", "SLOW")]
+        [InlineData("float-arrow", false, false, false, "#FFCC00", null)]
+        [InlineData("float-text", false, true, false, "#FFFFFF", "TEXT")]
+        [InlineData("cone", true, false, false, "#FF6A00", null)]
+        [InlineData("block", true, false, false, "#3A7BFF", null)]
+        [InlineData("banner", true, true, false, "#E03030", "FINISH LINE")]
+        [InlineData("light-strip", false, false, false, "#40E0FF", null)]
+        public void Traits(string name, bool solid, bool hasText, bool drapes, string color, string text)
+        {
+            Assert.True(AssetIds.TryGet("asset/" + name, out var info));
+            Assert.Equal("asset/" + name, info.Id);
+            Assert.False(string.IsNullOrWhiteSpace(info.DisplayName));
+            Assert.Equal(solid, info.Solid);
+            Assert.Equal(hasText, info.HasText);
+            Assert.Equal(drapes, info.Drapes);
+            Assert.Equal(color, info.DefaultColor);
+            Assert.Equal(text, info.DefaultText);
+        }
+
+        [Fact]
+        public void Ids_AreSixteenUnique_AndUnknownIsNotFound()
+        {
+            Assert.Equal(16, AssetIds.All.Select(a => a.Id).Distinct().Count());
+            Assert.Equal(16, AssetIds.All.Count);
+            Assert.True(AssetIds.IsAsset("asset/nope"));
+            Assert.False(AssetIds.IsAsset("obstacle/cone"));
+            Assert.False(AssetIds.IsAsset(null));
+            Assert.False(AssetIds.TryGet("asset/nope", out _));
+            Assert.False(AssetIds.TryGet(null, out _));
+        }
+
+        [Fact]
+        public void RoundTrip_KeepsTextAndColor()
+        {
+            var doc = Doc(Asset("sign-text", "<b>GO</b>", "#112233"), Asset("cone"));
+            var json = MapSerializer.Save(doc);
+            var back = MapSerializer.Load(json);
+            Assert.Equal("<b>GO</b>", back.Pieces[0].Text);
+            Assert.Equal("#112233", back.Pieces[0].Color);
+            Assert.Null(back.Pieces[1].Text);
+            Assert.Null(back.Pieces[1].Color);
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(json, "\"text\""));
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(json, "\"color\""));
+        }
+
+        [Fact]
+        public void Save_IsVersion4_OnlyWithAssetPieces()
+        {
+            var doc = Doc(Asset("cone"));
+            MapSerializer.Save(doc);
+            Assert.Equal(4, doc.FormatVersion);
+            Assert.Equal(4, MapSerializer.Load(MapSerializer.Save(doc)).FormatVersion);
+
+            doc.Pieces[0] = new PieceRef { Piece = "obstacle/a" };
+            MapSerializer.Save(doc);
+            Assert.Equal(1, doc.FormatVersion);
+
+            doc.Pieces[0].EdgeSurface = "Ice";
+            MapSerializer.Save(doc);
+            Assert.Equal(3, doc.FormatVersion);
+        }
+
+        [Fact]
+        public void Validator_AcceptsAssetPieceId()
+        {
+            var r = MapValidator.Validate(Doc(Asset("cone")));
+            Assert.True(r.IsValid, string.Join("; ", r.Issues));
+            Assert.False(MapValidator.Validate(Doc(Asset("a/b"))).IsValid);
+            Assert.False(MapValidator.Validate(Doc(Asset(""))).IsValid);
+        }
+
+        [Fact]
+        public void Validator_RejectsText_Over64_OrControlChars()
+        {
+            Assert.Equal(64, MapValidator.MaxPieceTextLength);
+            Assert.True(MapValidator.Validate(Doc(Asset("sign-text", new string('a', 64)))).IsValid);
+            foreach (var bad in new[] { new string('a', 65), "a\nb", "a\u2028b" })
+            {
+                var issue = Assert.Single(MapValidator.Validate(Doc(Asset("sign-text", bad))).Issues);
+                Assert.True(issue.IsError);
+                Assert.Equal("pieces[0].text", issue.Path);
+            }
+        }
+
+        [Fact]
+        public void LayoutHash_IgnoresNonSolidAssets_AndTextAndColor()
+        {
+            var road = new PieceRef { Piece = "obstacle/a" };
+            var plain = LayoutHash.Of(Doc(road, Asset("cone")));
+            var arrow = Asset("flat-arrow-left");
+            Assert.Equal(plain, LayoutHash.Of(Doc(road, arrow, Asset("cone"))));
+            arrow.Pos = new[] { 5f, 0f, 0f };
+            Assert.Equal(plain, LayoutHash.Of(Doc(arrow, road, Asset("cone", "x", "#000000"))));
+        }
+
+        [Fact]
+        public void LayoutHash_CountsSolidAssets()
+        {
+            var cone = Asset("cone");
+            var doc = Doc(cone);
+            var before = LayoutHash.Of(doc);
+            Assert.NotEqual(LayoutHash.Of(Doc()), before);
+            cone.Pos = new[] { 1f, 0f, 0f };
+            Assert.NotEqual(before, LayoutHash.Of(doc));
+        }
+
+        [Fact]
+        public void Copies_KeepTextAndColor()
+        {
+            var s = new EditSession(Doc(Asset("sign-text", "GO", "#112233")), () => 0);
+            s.Selection.Set(0);
+            Assert.True(s.Copy());
+            s.Execute(new Paste(s.Clipboard, new Vec3(1f, 0f, 0f)));
+            s.Execute(new AddPiece(s.Doc.Pieces[0], null));
+            Assert.Equal(3, s.Doc.Pieces.Count);
+            Assert.All(s.Doc.Pieces, p =>
+            {
+                Assert.Equal("GO", p.Text);
+                Assert.Equal("#112233", p.Color);
+            });
+        }
+
+        [Fact]
+        public void SetStyle_ChangesAll_UndoRestoresEach()
+        {
+            var s = new EditSession(Doc(Asset("sign-text", "A", "#111111"), Asset("cone"), Asset("flat-text", "B")), () => 0);
+            var changes = new List<EditChange>();
+            s.Changed += changes.Add;
+            string[] Texts() => s.Doc.Pieces.Select(p => p.Text).ToArray();
+            string[] Colors() => s.Doc.Pieces.Select(p => p.Color).ToArray();
+
+            s.Execute(new SetStyle(new[] { 2, 0 }, p => p.Text + "!", p => "#222222"));
+            Assert.Equal(new[] { "A!", null, "B!" }, Texts());
+            Assert.Equal(new[] { "#222222", null, "#222222" }, Colors());
+            var change = Assert.Single(changes);
+            Assert.Equal(EditChangeKind.Updated, change.Kind);
+            Assert.Equal(new[] { 0, 2 }, change.Indexes);
+
+            Assert.True(s.Undo());
+            Assert.Equal(new[] { "A", null, "B" }, Texts());
+            Assert.Equal(new[] { "#111111", null, null }, Colors());
+            Assert.True(s.Redo());
+            Assert.Equal(new[] { "A!", null, "B!" }, Texts());
+
+            s.Execute(new SetStyle(new[] { 0 }, null, p => null));
+            Assert.Equal("A!", s.Doc.Pieces[0].Text);
+            Assert.Null(s.Doc.Pieces[0].Color);
+        }
+
+        [Fact]
+        public void SetStyle_NoDifference_IsNotRecorded()
+        {
+            var s = new EditSession(Doc(Asset("sign-text", "A")), () => 0);
+            s.Execute(new SetStyle(new[] { 0 }, p => "A", null));
+            Assert.False(s.Dirty);
+            Assert.False(s.Undo());
+        }
+    }
+}

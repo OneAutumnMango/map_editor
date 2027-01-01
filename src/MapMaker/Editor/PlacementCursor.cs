@@ -686,7 +686,7 @@ namespace MapMaker.Editor
                 return;
             }
             int before = _s.Doc.Pieces.Count;
-            _s.Execute(new AddPiece(new PieceRef { Piece = last.Piece, Pos = next.Pos, Rot = next.Rot, Scale = last.Scale, Surface = last.Surface, EdgeSurface = last.EdgeSurface }, null));
+            _s.Execute(new AddPiece(new PieceRef { Piece = last.Piece, Pos = next.Pos, Rot = next.Rot, Scale = last.Scale, Surface = last.Surface, EdgeSurface = last.EdgeSurface, Text = last.Text, Color = last.Color }, null));
             if (_s.Doc.Pieces.Count > before) _s.Repeats.Add(_s.Doc.Pieces[before], _s.Doc.Pieces, last);
             AfterAdd(before, $"repeated {last.Piece} at {HostLevelAdapter.V(pos)}:", select: SelectTool);
         }

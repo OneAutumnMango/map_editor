@@ -120,23 +120,23 @@ namespace MapMaker.Format.Tests
         }
 
         [Fact]
-        public void Load_FormatVersion3_Throws()
+        public void Load_FutureFormatVersion_Throws()
         {
-            var json = Minimal.Replace("\"formatVersion\": 1", "\"formatVersion\": 4");
+            var json = Minimal.Replace("\"formatVersion\": 1", "\"formatVersion\": 5");
 
             var ex = Assert.Throws<MapFormatException>(() => MapSerializer.Load(json));
 
-            Assert.Contains("formatVersion 4", ex.Message);
+            Assert.Contains("formatVersion 5", ex.Message);
         }
 
         [Fact]
-        public void Load_FormatVersion3_WithIncompatibleShape_StillReportsVersion()
+        public void Load_FutureFormatVersion_WithIncompatibleShape_StillReportsVersion()
         {
-            var json = "{ \"formatVersion\": 4, \"pieces\": { \"not\": \"an array\" } }";
+            var json = "{ \"formatVersion\": 5, \"pieces\": { \"not\": \"an array\" } }";
 
             var ex = Assert.Throws<MapFormatException>(() => MapSerializer.Load(json));
 
-            Assert.Contains("formatVersion 4", ex.Message);
+            Assert.Contains("formatVersion 5", ex.Message);
         }
 
         [Fact]

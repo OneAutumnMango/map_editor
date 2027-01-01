@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using MapMaker.Format.Catalog;
 
 namespace MapMaker.Format.Records
 {
@@ -19,6 +20,8 @@ namespace MapMaker.Format.Records
             s.Append(d.Laps.ToString(CultureInfo.InvariantCulture)).Append(';');
             foreach (var p in d.Pieces)
             {
+                // Cars pass through non-solid assets; text and colour never count.
+                if (AssetIds.TryGet(p.Piece, out var asset) && !asset.Solid) continue;
                 s.Append('P');
                 Text(s, p.Piece);
                 Numbers(s, p.Pos);

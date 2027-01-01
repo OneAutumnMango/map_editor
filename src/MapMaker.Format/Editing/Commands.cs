@@ -249,6 +249,47 @@ namespace MapMaker.Format.Editing
         }
     }
 
+    /// <summary>Sets the text and colour of several pieces as one undo step.</summary>
+    public sealed class SetStyle : IEditCommand
+    {
+        private readonly int[] _indexes;
+        private readonly Func<PieceRef, string> _text, _color;
+        private (string Text, string Color)[] _before, _after; // taken on the first Do
+
+        /// <param name="text">The new text from the piece as it is; null leaves text alone.</param>
+        /// <param name="color">As <paramref name="text"/>, for the colour.</param>
+        public SetStyle(IReadOnlyList<int> indexes, Func<PieceRef, string> text, Func<PieceRef, string> color)
+        {
+            _indexes = (indexes ?? throw new ArgumentNullException(nameof(indexes))).Distinct().OrderBy(i => i).ToArray();
+            _text = text;
+            _color = color;
+        }
+
+        public void Do(MapDocument d, List<EditChange> ch)
+        {
+            if (_before == null)
+            {
+                _before = _indexes.Select(i => (d.Pieces[i].Text, d.Pieces[i].Color)).ToArray();
+                _after = _indexes.Select(i => d.Pieces[i])
+                    .Select(p => (_text == null ? p.Text : _text(p), _color == null ? p.Color : _color(p))).ToArray();
+            }
+            Apply(d, _after, ch);
+        }
+
+        public void Undo(MapDocument d, List<EditChange> ch) => Apply(d, _before, ch);
+
+        private void Apply(MapDocument d, (string Text, string Color)[] styles, List<EditChange> ch)
+        {
+            if (_before.SequenceEqual(_after)) return; // nothing to record
+            for (int i = 0; i < _indexes.Length; i++)
+            {
+                d.Pieces[_indexes[i]].Text = styles[i].Text;
+                d.Pieces[_indexes[i]].Color = styles[i].Color;
+            }
+            ch.Add(new EditChange(EditChangeKind.Updated, _indexes));
+        }
+    }
+
     /// <summary>Sets a piece's scale (the inspector's scale fields).</summary>
     public sealed class SetScale : IEditCommand
     {
@@ -488,6 +529,8 @@ namespace MapMaker.Format.Editing
             Scale = Of(p.Scale),
             Surface = p.Surface,
             EdgeSurface = p.EdgeSurface,
+            Text = p.Text,
+            Color = p.Color,
         };
 
         public static List<SurfacePreset> Of(IReadOnlyList<SurfacePreset> presets) => presets.Select(p => p.Clone()).ToList();

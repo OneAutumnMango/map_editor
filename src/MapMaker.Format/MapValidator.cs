@@ -31,8 +31,9 @@ namespace MapMaker.Format
         public const int MaxPieceIdLength = 256;
         public const int MaxLaps = 10;
         public const int MaxDescriptionLength = 200;
+        public const int MaxPieceTextLength = 64;
         // No control characters, at most MaxPieceIdLength chars (the lookahead), then one of the id forms.
-        private static readonly Regex PieceRegex = new Regex(@"\A(?=\P{Cc}{1," + MaxPieceIdLength + @"}\z)(?:tile/[^/]+/[^/]+/[^/]+/[^/]+|biome/[^/]+/.+|obstacle/[^/]+|[^/]+/(tile|prop)/.+)\z", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+        private static readonly Regex PieceRegex = new Regex(@"\A(?=\P{Cc}{1," + MaxPieceIdLength + @"}\z)(?:tile/[^/]+/[^/]+/[^/]+/[^/]+|biome/[^/]+/.+|obstacle/[^/]+|asset/[^/]+|[^/]+/(tile|prop)/.+)\z", RegexOptions.CultureInvariant | RegexOptions.Singleline);
         private static readonly Regex TintRegex = new Regex(@"\A#[0-9a-fA-F]{6}\z", RegexOptions.CultureInvariant);
         private const float MinQuatSqrLen = 1e-6f;
 
@@ -120,7 +121,11 @@ namespace MapMaker.Format
                 return;
             }
             if (string.IsNullOrEmpty(piece.Piece) || !PieceRegex.IsMatch(piece.Piece))
-                Add(r, path + ".piece", "Piece id must look like tile/<mesh>/<scale>/<usage>/<level>, biome/<prefab>/<path>, obstacle/<name> or (legacy) <level>/(tile|prop)/<key>, at most 256 characters, no control characters.", true);
+                Add(r, path + ".piece", "Piece id must look like tile/<mesh>/<scale>/<usage>/<level>, biome/<prefab>/<path>, obstacle/<name>, asset/<name> or (legacy) <level>/(tile|prop)/<key>, at most 256 characters, no control characters.", true);
+
+            if (piece.Text != null && (piece.Text.Length > MaxPieceTextLength ||
+                                       piece.Text.Any(c => char.IsControl(c) || c == '\u2028' || c == '\u2029')))
+                Add(r, path + ".text", "Text must be one line of at most " + MaxPieceTextLength + " characters, no control characters.", true);
 
             CheckPos(r, piece.Pos, path + ".pos");
             CheckRot(r, piece.Rot, path + ".rot");

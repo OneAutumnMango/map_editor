@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace MapMaker.Format
 {
-    /// <summary>In-memory form of a <c>*.ssmap.json</c> file (formatVersion 1, 2 with surface presets, 3 with edge surfaces).</summary>
+    /// <summary>In-memory form of a <c>*.ssmap.json</c> file (formatVersion 1, 2 with surface presets, 3 with edge surfaces, 4 with assets).</summary>
     public class MapDocument
     {
         public int FormatVersion { get; set; } = 1;
@@ -47,7 +47,7 @@ namespace MapMaker.Format
         public bool ShouldSerializeSurfaces() => Surfaces != null && Surfaces.Count > 0;
     }
 
-    /// <summary>One placed piece. Piece id is <c>tile/...</c>, <c>biome/...</c>, <c>obstacle/&lt;name&gt;</c> or (legacy) <c>&lt;level&gt;/(tile|prop)/&lt;key&gt;</c>.</summary>
+    /// <summary>One placed piece. Piece id is <c>tile/...</c>, <c>biome/...</c>, <c>obstacle/&lt;name&gt;</c>, <c>asset/&lt;name&gt;</c> or (legacy) <c>&lt;level&gt;/(tile|prop)/&lt;key&gt;</c>.</summary>
     public class PieceRef
     {
         public string Piece { get; set; }
@@ -61,6 +61,10 @@ namespace MapMaker.Format
         public string Surface { get; set; }
         /// <summary>Surface of the road's edges (its Border pieces); null means they follow <see cref="Surface"/>.</summary>
         public string EdgeSurface { get; set; }
+        /// <summary>Writing on an asset, at most <see cref="MapValidator.MaxPieceTextLength"/> characters on one line; null = none.</summary>
+        public string Text { get; set; }
+        /// <summary>An asset's colour, <c>#RRGGBB</c>; null = its default.</summary>
+        public string Color { get; set; }
     }
 
     public class Pose

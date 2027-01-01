@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using MapMaker.Format.Catalog;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
@@ -13,7 +14,7 @@ namespace MapMaker.Format
     /// </summary>
     public static class MapSerializer
     {
-        public const int SupportedFormatVersion = 3;
+        public const int SupportedFormatVersion = 4;
         public const int MaxPieces = 20000;
         private const int MaxJsonDepth = 64;
 
@@ -99,7 +100,8 @@ namespace MapMaker.Format
         {
             if (doc == null) throw new ArgumentNullException(nameof(doc));
             // The lowest version that can hold the map, so older builds still open maps without the newer features.
-            doc.FormatVersion = doc.Pieces != null && doc.Pieces.Exists(p => !string.IsNullOrEmpty(p?.EdgeSurface)) ? 3
+            doc.FormatVersion = doc.Pieces != null && doc.Pieces.Exists(p => AssetIds.IsAsset(p?.Piece)) ? 4
+                : doc.Pieces != null && doc.Pieces.Exists(p => !string.IsNullOrEmpty(p?.EdgeSurface)) ? 3
                 : doc.ShouldSerializeSurfaces() ? 2 : 1;
             return JsonConvert.SerializeObject(doc, CreateSettings());
         }
