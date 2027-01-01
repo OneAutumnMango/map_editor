@@ -42,7 +42,7 @@ The placement keys are the game's own obstacle placement bindings, so rebinds ap
 |---|---|---|
 | Move (with the grid on and a piece held or selected, a tap moves one grid step) | W A S D / arrows | left stick |
 | Up / down | E / Q | right stick up / down |
-| Cycle speed (slow, standard, fast) | F | X |
+| Cycle speed (slow, standard, fast, faster) | F | X |
 | Snap to the surface below (hold) | Shift | LB |
 | Anchor snap to a neighbouring piece (hold) | G | LT |
 | Next snap joint (while holding G) | X | |
@@ -96,7 +96,7 @@ Every rotation (sphere, yaw / pitch, quarter turn, angle snap and the Selection 
 
 The Start and Finish markers only turn about the vertical axis: holding RMB or Alt turns them with the mouse or A / D. The quarter turns (R, Shift+R, Alt+R) ease in and out over 0.4 s without overshooting; Shift+R pitches about the world axis nearest the camera's right, Alt+R rolls about the one nearest its forward, so the piece stays square. Alt held alone is the rotation sphere; Alt+R rolls and keeps the sphere off for that hold, and Shift+R does not snap to the surface.
 
-The camera orbits the middle of the piece you are working on (the held ghost or the selected piece). Selecting a piece, undo and redo leave the camera where it is. As soon as you act on the piece (move it, turn it, snap it, scale it), the camera glides to its centre in about 0.4 s and from then on follows and orbits that centre, so the piece stays in the middle of the screen. The selected piece glows yellow. With nothing held or selected, W A S D and E / Q fly the camera at a constant speed (F cycles slow, standard and fast: W A S D at 2, 16 and 60 m/s, E / Q at 1, 8 and 30 m/s), with no grid steps, grid snap or easing.
+A crosshair marks the centre of the screen. The camera orbits the middle of the piece you are working on (the held ghost or the selected piece). Selecting a piece, undo and redo leave the camera where it is. As soon as you act on the piece (move it, turn it, snap it, scale it), the camera glides to its centre in about 0.4 s and from then on follows and orbits that centre, so the piece stays in the middle of the screen. The selected piece glows yellow. With nothing held or selected, W A S D and E / Q fly the camera at a constant speed (F cycles slow, standard, fast and faster: W A S D at 2, 16, 60 and 120 m/s, E / Q at 1, 8, 30 and 60 m/s), with no grid steps, grid snap or easing.
 
 There are no separate place and select modes: what you can do depends on what is in your hand. Picking a piece or trap in the palette, or pressing **Start**, **Finish** or **Podium**, puts it in your hand: Enter places it (a marker is moved there) and you keep holding it, and a click on a piece or marker drops it and selects that one. **Esc**, or clicking the held card or marker button again, drops it. The editor opens with empty hands, and then a click selects a piece, so W A S D, E / Q, R and the snaps act on it at once; clicking it again deselects it, Ctrl+click adds or removes a piece, and Ctrl+A selects every piece. Several selected pieces move and turn together. Clicking empty space or pressing Escape clears the selection. Ctrl+A and pasting (Ctrl+V) drop the held item and select the result; Ctrl+D duplicates the selection.
 

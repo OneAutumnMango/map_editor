@@ -45,6 +45,7 @@ namespace MapMaker.Editor.UI
         private readonly PieceThumbnails _thumbs = new PieceThumbnails();
         private readonly HashSet<PieceTreeNode> _expanded = new HashSet<PieceTreeNode>();
         private readonly List<Card> _cards = new List<Card>();
+        private readonly Dictionary<string, Card> _made = new Dictionary<string, Card>(); // by piece id, across categories
         private readonly Dictionary<PieceTreeNode, int> _matchCount = new Dictionary<PieceTreeNode, int>();
         private PieceTreeNode _tree, _selectedNode, _favourites, _recent, _blueprints;
         private int _blueprintVersion = -1;
@@ -223,6 +224,9 @@ namespace MapMaker.Editor.UI
             if (!ReferenceEquals(tree, _tree))
             {
                 _tree = tree;
+                foreach (var c in _made.Values) if (c.Rect) { c.Rect.gameObject.SetActive(false); UObject.Destroy(c.Rect.gameObject); }
+                _made.Clear();
+                _cards.Clear();
                 _expanded.Clear();
                 _expanded.Add(tree);
                 _selectedNode = tree.Children.FirstOrDefault() ?? tree;
@@ -235,6 +239,7 @@ namespace MapMaker.Editor.UI
             _blueprintVersion = -1;
             RefreshShortlists();
             ApplyOptions(); // the config file may have been reloaded
+            _thumbs.Prewarm(PieceTreeBuilder.Walk(tree).SelectMany(n => n.PieceIds).Distinct()); // cached ones are skipped
         }
 
         public void OnHide() => _thumbs.Stop();
@@ -436,17 +441,44 @@ namespace MapMaker.Editor.UI
 
         private void RebuildGrid()
         {
-            foreach (var c in _cards) if (c.Rect) UObject.Destroy(c.Rect.gameObject);
+            // Cards are hidden and reused, not rebuilt. Blueprint cards are rebuilt: their content can change.
+            foreach (var c in _cards)
+            {
+                if (!c.Rect) continue;
+                c.Rect.gameObject.SetActive(false); // Destroy is deferred: keep it out of this frame's layout
+                if (Blueprints.IsId(c.Id)) UObject.Destroy(c.Rect.gameObject);
+            }
             _cards.Clear();
             _shownPiece = null;
             var node = _selectedNode ?? _tree;
             var ids = PiecesUnder(node).Distinct().ToList();
             int total = ids.Count;
-            foreach (var id in ids.Take(MaxCards)) _cards.Add(MakeCard(id));
+            foreach (var id in ids.Take(MaxCards))
+            {
+                var card = CardFor(id);
+                card.Rect.SetAsLastSibling();
+                _cards.Add(card);
+            }
             string where = node == _tree ? "All pieces" : node.Name;
             _info.text = total > MaxCards ? $"{where}: first {MaxCards} of {total} (pick a category or search)" : $"{where}: {total} {(node == _blueprints ? "blueprint" : "piece")}{(total == 1 ? "" : "s")}";
-            var sr = _gridContent.GetComponentInParent<ScrollRect>();
-            if (sr) sr.verticalNormalizedPosition = 1;
+            // Lay out now: until then new cards all sit at one spot and every one would count as visible.
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_gridContent);
+            _gridContent.anchoredPosition = Vector2.zero;
+            _gridScroll.StopMovement();
+        }
+
+        private Card CardFor(string id)
+        {
+            if (Blueprints.IsId(id)) return MakeCard(id);
+            if (_made.TryGetValue(id, out var c) && c.Rect)
+            {
+                c.Rect.gameObject.SetActive(true);
+                c.Highlight.SetActive(false);
+                SetStar(c, _favourites.PieceIds.Contains(id));
+                LayoutCard(c); // the columns may have changed since it was made
+                return c;
+            }
+            return _made[id] = MakeCard(id);
         }
 
         // A compact card in the game's card colours (UiKit.ResolveGameStyle): border, background, square thumbnail,
@@ -559,6 +591,7 @@ namespace MapMaker.Editor.UI
         private readonly Vector3[] _corners = new Vector3[4];
         private void RequestVisibleThumbnails()
         {
+            _thumbs.ClearQueue(); // only what is on screen now waits, not what was scrolled or clicked past
             if (_cards.Count == 0 || !_gridViewport) return;
             _gridViewport.GetWorldCorners(_corners);
             float top = _corners[1].y, bottom = _corners[0].y, margin = (top - bottom) * 0.5f;
@@ -600,12 +633,12 @@ namespace MapMaker.Editor.UI
     /// far from the level and a disabled camera, enabled for that frame, renders it into one shared MSAA + depth
     /// target (the pipeline renders enabled cameras with a target texture). The next frame the result is blitted
     /// into a small per-piece RenderTexture (no MSAA, no depth, 64 KB) and the clone is destroyed. The cache is an
-    /// LRU of <see cref="Capacity"/> entries (about 19 MB); evicted textures are destroyed and re-rendered on demand.
+    /// LRU of <see cref="Capacity"/> entries (at most about 64 MB); evicted textures are destroyed and re-rendered on demand.
     /// Any failure disables the renderer (logged once); cards then keep their family icon.
     /// </summary>
     public sealed class PieceThumbnails
     {
-        public const int Size = 128, Capacity = 300;
+        public const int Size = 128, Capacity = PalettePanel.MaxCards + 24; // a full grid never evicts itself
         private static readonly Vector3 Stage = new Vector3(0f, 12000f, 0f);
 
         private readonly Dictionary<string, LinkedListNode<(string id, RenderTexture rt)>> _cache = new Dictionary<string, LinkedListNode<(string, RenderTexture)>>();
@@ -614,6 +647,7 @@ namespace MapMaker.Editor.UI
         private readonly List<string> _queue = new List<string>();
         private Camera _cam;
         private RenderTexture _target;
+        private readonly Queue<string> _background = new Queue<string>(); // rendered while nothing on screen waits
         private GameObject _clone;
         private string _cloneId;
         private int _renderFrame;
@@ -644,6 +678,14 @@ namespace MapMaker.Editor.UI
 
         public void ClearQueue() => _queue.Clear();
 
+        /// <summary>Renders these ahead of being shown, one at a time, after whatever is on screen.</summary>
+        public void Prewarm(IEnumerable<string> ids)
+        {
+            _background.Clear();
+            foreach (var id in ids)
+                if (!(ObstacleCatalog.TryGetDescription(id, out var d) && d.thumbnail)) _background.Enqueue(id);
+        }
+
         public void Tick()
         {
             if (_broken) return;
@@ -654,10 +696,11 @@ namespace MapMaker.Editor.UI
                     if (_clone && Time.frameCount <= _renderFrame) return; // not rendered yet
                     Finish();
                 }
-                while (_queue.Count > 0)
+                while (_queue.Count > 0 || (_background.Count > 0 && _cache.Count < Capacity)) // never evicts to prewarm
                 {
-                    var id = _queue[0];
-                    _queue.RemoveAt(0);
+                    string id;
+                    if (_queue.Count > 0) { id = _queue[0]; _queue.RemoveAt(0); }
+                    else id = _background.Dequeue();
                     if (_cache.ContainsKey(id) || _failed.Contains(id)) continue;
                     Begin(id);
                     break;

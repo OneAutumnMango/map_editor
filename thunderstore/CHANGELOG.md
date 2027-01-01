@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- A crosshair marks the centre of the screen while editing.
+- F has a fourth speed, **faster**, twice as fast as fast.
+- Fixed piece pictures going missing in large categories such as All.
+- Piece pictures are rendered in the background when the editor opens, and switching categories reuses them.
+
 ## 1.3.0
 
 - Snap (G) joins only the ends and outer sides of pieces, and prefers joints that don't turn the piece. It no longer turns a piece more than 45° on its own.

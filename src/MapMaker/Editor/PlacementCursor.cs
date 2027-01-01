@@ -19,8 +19,8 @@ namespace MapMaker.Editor
     /// <summary>Place and Marker*: an item is in hand. Select: empty hands. Scale: the gizmo on the selected piece.</summary>
     public enum CursorMode { Place, Select, Scale, MarkerStart, MarkerFinish, MarkerPodium }
 
-    /// <summary>The game's <c>ObstacleSpeedMode</c>: move 1 / 8 / 30 m/s, world-Y turn 5 / 20 / 50 (× 5) °/s.</summary>
-    public enum CursorSpeed { Slow, Standard, Fast }
+    /// <summary>The game's <c>ObstacleSpeedMode</c>: move 1 / 8 / 30 m/s, world-Y turn 5 / 20 / 50 (× 5) °/s. Faster is the editor's own: 60 m/s, turns as Fast.</summary>
+    public enum CursorSpeed { Slow, Standard, Fast, Faster }
 
     /// <summary>
     /// The placement cursor (spec "Architecture", spike §8). Reproduces <c>Obstacles.Obstacle</c>'s movement on an
@@ -373,7 +373,7 @@ namespace MapMaker.Editor
             UpdateDeathPlane(dt);
             if (_in.SpeedCyclePressed)
             {
-                Speed = Speed == CursorSpeed.Slow ? CursorSpeed.Standard : Speed == CursorSpeed.Standard ? CursorSpeed.Fast : CursorSpeed.Slow;
+                Speed = Speed == CursorSpeed.Faster ? CursorSpeed.Slow : Speed + 1;
                 Plugin.Log.LogInfo($"[Editor] speed: {Speed} ({MoveSpeed} m/s)");
             }
             // B with a piece in hand puts the handles on it; otherwise it is the scale tool for the selection.
@@ -504,8 +504,8 @@ namespace MapMaker.Editor
             Teleport(pivot, _rawRot, keepCamera: false);
         }
 
-        private float MoveSpeed => Speed == CursorSpeed.Slow ? 1f : Speed == CursorSpeed.Fast ? 30f : 8f;
-        private float TurnSpeed => (Speed == CursorSpeed.Slow ? 5f : Speed == CursorSpeed.Fast ? 50f : 20f) * 5f;
+        private float MoveSpeed => Speed == CursorSpeed.Slow ? 1f : Speed == CursorSpeed.Fast ? 30f : Speed == CursorSpeed.Faster ? 60f : 8f;
+        private float TurnSpeed => (Speed == CursorSpeed.Slow ? 5f : Speed >= CursorSpeed.Fast ? 50f : 20f) * 5f;
 
         private void Shortcuts()
         {
@@ -1895,7 +1895,7 @@ namespace MapMaker.Editor
             (_mode == CursorMode.Place && (_blueprint != null || (_pieceId != null && _cat.TryGet(_pieceId, out _)))) ||
             DrivingPiece;
 
-        private float SphereRotateSpeed => Speed == CursorSpeed.Slow ? 0.25f : Speed == CursorSpeed.Fast ? 2f : 1f; // Obstacle.GetRotateSpeed
+        private float SphereRotateSpeed => Speed == CursorSpeed.Slow ? 0.25f : Speed >= CursorSpeed.Fast ? 2f : 1f; // Obstacle.GetRotateSpeed
 
         private Camera ViewCamera => _cam != null && _cam.Camera ? _cam.Camera : Camera.main;
 

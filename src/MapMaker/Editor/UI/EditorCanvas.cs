@@ -162,6 +162,7 @@ namespace MapMaker.Editor.UI
             _rootRect = (RectTransform)_root.transform;
 
             UiKit.ResolveGameStyle(); // the card colours and accent, before any panel reads them
+            BuildCrosshair(); // first, so the panels draw over it
             _map = new MapPanel(_rootRect);
             _palette = new PalettePanel(_rootRect);
             _inspector = new InspectorPanel(_rootRect);
@@ -213,6 +214,25 @@ namespace MapMaker.Editor.UI
         public void HideSelectBox()
         {
             if (_box) _box.gameObject.SetActive(false);
+        }
+
+        // A small white cross with a dark rim at the screen centre; no raycast targets.
+        private void BuildCrosshair()
+        {
+            var root = UiKit.Rect(_rootRect, "Crosshair");
+            var mid = new Vector2(0.5f, 0.5f);
+            UiKit.Anchor(root, mid, mid, mid, Vector2.zero, Vector2.zero);
+            void Bar(float w, float h, Color color)
+            {
+                var bar = UiKit.Panel(root, "Bar", color);
+                bar.raycastTarget = false;
+                UiKit.Anchor(bar.rectTransform, mid, mid, mid, Vector2.zero, new Vector2(w, h));
+            }
+            var rim = new Color(0f, 0f, 0f, 0.5f);
+            Bar(16f, 4f, rim);
+            Bar(4f, 16f, rim);
+            Bar(14f, 2f, Color.white);
+            Bar(2f, 14f, Color.white);
         }
 
         // A faint fill with a 2 px border; no raycast targets, so it never counts as "pointer over UI".
