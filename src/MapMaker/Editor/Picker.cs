@@ -11,7 +11,7 @@ namespace MapMaker.Editor
     /// Mouse picking of live pieces (spike §5): a ray from the editor camera through the mouse against layer 0
     /// (Default, where the tile colliders live; layer 16 copies and the cars are masked out), walked up to the direct
     /// child of <see cref="LiveScene.Root"/>. Pieces without a layer-0 collider (some scenery) are found by a second
-    /// pass on their renderer bounds.
+    /// pass on their renderer bounds, as are the collider-less parts of <c>asset/</c> pieces (each by its own box).
     /// </summary>
     public sealed class Picker
     {
@@ -120,7 +120,7 @@ namespace MapMaker.Editor
                     if (index >= 0) return index;
                 }
 
-                // Collider-less pieces (some scenery) and flat traps (a pad's middle has no collider, so the road
+                // Collider-less pieces (some scenery), collider-less asset parts (a banner's cloth) and flat traps (a pad's middle has no collider, so the road
                 // under it would win): nearest renderer bounds along the ray, in front of that hit.
                 int best = -1;
                 float bestDist = nearest;
@@ -128,6 +128,12 @@ namespace MapMaker.Editor
                 {
                     var go = _scene.Get(i);
                     if (!go) continue;
+                    if (AssetIds.IsAsset(_scene.Session?.Doc.Pieces[i].Piece))
+                    {
+                        // Per part, not one box: the gap under a banner must not select it.
+                        if (HitsOpenPart(go, ray, out float part) && part < bestDist) { best = i; bestDist = part; }
+                        continue;
+                    }
                     bool hasCollider = HasPickableCollider(go);
                     if (hasCollider && !ObstacleIds.IsObstacle(_scene.Session?.Doc.Pieces[i].Piece)) continue;
                     var b = LiveScene.WorldBounds(go);
@@ -145,6 +151,25 @@ namespace MapMaker.Editor
                 if (!_loggedError) { _loggedError = true; Plugin.Log.LogError($"[Editor] picking failed (logged once): {e}"); }
                 return -1;
             }
+        }
+
+        // The nearest renderer without a collider that the ray meets, by its mesh bounds in its own space (so a turned
+        // part's box turns with it).
+        private static bool HitsOpenPart(GameObject go, Ray ray, out float distance)
+        {
+            distance = float.MaxValue;
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled || r.gameObject.name == SelectionHighlight.OverlayName || r.TryGetComponent<Collider>(out _)) continue;
+                var mesh = CentrePivot.MeshOf(r);
+                if (!mesh) continue;
+                var toLocal = r.transform.worldToLocalMatrix;
+                var local = new Ray(toLocal.MultiplyPoint3x4(ray.origin), toLocal.MultiplyVector(ray.direction));
+                if (!mesh.bounds.IntersectRay(local, out float d)) continue;
+                float world = Vector3.Distance(ray.origin, r.transform.localToWorldMatrix.MultiplyPoint3x4(local.GetPoint(d)));
+                if (world < distance) distance = world;
+            }
+            return distance < float.MaxValue;
         }
 
         /// <summary>
