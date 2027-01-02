@@ -15,7 +15,7 @@ namespace MapMaker.Building
     public static class AssetMeshes
     {
         public const string TintName = "Tint", LabelName = "Label", ColliderName = "AssetCollider";
-        /// <summary>RoadCombined, the only layer cars collide with. Not one of their floor layers, so never "road".</summary>
+        /// <summary>RoadCombined, where the level's own collision mesh is. Not a car floor layer, so never "road".</summary>
         public const int SolidLayer = 16;
 
         // Unlit has no lighting: faces of a solid are told apart by these greys, picked by UV from a tiny texture.

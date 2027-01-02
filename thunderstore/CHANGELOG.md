@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0
+
+- New palette branch **Signs & Decor**: flat arrows, flat and floating text, arrow sign, blank sign, floating arrow, cone, coloured block and light strip.
+- Their text and colour are set in the Selection panel (`text` and `color` in the map file).
+- Signs, cones and blocks are solid. Flat and floating items and the light strip have no collision.
+- Maps using these items need 1.6.0 or newer: everyone online needs the update.
+
 ## 1.5.1
 
 - The no-trap box at the start now moves with the start.

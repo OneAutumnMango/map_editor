@@ -44,7 +44,7 @@ A map containing any `asset/` piece is written as `formatVersion` 4. `SupportedF
 
 ## Collision
 
-Solid items get static colliders with no rigidbody, on layer 16 (RoadCombined) only: cars collide with that layer alone, and a collider on a floor layer (0, 1, 2, 8, 9) would be driven on as road. Each is a child of its part with the same mesh and no renderer. Non-solid items get no collider. Every item must stay clickable in the editor, which picks assets by their mesh bounds.
+Solid items get static colliders with no rigidbody, on layer 16 (RoadCombined) only. As docs/notes/poc-findings.md ("Collision layers") shows, the car drove through Default-layer tile colliders, and its ground raycast reads layers 0, 1, 2, 8 and 9, so a collider there would be treated as ground. Each is a child of its part with the same mesh and no renderer. Non-solid items get no collider. Every item must stay clickable in the editor, which picks assets by their mesh bounds.
 
 ## Errors
 

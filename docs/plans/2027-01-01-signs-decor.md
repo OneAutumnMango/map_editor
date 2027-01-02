@@ -3,10 +3,10 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers-optimized:subagent-driven-development (recommended) or superpowers-optimized:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add placeable arrows, text, signs and decor to MapMaker.
-**Architecture:** Ids, traits, arrow outlines, data and rules live in `MapMaker.Format` (no Unity, unit tested). `AssetCatalog` adds one prototype per id to the piece catalog, so placement and editing work unchanged. `AssetStyle` applies an instance's text and colour, and `Drape` bends flat items onto the road; both are called by `MapBuilder` and `LiveScene`.
+**Architecture:** Ids, traits, arrow outlines, data and rules live in `MapMaker.Format` (no Unity, unit tested). `AssetCatalog` adds one prototype per id to the piece catalog, so placement and editing work unchanged. `AssetStyle` applies an instance's text and colour, called by `MapBuilder` and `LiveScene`.
 **Tech Stack:** C# (netstandard2.1), BepInEx, Unity runtime meshes, TextMeshPro, Newtonsoft.Json.
 **Spec:** `docs/specs/2027-01-01-signs-decor-design.md`
-**Assumptions:** Assumes a game material and a TMP font render on runtime meshes; if they don't, Task 1 stops the plan. Assumes road colliders sit under a `LevelTileObject`; flat items will not drape onto scenery or traps.
+**Assumptions:** Assumes a game material and a TMP font render on runtime meshes; if they don't, Task 1 stops the plan.
 
 All paths are relative to `map_editor/`. Unit tests: `dotnet test tests/MapMaker.Format.Tests`. Plugin build (also deploys to the profile): `dotnet build src/MapMaker -c Release`, expected `0 Error(s)`. Follow the existing test and logging style.
 
@@ -23,8 +23,6 @@ All paths are relative to `map_editor/`. Unit tests: `dotnet test tests/MapMaker
 ## Review Focus
 
 - Mirrored sign or text: letters stay readable (Task 5).
-- Flat item half off a road edge: the unsupported vertices stay level, nothing stretches to the void (Task 6).
-- Road moved or deleted under a flat item: it re-drapes or returns to flat (Task 6).
 - Typing W, X, Delete or Ctrl+Z in the text field does not move or delete anything (Task 7).
 - Place, copy, paste, duplicate, repeat, eyedropper and blueprint all keep text and colour (Tasks 2, 7).
 
@@ -53,23 +51,23 @@ All paths are relative to `map_editor/`. Unit tests: `dotnet test tests/MapMaker
 - Produces:
   - `PieceRef.Text`, `PieceRef.Color` (`string`, null = none)
   - `static class AssetIds { const string Prefix = "asset/"; bool IsAsset(string id); IReadOnlyList<AssetInfo> All; bool TryGet(string id, out AssetInfo info); }`
-  - `class AssetInfo { string Id; string DisplayName; bool Solid; bool HasText; bool Drapes; string DefaultColor; string DefaultText; }`
+  - `class AssetInfo { string Id; string DisplayName; bool Solid; bool HasText; string DefaultColor; string DefaultText; }`
   - `MapValidator.MaxPieceTextLength = 64`
   - `class SetStyle : IEditCommand` with `SetStyle(IReadOnlyList<int> indexes, Func<PieceRef, string> text, Func<PieceRef, string> color)`: captures each piece's before values on first `Do`; a null func leaves that field alone.
 
 Ids and traits:
 
-| Id (after `asset/`) | Solid | HasText | Drapes | Default colour | Default text |
-|---|---|---|---|---|---|
-| `flat-arrow-straight`, `-left`, `-right`, `-uturn` | no | no | yes | `#FFCC00` | |
-| `flat-text` | no | yes | yes | `#FFFFFF` | `TEXT` |
-| `sign-arrow` | yes | no | no | `#FFCC00` | |
-| `sign-text` (`Blank sign`) | yes | yes | no | `#FFFFFF` | |
-| `float-arrow` | no | no | no | `#FFCC00` | |
-| `float-text` | no | yes | no | `#FFFFFF` | `TEXT` |
-| `cone` | yes | no | no | `#FF6A00` | |
-| `block` | yes | no | no | `#3A7BFF` | |
-| `light-strip` | no | no | no | `#40E0FF` | |
+| Id (after `asset/`) | Solid | HasText | Default colour | Default text |
+|---|---|---|---|---|
+| `flat-arrow-straight`, `-left`, `-right`, `-uturn` | no | no | `#FFCC00` | |
+| `flat-text` | no | yes | `#FFFFFF` | `TEXT` |
+| `sign-arrow` | yes | no | `#FFCC00` | |
+| `sign-text` (`Blank sign`) | yes | yes | `#FFFFFF` | |
+| `float-arrow` | no | no | `#FFCC00` | |
+| `float-text` | no | yes | `#FFFFFF` | `TEXT` |
+| `cone` | yes | no | `#FF6A00` | |
+| `block` | yes | no | `#3A7BFF` | |
+| `light-strip` | no | no | `#40E0FF` | |
 
 - [x] **Step 1: Write failing tests** in `AssetTests.cs`:
   - `RoundTrip_KeepsTextAndColor`
@@ -137,23 +135,6 @@ Sizes in metres (w x h x d): flat arrow 4 x 6; flat text area 8 x 2; sign board 
 ### Task 6: Drape flat items
 
 **Removed after testing:** nothing drapes (arrows are 0.2 m thick, all items stay as placed); the draping code was reverted.
-
-**Files:**
-- Create: `src/MapMaker/Building/Drape.cs`
-- Modify: `MapBuilder.cs` (second pass after the piece loop), `LiveScene.cs` (end of `Attach` and `OnChanged`)
-
-**Interfaces:**
-- Consumes: `AssetInfo.Drapes`, `MeshSubdivision.Split`, `AssetStyle.Apply`.
-- Produces: `static void Drape.Apply(GameObject go)`: always starts from the stored undraped mesh.
-
-**Also:** `SelectionHighlight` separates its overlay from flat meshes by their zero-thickness axis; a draped mesh has none, so lift the draped overlay too or it flickers.
-
-**Does NOT cover:** scenery, traps and stock level geometry as drape targets; road changes while a piece is still being dragged.
-
-- [x] **Step 1:** Implement. Call `Physics.SyncTransforms()` once before a pass. For each vertex raycast along `-transform.up` from 2 m above, length 4 m, layer 0, taking the nearest hit that has a `LevelTileObject` parent; place it 0.03 m along the hit normal, else leave it. Split arrow meshes and the `Label`'s TMP mesh (interpolating UVs, UV2 and colours) to 0.5 m edges.
-- [ ] **Step 2:** Build; place a flat arrow and flat text on flat, banked, looped, wall and road-edge pieces, then move and delete the road under one. Expected: they follow the surface with no clipping or flicker, overhanging parts stay level, and they re-drape after each change.
-- [ ] **Step 3:** Check a 200-arrow map: editor edits show no visible hitch. If they do, re-drape only items whose bounds overlap the changed pieces.
-- [x] **Step 4:** Commit `Signs & Decor: flat items follow the road`.
 
 ### Task 7: Editing text and colour
 

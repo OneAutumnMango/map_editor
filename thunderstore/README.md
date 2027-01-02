@@ -15,7 +15,7 @@ Press **Map Maker** on the main menu to build maps with the in-game editor (see 
 
 ## Installing
 
-This mod was called MapEditor up to 0.6. **Uninstall MapEditor first**: MapMaker does not load while it is installed. Your maps, records and settings move over on the first start. Everyone in an online session needs MapMaker.
+This mod was called MapEditor up to 0.6. **Uninstall MapEditor first**: MapMaker does not load while it is installed. Your maps, records and settings move over on the first start. Everyone in an online session needs MapMaker, and for maps with Signs & Decor items, 1.6.0 or newer.
 
 Install through a mod manager (r2modman / Thunderstore), which also installs the required BepInEx pack (`SlipSkid_Modding-BepInExPack_SlipSkid`).
 
@@ -146,6 +146,35 @@ Drag a slider or type the number, then press **Save**; one undo takes it back. A
 
 The palette's **Traps** branch holds the game's obstacles, grouped by type, including the checkpoint. Surface swap, delete, scatter and game modifier obstacles are left out. In the editor they are still ghosts; in a race or test drive they are the real, working obstacles. A car cannot finish until it has passed every checkpoint. In a test drive, R also puts broken and pushed traps back.
 
+### Signs & Decor (new in 1.6.0)
+
+The palette's **Signs & Decor** branch holds the mod's own items. They are placed, moved, scaled and mirrored like any other piece, and stay exactly where you put them.
+
+| Item | Id | Collision | Text |
+|---|---|---|---|
+| Flat arrow (straight, left, right, U-turn), 0.2 m thick | `asset/flat-arrow-straight`, `-left`, `-right`, `-uturn` | no | |
+| Flat text | `asset/flat-text` | no | yes |
+| Floating arrow | `asset/float-arrow` | no | |
+| Floating text | `asset/float-text` | no | yes |
+| Light strip (upright, 4 m high) | `asset/light-strip` | no | |
+| Arrow sign (board on posts) | `asset/sign-arrow` | yes | |
+| Blank sign (board on posts) | `asset/sign-text` | yes | yes |
+| Cone | `asset/cone` | yes | |
+| Coloured block | `asset/block` | yes | |
+
+With items selected, the Selection panel shows **Text** (for items with text) and **Colour** (a `#RRGGBB` field and eight swatches). A change applies to every selected item that has that property, as one undo step. Place an item first: the held one shows its default text and colour. On signs the colour is the board, and the writing or arrow is dark.
+
+In the map file, a piece takes two optional fields:
+
+```json
+{ "piece": "asset/sign-text", "pos": [0, 0, 20], "rot": [0, 0, 0, 1], "scale": [1, 1, 1], "text": "SHORTCUT", "color": "#FFCC00" }
+```
+
+- `text`: one line of at most 64 characters. Rich-text tags are shown as typed.
+- `color`: `#RRGGBB`. Missing or invalid means the item's own colour.
+
+Text, colour and items without collision never change a map's records or author time; items with collision do. A map with any of these items is saved as `formatVersion` 4, so MapMaker 1.5.1 and older refuse it. **Everyone online needs 1.6.0 or newer.**
+
 ### Podium
 
 **Podium** in the Map panel places the marker for the end-of-race podium, with the same controls as Finish. It is optional.
@@ -168,7 +197,7 @@ The palette's **Traps** branch holds the game's obstacles, grouped by type, incl
 
 ### Records and medals
 
-A custom map has its own records, and a run on it never reads or writes the stock level's ghosts or sends the "beat the game ghost" event. In Time Trial your best run is saved in `BepInEx/config/MapMaker/records/` and its ghost races you. A record belongs to one layout: changing the pieces, Start, Finish, scenery or laps starts a new one, and undoing the change brings the old one back. Name, author and description do not count. A stock level carrying pieces you placed but have not built saves nothing. The game's unlock and achievement checks are not blocked.
+A custom map has its own records, and a run on it never reads or writes the stock level's ghosts or sends the "beat the game ghost" event. In Time Trial your best run is saved in `BepInEx/config/MapMaker/records/` and its ghost races you. A record belongs to one layout: changing the pieces, Start, Finish, scenery or laps starts a new one, and undoing the change brings the old one back. Name, author and description do not count, and neither do Signs & Decor items without collision. A stock level carrying pieces you placed but have not built saves nothing. The game's unlock and achievement checks are not blocked.
 
 The **author time** is the time to beat: its ghost races you. Only **Validate** sets it; Time Trial runs and test drives never change it. **Reset time** in the Map panel (press twice, on a saved map) deletes it and its ghost.
 
@@ -236,8 +265,8 @@ MapMaker ships no game assets. The piece catalog is built automatically from the
 - In an online client's level select, the host's map shows as the level it is built on (clients do not list maps). The map is still sent and built.
 - The editor is solo only. Export writes a zip; uploading it is up to you.
 - Maps with checkpoints or traps opened in an older MapMaker load without them.
-- Only stock pieces from the game's own levels: no custom meshes or spline roads.
-- Map format version 1 only. Files with a higher `formatVersion` are rejected; unknown fields are ignored. JSON parsing is lenient: trailing commas and content after the root object are accepted. If a map's `gameBuild` differs from the running game build, a warning is logged and the map is still built.
+- Apart from Signs & Decor, only stock pieces from the game's own levels: no custom meshes, images or spline roads.
+- Map files up to `formatVersion` 4. Files with a higher `formatVersion` are rejected; unknown fields are ignored. JSON parsing is lenient: trailing commas and content after the root object are accepted. If a map's `gameBuild` differs from the running game build, a warning is logged and the map is still built.
 
 ## Troubleshooting
 
