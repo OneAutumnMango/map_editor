@@ -64,24 +64,40 @@ namespace MapMaker.Format.Catalog
 
         /// <summary>
         /// Typed or pasted text as <see cref="PieceRef.Text"/> takes it: one line, no control characters, at most
-        /// <see cref="MapValidator.MaxPieceTextLength"/> characters; null (the item's own) when nothing is left.
+        /// <see cref="MapValidator.MaxPieceTextLength"/> characters; null (the item's own) when only blanks are left.
         /// </summary>
         public static string CleanText(string typed)
         {
-            var clean = new string((typed ?? "").Where(c => !char.IsControl(c) && c != '\u2028' && c != '\u2029')
-                .Take(MapValidator.MaxPieceTextLength).ToArray());
-            return clean.Length == 0 ? null : clean;
+            var clean = OneLine(typed, MapValidator.MaxPieceTextLength);
+            return string.IsNullOrWhiteSpace(clean) ? null : clean;
+        }
+
+        /// <summary>A value from a map file made safe to log: no control characters or line breaks, at most 32 characters.</summary>
+        public static string ForLog(string value) => OneLine(value, 32);
+
+        private static string OneLine(string s, int max) =>
+            new string((s ?? "").Where(c => !char.IsControl(c) && c != '\u2028' && c != '\u2029').Take(max).ToArray());
+
+        /// <summary>
+        /// True when a piece's scale mirrors its writing, so the label has to be mirrored back. Flat text lies in the
+        /// XZ plane, where a Y mirror changes nothing.
+        /// </summary>
+        public static bool FlipsLabel(string id, float[] scale)
+        {
+            if (scale == null || scale.Length != 3) return false;
+            return scale[0] * scale[2] * (id == Prefix + "flat-text" ? 1f : scale[1]) < 0f;
         }
 
         public static bool TryGet(string id, out AssetInfo info)
         {
+            info = null;
+            if (!IsAsset(id)) return false;
             foreach (var a in All)
                 if (a.Id == id)
                 {
                     info = a;
                     return true;
                 }
-            info = null;
             return false;
         }
     }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using MapMaker.Format.Catalog;
 
 namespace MapMaker.Format.Editing
 {
@@ -65,6 +66,7 @@ namespace MapMaker.Format.Editing
                 p.Rot = new[] { turned.X, turned.Y, turned.Z, turned.W };
                 p.Surface = Had(p.Surface);
                 p.EdgeSurface = Had(p.EdgeSurface);
+                p.Text = AssetIds.CleanText(p.Text);
             }
 
             // The name the map knows the surface by, taking the blueprint's preset along when it must.

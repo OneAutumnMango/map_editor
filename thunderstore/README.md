@@ -148,7 +148,7 @@ The palette's **Traps** branch holds the game's obstacles, grouped by type, incl
 
 ### Signs & Decor (new in 1.6.0)
 
-The palette's **Signs & Decor** branch holds the mod's own items. They are placed, moved, scaled and mirrored like any other piece, and stay exactly where you put them.
+The palette's **Signs & Decor** branch holds the mod's own items. They are placed, moved, scaled and mirrored like any other piece, and stay exactly where you put them. Mirroring front-to-back (K) turns Floating text around, as intended.
 
 | Item | Id | Collision | Text |
 |---|---|---|---|

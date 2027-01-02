@@ -19,7 +19,7 @@ namespace MapMaker.Editor
     {
         public const int PickMask = 1 << 0;
         /// <summary>
-        /// For rays that land on things (surface snap, test drive from the view): also solid assets, on layer 16. Skip
+        /// For rays that land things (surface snap): also solid assets, on layer 16. Skip
         /// other layer-16 hits with <see cref="IsRoadCopy"/>.
         /// </summary>
         public const int LandMask = PickMask | (1 << AssetMeshes.SolidLayer);

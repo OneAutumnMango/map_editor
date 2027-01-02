@@ -22,7 +22,7 @@ Not run yet. Install this build first.
 10. A bad colour in the field reverts with a message. `"color": "green"` in the file gives the item's colour and one log warning.
 11. Text with `<b>` shows literally. Text stops at 64 characters.
 12. Place (after eyedropper), copy/paste, duplicate, repeat, blueprint and undo/redo keep text and colour.
-13. Mirror (H, J, K) signs and text: letters stay readable. A mirrored left arrow points right.
+13. Mirror (H, J, K) signs and text: letters stay readable. A mirrored left arrow points right. Mirroring front-to-back (K) turns Floating text around, as intended.
 
 ## Records
 

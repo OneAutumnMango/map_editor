@@ -75,10 +75,53 @@ namespace MapMaker.Format.Tests
         [InlineData("\n", null)]
         [InlineData("", null)]
         [InlineData(null, null)]
+        [InlineData("   ", null)]
+        [InlineData(" \u00a0\u3000 ", null)]
+        [InlineData(" GO ", " GO ")]
         public void CleanText_MakesTypedTextValid(string typed, string expected) => Assert.Equal(expected, AssetIds.CleanText(typed));
 
         [Fact]
         public void CleanText_CutsAtTheLimit() => Assert.Equal(64, AssetIds.CleanText(new string('a', 100)).Length);
+
+        [Fact]
+        public void LabelFlips_FlatText_OnlyWhenMirroredInItsXzPlane()
+        {
+            Assert.False(Flips("flat-text", 1, 1, 1));
+            Assert.True(Flips("flat-text", -1, 1, 1));
+            Assert.False(Flips("flat-text", 1, -1, 1));
+            Assert.True(Flips("flat-text", 1, 1, -1));
+            Assert.False(Flips("flat-text", -1, 1, -1));
+        }
+
+        [Theory]
+        [InlineData("float-text")]
+        [InlineData("sign-text")]
+        public void LabelFlips_UprightText_OnAnOddNumberOfMirrors(string name)
+        {
+            Assert.False(Flips(name, 1, 1, 1));
+            Assert.True(Flips(name, -1, 1, 1));
+            Assert.True(Flips(name, 1, -1, 1));
+            Assert.True(Flips(name, 1, 1, -1));
+            Assert.False(Flips(name, -1, -1, 1));
+            Assert.True(Flips(name, -2, -1, -1));
+        }
+
+        [Fact]
+        public void LabelFlips_NotWithoutAScale()
+        {
+            Assert.False(AssetIds.FlipsLabel("asset/flat-text", null));
+            Assert.False(AssetIds.FlipsLabel("asset/flat-text", new[] { -1f }));
+        }
+
+        private static bool Flips(string name, float x, float y, float z) => AssetIds.FlipsLabel("asset/" + name, new[] { x, y, z });
+
+        [Fact]
+        public void ForLog_StripsControlCharacters_AndTruncates()
+        {
+            Assert.Equal("redx", AssetIds.ForLog("red\r\n\u001b\u2028x"));
+            Assert.Equal(new string('a', 32), AssetIds.ForLog(new string('a', 1000)));
+            Assert.Equal("", AssetIds.ForLog(null));
+        }
 
         [Fact]
         public void RoundTrip_KeepsTextAndColor()

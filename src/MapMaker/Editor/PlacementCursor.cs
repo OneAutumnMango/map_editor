@@ -1244,7 +1244,7 @@ namespace MapMaker.Editor
         }
 
         // Obstacle.LateUpdate: ray down from 1 m above the target, as far as the snap range (game: 10 m); the moving piece itself is skipped.
-        private readonly RaycastHit[] _hits = new RaycastHit[32];
+        private readonly RaycastHit[] _hits = new RaycastHit[128];
         private void SurfaceSnap()
         {
             int n = Physics.RaycastNonAlloc(_rawPos + Vector3.up * SurfaceRayUp, Vector3.down, _hits, SurfaceRayUp + SnapRange, SurfaceMask | Picker.LandMask, QueryTriggerInteraction.Ignore);
@@ -1914,8 +1914,8 @@ namespace MapMaker.Editor
             if (!cam) return false;
             var ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             float nearest = float.MaxValue;
-            foreach (var h in Physics.RaycastAll(ray, Picker.MaxDistance, Picker.LandMask, QueryTriggerInteraction.Ignore))
-                if (h.distance < nearest && !Picker.IsGhostCar(h.collider) && !Picker.IsRoadCopy(h.collider)) { nearest = h.distance; point = h.point; normal = h.normal; collider = h.collider; }
+            foreach (var h in Physics.RaycastAll(ray, Picker.MaxDistance, Picker.PickMask, QueryTriggerInteraction.Ignore))
+                if (h.distance < nearest && !Picker.IsGhostCar(h.collider)) { nearest = h.distance; point = h.point; normal = h.normal; collider = h.collider; }
             forward = cam.transform.forward;
             if (collider && collider.TryGetComponent<World.SurfaceInfo>(out var info)) surface = info.surface;
             return nearest < float.MaxValue;
