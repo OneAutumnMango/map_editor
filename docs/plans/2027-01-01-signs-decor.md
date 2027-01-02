@@ -148,10 +148,10 @@ Sizes in metres (w x h x d): flat arrow 4 x 6; flat text area 8 x 2; sign board 
 
 **Does NOT cover:** scenery, traps and stock level geometry as drape targets; road changes while a piece is still being dragged.
 
-- [ ] **Step 1:** Implement. Call `Physics.SyncTransforms()` once before a pass. For each vertex raycast along `-transform.up` from 2 m above, length 4 m, layer 0, taking the nearest hit that has a `LevelTileObject` parent; place it 0.03 m along the hit normal, else leave it. Split arrow meshes and the `Label`'s TMP mesh (interpolating UVs, UV2 and colours) to 0.5 m edges.
+- [x] **Step 1:** Implement. Call `Physics.SyncTransforms()` once before a pass. For each vertex raycast along `-transform.up` from 2 m above, length 4 m, layer 0, taking the nearest hit that has a `LevelTileObject` parent; place it 0.03 m along the hit normal, else leave it. Split arrow meshes and the `Label`'s TMP mesh (interpolating UVs, UV2 and colours) to 0.5 m edges.
 - [ ] **Step 2:** Build; place a flat arrow and flat text on flat, banked, looped, wall and road-edge pieces, then move and delete the road under one. Expected: they follow the surface with no clipping or flicker, overhanging parts stay level, and they re-drape after each change.
 - [ ] **Step 3:** Check a 200-arrow map: editor edits show no visible hitch. If they do, re-drape only items whose bounds overlap the changed pieces.
-- [ ] **Step 4:** Commit `Signs & Decor: flat items follow the road`.
+- [x] **Step 4:** Commit `Signs & Decor: flat items follow the road`.
 
 ### Task 7: Editing text and colour
 
