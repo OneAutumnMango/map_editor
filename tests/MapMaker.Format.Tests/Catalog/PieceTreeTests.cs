@@ -14,6 +14,20 @@ namespace MapMaker.Format.Tests.Catalog
             };
 
         [Fact]
+        public void Tree_PutsAssetsUnderSignsAndDecor()
+        {
+            var root = PieceTreeLayout.Build(new[]
+            {
+                new PieceTreeItem { Id = "asset/cone", Family = PieceFamilies.SignsDecor },
+                new PieceTreeItem { Id = "obstacle/Spikes", Family = PieceFamilies.Traps },
+                new PieceTreeItem { Id = "biome/Sand/Cactus", Family = PieceFamilies.Scenery, ShapeCode = "Sand", ShapeLabel = "Cactus", IsScenery = true },
+            });
+            var all = root.Children.Single();
+            Assert.Equal(new[] { PieceFamilies.Traps, "Signs & Decor", PieceFamilies.Scenery }, all.Children.Select(c => c.Name));
+            Assert.Equal("asset/cone", all.Children[1].PieceIds.Single());
+        }
+
+        [Fact]
         public void Tree_PutsObstaclesUnderTraps()
         {
             var root = PieceTreeLayout.Build(new[]

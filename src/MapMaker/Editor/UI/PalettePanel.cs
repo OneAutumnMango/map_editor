@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
+using MapMaker.Building;
 using MapMaker.Catalog;
 using MapMaker.Format.Catalog;
 using MapMaker.Format.Editing;
@@ -563,7 +564,8 @@ namespace MapMaker.Editor.UI
         {
             if (Blueprints.IsId(id)) return Blueprints.NameOf(id);
             if (info == null) return id.Substring(id.LastIndexOf('/') + 1);
-            if (info.Family == PieceFamilies.Traps) return info.DisplayName; // ShapeLabel is the whole group's
+            // Traps: ShapeLabel is the whole group's. Signs & Decor has none.
+            if (info.Family == PieceFamilies.Traps || info.Family == PieceFamilies.SignsDecor) return info.DisplayName;
             if (!string.IsNullOrEmpty(info.ShapeLabel)) return info.ShapeLabel;
             if (!string.IsNullOrEmpty(info.DisplayName)) return info.DisplayName;
             return id.Substring(id.LastIndexOf('/') + 1);
@@ -629,7 +631,7 @@ namespace MapMaker.Editor.UI
     }
 
     /// <summary>
-    /// Offscreen thumbnails of catalog prototypes, one piece per frame. A script-free, collider-free clone is posed
+    /// Offscreen thumbnails of catalog prototypes, one piece per frame. A collider-free clone, script-free but for text, is posed
     /// far from the level and a disabled camera, enabled for that frame, renders it into one shared MSAA + depth
     /// target (the pipeline renders enabled cameras with a target texture). The next frame the result is blitted
     /// into a small per-piece RenderTexture (no MSAA, no depth, 64 KB) and the clone is destroyed. The cache is an
@@ -722,11 +724,13 @@ namespace MapMaker.Editor.UI
             _clone = UObject.Instantiate(t.Prototype); // inactive like the prototype; owned at once, so Stop/Finish clean it up
             var go = _clone;
             go.name = "MapMakerThumbnail";
-            foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true)) mb.enabled = false;
+            foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
+                if (!(mb is TMP_Text)) mb.enabled = false; // text is drawing, not game logic
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
             go.transform.SetPositionAndRotation(Stage, t.Info.NativeRotation);
             go.transform.localScale = t.Info.NativeScale;
             go.SetActive(true);
+            AssetMeshes.RefreshLabels(go); // before the bounds: text has no mesh yet
             var b = LiveScene.WorldBounds(go);
             if (!b.HasValue) { DestroyClone(); _failed.Add(id); return; }
             var bounds = b.Value;

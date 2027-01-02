@@ -128,7 +128,7 @@ namespace MapMaker.Format.Catalog
     }
 
     /// <summary>
-    /// The catalog's tree layout: <c>All &gt; family</c> (Straight, Curve, ..., Traps, Scenery), ids on the family node; Structure and
+    /// The catalog's tree layout: <c>All &gt; family</c> (Straight, Curve, ..., Traps, Signs &amp; Decor, Scenery), ids on the family node; Structure and
     /// Scenery have one more level of subcategories, and their ids are on that.
     /// Tiles placed vertical, upside-down or tilted are stage structures (bridge supports, walls, arches): they are
     /// filed under Structure unless their shape family is already Obstacle or Structure. Ids are unaffected.
@@ -191,7 +191,7 @@ namespace MapMaker.Format.Catalog
         public static string TreeFamily(PieceTreeItem i)
         {
             string fam = string.IsNullOrEmpty(i.Family) ? PieceFamilies.Special : i.Family;
-            if (i.IsScenery || fam == PieceFamilies.Traps || fam == PieceFamilies.Obstacle || fam == PieceFamilies.Structure) return fam;
+            if (i.IsScenery || fam == PieceFamilies.Traps || fam == PieceFamilies.SignsDecor || fam == PieceFamilies.Obstacle || fam == PieceFamilies.Structure) return fam;
             bool structural = i.Usage == PieceUsage.Vertical || i.Usage == PieceUsage.UpsideDown || i.Usage == PieceUsage.Other;
             return structural ? PieceFamilies.Structure : fam;
         }

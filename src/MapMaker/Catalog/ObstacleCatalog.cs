@@ -60,6 +60,7 @@ namespace MapMaker.Catalog
                 }
                 catch (Exception e) { Plugin.Log.LogError($"Obstacles: '{d.name}' failed and was skipped: {e}"); }
             }
+            AssetCatalog.Add(into);
             into.MarkReady();
             Plugin.Log.LogInfo($"Obstacles: {names.Count} pieces added: {string.Join(", ", names)}");
             return true;

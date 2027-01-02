@@ -2257,7 +2257,8 @@ namespace MapMaker.Editor
             {
                 var go = _blueprint != null ? BlueprintGhost() : UObject.Instantiate(t.Prototype); // inactive: configure before activating
                 go.name = "MapMakerGhost";
-                foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true)) mb.enabled = false; // no game logic (tile Start, culling)
+                foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
+                    if (!(mb is TMPro.TMP_Text)) mb.enabled = false; // no game logic (tile Start, culling); text must draw
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
                 foreach (var tr in go.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = 2; // Ignore Raycast
                 _ghostRenderers = go.GetComponentsInChildren<Renderer>(true);
