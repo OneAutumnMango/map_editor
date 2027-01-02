@@ -467,7 +467,7 @@ namespace MapMaker.Editor
             private CursorSpeed _speed;
             private bool _gridOn, _angleOn, _deathPlane;
             private float _gridSize, _angleStep;
-            private (Vector3 Scale, string Surface, string Edge, bool ExactRot) _held;
+            private (Vector3 Scale, string Surface, string Edge, bool ExactRot, string Text, string Color) _held;
             public Quaternion Rotation;
             public Vector3 Pivot;
 

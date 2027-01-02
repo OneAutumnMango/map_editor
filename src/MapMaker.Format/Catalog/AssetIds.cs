@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace MapMaker.Format.Catalog
 {
@@ -62,6 +63,17 @@ namespace MapMaker.Format.Catalog
             for (int i = 1; i < 7; i++)
                 if (!Uri.IsHexDigit(color[i])) return false;
             return true;
+        }
+
+        /// <summary>
+        /// Typed or pasted text as <see cref="PieceRef.Text"/> takes it: one line, no control characters, at most
+        /// <see cref="MapValidator.MaxPieceTextLength"/> characters; null (the item's own) when nothing is left.
+        /// </summary>
+        public static string CleanText(string typed)
+        {
+            var clean = new string((typed ?? "").Where(c => !char.IsControl(c) && c != '\u2028' && c != '\u2029')
+                .Take(MapValidator.MaxPieceTextLength).ToArray());
+            return clean.Length == 0 ? null : clean;
         }
 
         public static bool TryGet(string id, out AssetInfo info)

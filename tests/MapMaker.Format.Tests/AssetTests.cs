@@ -70,6 +70,17 @@ namespace MapMaker.Format.Tests
         [InlineData(null, false)]
         public void IsColor_TakesOnlyHashRrggbb(string color, bool ok) => Assert.Equal(ok, AssetIds.IsColor(color));
 
+        [Theory]
+        [InlineData("GO <b>", "GO <b>")]
+        [InlineData("a\r\nb\tc\u2028d", "abcd")]
+        [InlineData("\n", null)]
+        [InlineData("", null)]
+        [InlineData(null, null)]
+        public void CleanText_MakesTypedTextValid(string typed, string expected) => Assert.Equal(expected, AssetIds.CleanText(typed));
+
+        [Fact]
+        public void CleanText_CutsAtTheLimit() => Assert.Equal(64, AssetIds.CleanText(new string('a', 100)).Length);
+
         [Fact]
         public void RoundTrip_KeepsTextAndColor()
         {

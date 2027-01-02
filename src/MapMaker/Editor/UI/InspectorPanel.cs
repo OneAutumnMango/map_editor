@@ -5,6 +5,7 @@ using System.Linq;
 using MapMaker.Building;
 using MapMaker.Catalog;
 using MapMaker.Format;
+using MapMaker.Format.Catalog;
 using MapMaker.Format.Editing;
 using TMPro;
 using UnityEngine;
@@ -18,7 +19,8 @@ namespace MapMaker.Editor.UI
     /// <summary>
     /// Right panel for the selected piece: index and id, editable position, rotation (Euler degrees) and scale
     /// (each field commits one <see cref="SetPose"/> or <see cref="SetScale"/>; with several
-    /// pieces selected a Scale field stretches them all as one structure), a name field with "Save as blueprint", a surface dropdown with the game's
+    /// pieces selected a Scale field stretches them all as one structure), for <c>asset/</c> pieces a colour and (where
+    /// they have writing) a text (<see cref="SetStyle"/>, all of them at once), a name field with "Save as blueprint", a surface dropdown with the game's
     /// surfaces (committed as <see cref="SetSurface"/>) and the map's presets (<see cref="PresetEdits.Assign"/>), and
     /// Delete. Below them, always there, the button of the <see cref="PresetPanel"/>. With
     /// only markers selected it shows the last one's position and rotation (yaw), editable when it is
@@ -52,6 +54,10 @@ namespace MapMaker.Editor.UI
         private string _shownDefault;
         private GameObject _posRow, _scaleRow, _surfaceLabel, _edgeLabel, _deleteButton, _blueprintSave;
         private TMP_InputField _blueprintName;
+        private static readonly string[] Swatches = { "#FFFFFF", "#000000", "#FFCC00", "#FF6A00", "#E03030", "#3ADB5A", "#3A7BFF", "#40E0FF" };
+        private GameObject _textLabel, _colorLabel, _colorRow;
+        private TMP_InputField _text, _color;
+        private string _shownText, _shownColor; // what the fields were last given: leaving one unchanged commits nothing
 
         // The rotation label drag: the axis (-1: none), what it turns, and the angles as it began. The other two
         // fields stay at those: the document's Euler angles can flip to another form past 90 degrees of pitch.
@@ -100,6 +106,7 @@ namespace MapMaker.Editor.UI
             Vector3Row("Rotation", _rot, CommitPose, scrub: true);
             UiKit.Button(_body.transform, "Reset angles", ResetAngles, -1, 28, 15);
             _scaleRow = Vector3Row("Scale", _scale, CommitScale);
+            StyleRows();
 
             var sl = UiKit.Text(_body.transform, "Surface", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
             UiKit.Size(sl.gameObject, -1, 20);
@@ -156,6 +163,29 @@ namespace MapMaker.Editor.UI
                 if (scrub) UiKit.Stretch(fields[i].textViewport, 4, 4, 2, 2); // the labels take width: less padding
             }
             return row.gameObject;
+        }
+
+        // Text and colour of "Signs & Decor" pieces.
+        private void StyleRows()
+        {
+            var tl = UiKit.Text(_body.transform, "Text", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
+            UiKit.Size(tl.gameObject, -1, 20);
+            _textLabel = tl.gameObject;
+            _text = UiKit.Input(_body.transform, "Type the text here", _ => CommitText(), -1, 30);
+            _text.characterLimit = MapValidator.MaxPieceTextLength;
+
+            var cl = UiKit.Text(_body.transform, "Colour", 15, TextAlignmentOptions.MidlineLeft, UiKit.DimText);
+            UiKit.Size(cl.gameObject, -1, 20);
+            _colorLabel = cl.gameObject;
+            var row = UiKit.Row(_body.transform, "Colour", 30, 4).transform;
+            _colorRow = row.gameObject;
+            _color = UiKit.Input(row, "#RRGGBB", _ => CommitColor(), 86, 30);
+            _color.characterLimit = 7;
+            foreach (var hex in Swatches)
+            {
+                var b = UiKit.Button(row, "", () => SetColor(hex), 28, 30);
+                ((Image)b.targetGraphic).color = AssetMeshes.Parse(hex);
+            }
         }
 
         private void Handle(Transform row, string label, int axis)
@@ -242,6 +272,33 @@ namespace MapMaker.Editor.UI
                 if (edged && !_edge.IsExpanded) Show(_edge, p.EdgeSurface);
             }
             _shownIndex = sel;
+            ShowStyle(s, p);
+        }
+
+        // The pieces the Text and Colour rows belong to: those recorded while a field is focused, else the selected ones.
+        private IEnumerable<PieceRef> StylePieces(EditSession s, PieceRef primary) =>
+            _editPieces ?? (s.Selection.Count > 1 ? s.Selection.Indexes.Select(i => s.Doc.Pieces[i]) : new[] { primary });
+
+        private static bool IsAsset(PieceRef p) => AssetIds.TryGet(p.Piece, out _);
+        private static bool HasText(PieceRef p) => AssetIds.TryGet(p.Piece, out var a) && a.HasText;
+
+        private void ShowStyle(EditSession s, PieceRef primary)
+        {
+            // The shown values are the primary's, else the first piece's that has the property.
+            var texted = HasText(primary) ? primary : StylePieces(s, primary).FirstOrDefault(HasText);
+            var asset = IsAsset(primary) ? primary : StylePieces(s, primary).FirstOrDefault(IsAsset);
+            ShowStyleRows(texted != null, asset != null);
+            if (texted != null && !_text.isFocused) UiKit.SetField(_text, _shownText = texted.Text ?? "");
+            if (asset != null && !_color.isFocused && AssetIds.TryGet(asset.Piece, out var info))
+                UiKit.SetField(_color, _shownColor = AssetIds.IsColor(asset.Color) ? asset.Color : info.DefaultColor);
+        }
+
+        private void ShowStyleRows(bool text, bool color)
+        {
+            if (_textLabel.activeSelf != text) _textLabel.SetActive(text);
+            if (_text.gameObject.activeSelf != text) _text.gameObject.SetActive(text);
+            if (_colorLabel.activeSelf != color) _colorLabel.SetActive(color);
+            if (_colorRow.activeSelf != color) _colorRow.SetActive(color);
         }
 
         private void Show(TMP_Dropdown list, string name)
@@ -379,6 +436,7 @@ namespace MapMaker.Editor.UI
             if (_blueprintSave.activeSelf != piece) _blueprintSave.SetActive(piece);
             if (_blueprintName && _blueprintName.transform.parent && _blueprintName.gameObject.activeSelf != piece) _blueprintName.gameObject.SetActive(piece);
             if (piece) SetInteractable(true, true);
+            else ShowStyleRows(false, false); // Tick shows them for asset pieces
         }
 
         private void SetInteractable(bool pos, bool rotXZ, bool rotY = true)
@@ -485,7 +543,7 @@ namespace MapMaker.Editor.UI
             foreach (var arr in new[] { _pos, _rot, _scale })
                 foreach (var f in arr)
                     if (f && f.isFocused) return true;
-            return false;
+            return (_text && _text.isFocused) || (_color && _color.isFocused);
         }
 
         private bool Selected(out EditSession s, out int sel)
@@ -585,6 +643,42 @@ namespace MapMaker.Editor.UI
             }
             if (!changed) return;
             s.Execute(new SetScale(sel, before, new[] { v.x, v.y, v.z }));
+        }
+
+        private void CommitText()
+        {
+            if (_text.text == _shownText) return;
+            _shownText = _text.text;
+            var text = AssetIds.CleanText(_text.text);
+            SetStyle(HasText, _ => text, null);
+        }
+
+        private void CommitColor()
+        {
+            var typed = _color.text.Trim();
+            if (string.Equals(typed, _shownColor, StringComparison.OrdinalIgnoreCase)) return;
+            if (typed.Length > 0 && !AssetIds.IsColor(typed))
+            {
+                _color.SetTextWithoutNotify(_shownColor);
+                Toast.Show("Colour must look like #FF8800");
+                return;
+            }
+            SetColor(typed.Length == 0 ? null : typed.ToUpperInvariant()); // empty: each item's own
+        }
+
+        private void SetColor(string color)
+        {
+            _shownColor = color;
+            SetStyle(IsAsset, null, _ => color);
+        }
+
+        // One undo step over every selected piece that the property applies to.
+        private void SetStyle(Func<PieceRef, bool> applies, Func<PieceRef, string> text, Func<PieceRef, string> color)
+        {
+            if (!Selected(out var s, out int sel)) return;
+            var pieces = new HashSet<PieceRef>(StylePieces(s, s.Doc.Pieces[sel]).Where(applies));
+            var indexes = Enumerable.Range(0, s.Doc.Pieces.Count).Where(i => pieces.Contains(s.Doc.Pieces[i])).ToList();
+            if (indexes.Count > 0) s.Execute(new SetStyle(indexes, text, color));
         }
 
         // Several pieces stretch as one structure: each field's change on the shown piece is a factor for all of them.
