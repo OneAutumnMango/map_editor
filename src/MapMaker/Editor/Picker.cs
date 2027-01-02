@@ -114,15 +114,12 @@ namespace MapMaker.Editor
                 for (int i = 0; i < n; i++)
                     if (_hits[i].collider && _hits[i].distance < nearest && !IsGhostCar(_hits[i].collider)) { nearest = _hits[i].distance; nearestCol = _hits[i].collider; }
                 distance = nearest;
-                if (nearestCol)
-                {
-                    int index = _scene.IndexOf(nearestCol.gameObject);
-                    if (index >= 0) return index;
-                }
+                int hit = nearestCol ? _scene.IndexOf(nearestCol.gameObject) : -1; // a map piece, or -1
 
-                // Collider-less pieces (some scenery), collider-less asset parts (a banner's cloth) and flat traps (a pad's middle has no collider, so the road
-                // under it would win): nearest renderer bounds along the ray, in front of that hit.
-                int best = -1;
+                // Collider-less asset parts (a banner's cloth, flat arrows), collider-less pieces (some scenery) and flat
+                // traps (a pad's middle has no collider): nearest bounds along the ray, in front of that hit. In front of
+                // a map piece only asset parts count, or a large scenery box would take the clicks meant for a road.
+                int best = hit;
                 float bestDist = nearest;
                 for (int i = 0; i < _scene.Count; i++)
                 {
@@ -134,6 +131,7 @@ namespace MapMaker.Editor
                         if (HitsOpenPart(go, ray, out float part) && part < bestDist) { best = i; bestDist = part; }
                         continue;
                     }
+                    if (hit >= 0) continue;
                     bool hasCollider = HasPickableCollider(go);
                     if (hasCollider && !ObstacleIds.IsObstacle(_scene.Session?.Doc.Pieces[i].Piece)) continue;
                     var b = LiveScene.WorldBounds(go);
