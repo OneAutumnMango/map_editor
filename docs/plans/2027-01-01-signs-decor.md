@@ -136,7 +136,7 @@ Sizes in metres (w x h x d): flat arrow 4 x 6; flat text area 8 x 2; sign board 
 
 ### Task 6: Drape flat items
 
-**Changed after testing:** arrows are 0.2 m thick meshes and no longer drape; only `flat-text` does.
+**Removed after testing:** nothing drapes (arrows are 0.2 m thick, all items stay as placed); the draping code was reverted.
 
 **Files:**
 - Create: `src/MapMaker/Building/Drape.cs`

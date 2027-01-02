@@ -174,9 +174,6 @@ namespace MapMaker.Building
                 if (report.Spawned == 0 && doc.Pieces.Count > 0)
                     throw new InvalidOperationException($"None of the {doc.Pieces.Count} pieces could be spawned.");
 
-                // Flat items lie on the road, so all of it has to be there first.
-                foreach (Transform child in root.transform) Drape.Apply(child.gameObject);
-
                 Plugin.Log.LogInfo($"Spawned {report.Spawned} of {doc.Pieces.Count} pieces ({report.MissingPieces.Count} missing)" +
                                    (report.Spawned > InfoSpawnLogs ? $"; only the first {InfoSpawnLogs} per-piece lines are at Info, the rest at Debug" : ""));
 

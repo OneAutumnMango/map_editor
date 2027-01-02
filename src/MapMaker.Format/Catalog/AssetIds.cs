@@ -12,20 +12,17 @@ namespace MapMaker.Format.Catalog
         /// <summary>Cars collide with it.</summary>
         public bool Solid { get; }
         public bool HasText { get; }
-        /// <summary>Lies on the surface under it.</summary>
-        public bool Drapes { get; }
         /// <summary><c>#RRGGBB</c>.</summary>
         public string DefaultColor { get; }
         /// <summary>What it reads without <see cref="PieceRef.Text"/>; null = no writing.</summary>
         public string DefaultText { get; }
 
-        internal AssetInfo(string name, string displayName, bool solid, bool hasText, bool drapes, string color, string text)
+        internal AssetInfo(string name, string displayName, bool solid, bool hasText, string color, string text)
         {
             Id = AssetIds.Prefix + name;
             DisplayName = displayName;
             Solid = solid;
             HasText = hasText;
-            Drapes = drapes;
             DefaultColor = color;
             DefaultText = text;
         }
@@ -38,19 +35,19 @@ namespace MapMaker.Format.Catalog
 
         public static IReadOnlyList<AssetInfo> All { get; } = Array.AsReadOnly(new[]
         {
-            //            name                   display name            solid  text   drapes colour     default text
-            new AssetInfo("flat-arrow-straight", "Flat arrow (straight)", false, false, false, "#FFCC00", null),
-            new AssetInfo("flat-arrow-left", "Flat arrow (left)", false, false, false, "#FFCC00", null),
-            new AssetInfo("flat-arrow-right", "Flat arrow (right)", false, false, false, "#FFCC00", null),
-            new AssetInfo("flat-arrow-uturn", "Flat arrow (U-turn)", false, false, false, "#FFCC00", null),
-            new AssetInfo("flat-text", "Flat text", false, true, true, "#FFFFFF", "TEXT"),
-            new AssetInfo("sign-arrow", "Arrow sign", true, false, false, "#FFCC00", null),
-            new AssetInfo("sign-text", "Blank sign", true, true, false, "#FFFFFF", null),
-            new AssetInfo("float-arrow", "Floating arrow", false, false, false, "#FFCC00", null),
-            new AssetInfo("float-text", "Floating text", false, true, false, "#FFFFFF", "TEXT"),
-            new AssetInfo("cone", "Cone", true, false, false, "#FF6A00", null),
-            new AssetInfo("block", "Coloured block", true, false, false, "#3A7BFF", null),
-            new AssetInfo("light-strip", "Light strip", false, false, false, "#40E0FF", null),
+            //            name                   display name            solid  text   colour     default text
+            new AssetInfo("flat-arrow-straight", "Flat arrow (straight)", false, false, "#FFCC00", null),
+            new AssetInfo("flat-arrow-left", "Flat arrow (left)", false, false, "#FFCC00", null),
+            new AssetInfo("flat-arrow-right", "Flat arrow (right)", false, false, "#FFCC00", null),
+            new AssetInfo("flat-arrow-uturn", "Flat arrow (U-turn)", false, false, "#FFCC00", null),
+            new AssetInfo("flat-text", "Flat text", false, true, "#FFFFFF", "TEXT"),
+            new AssetInfo("sign-arrow", "Arrow sign", true, false, "#FFCC00", null),
+            new AssetInfo("sign-text", "Blank sign", true, true, "#FFFFFF", null),
+            new AssetInfo("float-arrow", "Floating arrow", false, false, "#FFCC00", null),
+            new AssetInfo("float-text", "Floating text", false, true, "#FFFFFF", "TEXT"),
+            new AssetInfo("cone", "Cone", true, false, "#FF6A00", null),
+            new AssetInfo("block", "Coloured block", true, false, "#3A7BFF", null),
+            new AssetInfo("light-strip", "Light strip", false, false, "#40E0FF", null),
         });
 
         /// <summary>True for any <c>asset/</c> id, known to this build or not.</summary>

@@ -22,26 +22,25 @@ namespace MapMaker.Format.Tests
         };
 
         [Theory]
-        [InlineData("flat-arrow-straight", false, false, false, "#FFCC00", null)]
-        [InlineData("flat-arrow-left", false, false, false, "#FFCC00", null)]
-        [InlineData("flat-arrow-right", false, false, false, "#FFCC00", null)]
-        [InlineData("flat-arrow-uturn", false, false, false, "#FFCC00", null)]
-        [InlineData("flat-text", false, true, true, "#FFFFFF", "TEXT")]
-        [InlineData("sign-arrow", true, false, false, "#FFCC00", null)]
-        [InlineData("sign-text", true, true, false, "#FFFFFF", null)]
-        [InlineData("float-arrow", false, false, false, "#FFCC00", null)]
-        [InlineData("float-text", false, true, false, "#FFFFFF", "TEXT")]
-        [InlineData("cone", true, false, false, "#FF6A00", null)]
-        [InlineData("block", true, false, false, "#3A7BFF", null)]
-        [InlineData("light-strip", false, false, false, "#40E0FF", null)]
-        public void Traits(string name, bool solid, bool hasText, bool drapes, string color, string text)
+        [InlineData("flat-arrow-straight", false, false, "#FFCC00", null)]
+        [InlineData("flat-arrow-left", false, false, "#FFCC00", null)]
+        [InlineData("flat-arrow-right", false, false, "#FFCC00", null)]
+        [InlineData("flat-arrow-uturn", false, false, "#FFCC00", null)]
+        [InlineData("flat-text", false, true, "#FFFFFF", "TEXT")]
+        [InlineData("sign-arrow", true, false, "#FFCC00", null)]
+        [InlineData("sign-text", true, true, "#FFFFFF", null)]
+        [InlineData("float-arrow", false, false, "#FFCC00", null)]
+        [InlineData("float-text", false, true, "#FFFFFF", "TEXT")]
+        [InlineData("cone", true, false, "#FF6A00", null)]
+        [InlineData("block", true, false, "#3A7BFF", null)]
+        [InlineData("light-strip", false, false, "#40E0FF", null)]
+        public void Traits(string name, bool solid, bool hasText, string color, string text)
         {
             Assert.True(AssetIds.TryGet("asset/" + name, out var info));
             Assert.Equal("asset/" + name, info.Id);
             Assert.False(string.IsNullOrWhiteSpace(info.DisplayName));
             Assert.Equal(solid, info.Solid);
             Assert.Equal(hasText, info.HasText);
-            Assert.Equal(drapes, info.Drapes);
             Assert.Equal(color, info.DefaultColor);
             Assert.Equal(text, info.DefaultText);
         }
