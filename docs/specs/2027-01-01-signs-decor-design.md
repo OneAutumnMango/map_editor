@@ -6,7 +6,7 @@ New placeable assets in a "Signs & Decor" palette family. Utilities (saved group
 
 | Id | Item | Solid |
 |---|---|---|
-| `asset/flat-arrow-{straight,left,right,uturn}` | Flat arrow | no |
+| `asset/flat-arrow-{straight,left,right,uturn}` | Arrow lying flat, 0.2 m thick, placed like any other item | no |
 | `asset/flat-text` | Flat text | no |
 | `asset/sign-arrow` | Standing arrow sign (board on posts) | yes |
 | `asset/sign-text` | Blank sign: the colour is the board, typed text shows on it in dark writing | yes |
@@ -22,8 +22,8 @@ Meshes are generated at runtime; text uses TextMeshPro with a font the game alre
 
 - `MapMaker.Format/Catalog/AssetIds.cs`: the ids, and for each id its traits (solid, has text, drapes, default colour). No Unity dependency.
 - `MapMaker/Catalog/AssetCatalog.cs`: one `PieceTemplate` per id, registered next to the harvested pieces and obstacles, so palette, placement, selection, scale and thumbnails work unchanged. `PieceInfo.Family` is "Signs & Decor".
-- `MapMaker/Building/AssetMeshes.cs`: builds the meshes and applies one instance's text and colour. Used by both `MapBuilder` and the editor's `LiveScene`.
-- `MapMaker/Building/Drape.cs`: for flat items, raycasts each vertex along the piece's local down axis onto track colliders and lifts it slightly along the hit normal. A vertex with no hit within 2 m stays where it was. Arrows and text are subdivided finely enough to follow curves.
+- `MapMaker/Building/AssetMeshes.cs`: builds the meshes. `MapMaker/Building/AssetStyle.cs` applies one instance's text and colour in both `MapBuilder` and the editor's `LiveScene`.
+- `MapMaker/Building/Drape.cs`: for flat text (arrows keep their shape), raycasts each vertex along the piece's local down axis onto track colliders and lifts it slightly along the hit normal. A vertex with no hit within 2 m stays where it was. Text is subdivided finely enough to follow curves.
 
 ## Data
 
@@ -42,7 +42,7 @@ A map containing any `asset/` piece is written as `formatVersion` 4. `SupportedF
 
 - The inspector shows a Text field (for items with text) and a colour picker for asset pieces. Typing must not trigger editor hotkeys. Each committed edit is one undo step and applies to all selected asset pieces that support it.
 - Mirror swaps `flat-arrow-left` and `flat-arrow-right` orientation by mirroring arrow geometry; text is always drawn readable.
-- Flat items re-drape after being moved, and once the map build has placed all road pieces.
+- Flat text re-drapes after being moved, and once the map build has placed all road pieces.
 
 ## Collision
 

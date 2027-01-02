@@ -39,10 +39,10 @@ namespace MapMaker.Format.Catalog
         public static IReadOnlyList<AssetInfo> All { get; } = Array.AsReadOnly(new[]
         {
             //            name                   display name            solid  text   drapes colour     default text
-            new AssetInfo("flat-arrow-straight", "Flat arrow (straight)", false, false, true, "#FFCC00", null),
-            new AssetInfo("flat-arrow-left", "Flat arrow (left)", false, false, true, "#FFCC00", null),
-            new AssetInfo("flat-arrow-right", "Flat arrow (right)", false, false, true, "#FFCC00", null),
-            new AssetInfo("flat-arrow-uturn", "Flat arrow (U-turn)", false, false, true, "#FFCC00", null),
+            new AssetInfo("flat-arrow-straight", "Flat arrow (straight)", false, false, false, "#FFCC00", null),
+            new AssetInfo("flat-arrow-left", "Flat arrow (left)", false, false, false, "#FFCC00", null),
+            new AssetInfo("flat-arrow-right", "Flat arrow (right)", false, false, false, "#FFCC00", null),
+            new AssetInfo("flat-arrow-uturn", "Flat arrow (U-turn)", false, false, false, "#FFCC00", null),
             new AssetInfo("flat-text", "Flat text", false, true, true, "#FFFFFF", "TEXT"),
             new AssetInfo("sign-arrow", "Arrow sign", true, false, false, "#FFCC00", null),
             new AssetInfo("sign-text", "Blank sign", true, true, false, "#FFFFFF", null),

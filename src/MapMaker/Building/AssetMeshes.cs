@@ -144,6 +144,38 @@ namespace MapMaker.Building
             return Make(vertices, uvs, tris);
         }
 
+        /// <summary>
+        /// The outline of <see cref="Flat"/> with thickness, from <paramref name="low"/> to <paramref name="high"/>:
+        /// top, bottom and sides, each point (x, height, z) put at <paramref name="place"/>, which may move and turn
+        /// it but not mirror it. The sides are a darker shade, so the edge shows without lighting.
+        /// </summary>
+        public static Mesh Extrude(float[] xz, int[] triangles, float low, float high, Func<Vector3, Vector3> place)
+        {
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            void Add(int shade, int i, float height)
+            {
+                tris.Add(vertices.Count);
+                vertices.Add(place(new Vector3(xz[2 * i], height, xz[2 * i + 1])));
+                uvs.Add(ShadeUv(shade));
+            }
+            var edges = new HashSet<(int, int)>();
+            for (int t = 0; t < triangles.Length; t += 3)
+            {
+                for (int k = 0; k < 3; k++) Add(Top, triangles[t + k], high);
+                for (int k = 2; k >= 0; k--) Add(Bottom, triangles[t + k], low);
+                for (int k = 0; k < 3; k++) edges.Add((triangles[t + k], triangles[t + (k + 1) % 3]));
+            }
+            foreach (var (a, b) in edges)
+            {
+                if (edges.Contains((b, a))) continue; // shared by two triangles: inside the outline
+                Add(Side, a, high); Add(Side, a, low); Add(Side, b, high);
+                Add(Side, b, high); Add(Side, a, low); Add(Side, b, low);
+            }
+            return Make(vertices.ToArray(), uvs.ToArray(), tris);
+        }
+
         /// <summary><see cref="Flat"/> for a <paramref name="width"/> x <paramref name="length"/> rectangle.</summary>
         public static Mesh Rectangle(float width, float length, Func<float, float, Vector3> place)
         {

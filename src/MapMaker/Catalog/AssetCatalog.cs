@@ -16,7 +16,7 @@ namespace MapMaker.Catalog
         private const float FlatLift = 0.03f; // above the road it lies on, so the two do not flicker
         private const float PostHeight = 2f, PostSize = 0.15f;
         private static readonly Vector2 Board = new Vector2(4f, 2f), Content = new Vector2(3.8f, 1.8f), FlatText = new Vector2(8f, 2f);
-        private const float BoardDepth = 0.1f;
+        private const float BoardDepth = 0.1f, ArrowThickness = 0.2f;
         private static readonly Vector3 Strip = new Vector3(0.15f, 4f, 0.15f);
         private const string Dark = "#101010", Grey = "#808080";
 
@@ -81,7 +81,7 @@ namespace MapMaker.Catalog
                 case "flat-arrow-right":
                 case "flat-arrow-uturn":
                     var (xz, triangles) = ArrowShapes.Get(name.Substring("flat-arrow-".Length));
-                    AssetMeshes.Part(root, AssetMeshes.TintName, AssetMeshes.Flat(xz, triangles, (x, z) => new Vector3(x, FlatLift, z)), color);
+                    AssetMeshes.Part(root, AssetMeshes.TintName, AssetMeshes.Extrude(xz, triangles, 0f, ArrowThickness, v => v), color);
                     break;
                 case "flat-text":
                     AssetMeshes.Area(root, AssetMeshes.Rectangle(FlatText.x, FlatText.y, (x, z) => new Vector3(x, FlatLift, z)));
@@ -89,7 +89,8 @@ namespace MapMaker.Catalog
                     break;
                 case "sign-arrow":
                     Sign(root, color);
-                    SideArrow(root, "Arrow", new Vector3(0f, PostHeight + Board.y / 2, -BoardDepth / 2 - 0.01f), AssetMeshes.Parse(Dark), false);
+                    // raised off the front of the board
+                    SideArrow(root, "Arrow", new Vector3(0f, PostHeight + Board.y / 2, -BoardDepth / 2 - 0.01f), AssetMeshes.Parse(Dark), 0f, 0.05f);
                     break;
                 case "sign-text":
                     Sign(root, color);
@@ -97,7 +98,7 @@ namespace MapMaker.Catalog
                         Quaternion.identity, AssetMeshes.Parse(Dark));
                     break;
                 case "float-arrow":
-                    SideArrow(root, AssetMeshes.TintName, new Vector3(0f, Board.y / 2, 0f), color, true);
+                    SideArrow(root, AssetMeshes.TintName, new Vector3(0f, Board.y / 2, 0f), color, -ArrowThickness / 2, ArrowThickness / 2);
                     break;
                 case "float-text":
                     var centre = new Vector3(0f, Board.y / 2, 0f);
@@ -136,11 +137,12 @@ namespace MapMaker.Catalog
         }
 
         // The straight arrow turned upright to point right (+X); a mirrored scale makes it point left.
-        private static void SideArrow(Transform root, string part, Vector3 centre, Color color, bool doubleSided)
+        // back and front are metres out of the centre's plane, toward the driver.
+        private static void SideArrow(Transform root, string part, Vector3 centre, Color color, float back, float front)
         {
             var (xz, triangles) = ArrowShapes.Get("straight");
             float scale = Content.y / 4.5f; // 6 x 4 m lying on its side, fitted into the board's content area
-            var mesh = AssetMeshes.Flat(xz, triangles, (x, z) => centre + new Vector3(z, -x, 0f) * scale, doubleSided);
+            var mesh = AssetMeshes.Extrude(xz, triangles, back, front, v => centre + new Vector3(v.z * scale, -v.x * scale, -v.y));
             AssetMeshes.Part(root, part, mesh, color);
         }
     }

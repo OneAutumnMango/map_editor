@@ -22,10 +22,10 @@ namespace MapMaker.Format.Tests
         };
 
         [Theory]
-        [InlineData("flat-arrow-straight", false, false, true, "#FFCC00", null)]
-        [InlineData("flat-arrow-left", false, false, true, "#FFCC00", null)]
-        [InlineData("flat-arrow-right", false, false, true, "#FFCC00", null)]
-        [InlineData("flat-arrow-uturn", false, false, true, "#FFCC00", null)]
+        [InlineData("flat-arrow-straight", false, false, false, "#FFCC00", null)]
+        [InlineData("flat-arrow-left", false, false, false, "#FFCC00", null)]
+        [InlineData("flat-arrow-right", false, false, false, "#FFCC00", null)]
+        [InlineData("flat-arrow-uturn", false, false, false, "#FFCC00", null)]
         [InlineData("flat-text", false, true, true, "#FFFFFF", "TEXT")]
         [InlineData("sign-arrow", true, false, false, "#FFCC00", null)]
         [InlineData("sign-text", true, true, false, "#FFFFFF", null)]
