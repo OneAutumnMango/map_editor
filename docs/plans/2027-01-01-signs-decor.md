@@ -144,6 +144,8 @@ Sizes in metres (w x h x d): flat arrow 4 x 6; flat text area 8 x 2; sign board 
 - Consumes: `AssetInfo.Drapes`, `MeshSubdivision.Split`, `AssetStyle.Apply`.
 - Produces: `static void Drape.Apply(GameObject go)`: always starts from the stored undraped mesh.
 
+**Also:** `SelectionHighlight` separates its overlay from flat meshes by their zero-thickness axis; a draped mesh has none, so lift the draped overlay too or it flickers.
+
 **Does NOT cover:** scenery, traps and stock level geometry as drape targets; road changes while a piece is still being dragged.
 
 - [ ] **Step 1:** Implement. Call `Physics.SyncTransforms()` once before a pass. For each vertex raycast along `-transform.up` from 2 m above, length 4 m, layer 0, taking the nearest hit that has a `LevelTileObject` parent; place it 0.03 m along the hit normal, else leave it. Split arrow meshes and the `Label`'s TMP mesh (interpolating UVs, UV2 and colours) to 0.5 m edges.

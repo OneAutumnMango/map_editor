@@ -21,6 +21,7 @@ namespace MapMaker.Editor
         public const string OverlayName = "MapMakerHighlight";
         public const float Margin = 0.03f; // metres per side (Sprites/Default and URP Unlit have no depth offset)
         private const float MaxFactor = 50f;
+        private const float FlatGap = 0.02f; // less than the 0.03 m a flat item lies above its road
         private static readonly Color Yellow = new Color(1f, 0.76f, 0.18f, 1f); // #FFC22E
 
         // One overlay set per highlighted object.
@@ -73,21 +74,15 @@ namespace MapMaker.Editor
                     if (!mr.enabled || mr.gameObject.name == OverlayName || skip.Contains(mr)) continue;
                     var mf = mr.GetComponent<MeshFilter>();
                     if (!mf || !mf.sharedMesh) continue;
-                    var o = new GameObject(OverlayName) { layer = 2 };
-                    o.transform.SetParent(mr.transform, false);
                     var mb = mf.sharedMesh.bounds;
                     var ls = mr.transform.lossyScale;
                     var f = new Vector3(Factor(mb.extents.x, ls.x), Factor(mb.extents.y, ls.y), Factor(mb.extents.z, ls.z));
-                    o.transform.localPosition = Vector3.Scale(mb.center, Vector3.one - f);
-                    o.transform.localScale = f;
-                    o.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
-                    var r = o.AddComponent<MeshRenderer>();
-                    r.shadowCastingMode = ShadowCastingMode.Off;
-                    r.receiveShadows = false;
-                    var mats = new Material[Math.Max(1, mf.sharedMesh.subMeshCount)];
-                    for (int i = 0; i < mats.Length; i++) mats[i] = mat;
-                    r.sharedMaterials = mats;
-                    overlays.Add(o);
+                    var position = Vector3.Scale(mb.center, Vector3.one - f);
+                    // A flat mesh (arrows, text) cannot grow out of its own plane, so its copy would flicker against it:
+                    // one copy goes to each side instead, and the depth test hides the far one.
+                    var lift = FlatLiftFor(mb.extents, ls);
+                    overlays.Add(Overlay(mr.transform, mf.sharedMesh, mat, position + lift, f));
+                    if (lift != Vector3.zero) overlays.Add(Overlay(mr.transform, mf.sharedMesh, mat, position - lift, f));
                 }
                 _byTarget[go] = overlays;
             }
@@ -97,6 +92,35 @@ namespace MapMaker.Editor
                 foreach (var o in overlays) if (o) UObject.Destroy(o);
                 _failedTargets.Add(go);
             }
+        }
+
+        private static GameObject Overlay(Transform parent, Mesh mesh, Material mat, Vector3 position, Vector3 scale)
+        {
+            var o = new GameObject(OverlayName) { layer = 2 };
+            o.transform.SetParent(parent, false);
+            o.transform.localPosition = position;
+            o.transform.localScale = scale;
+            o.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = o.AddComponent<MeshRenderer>();
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            var mats = new Material[Math.Max(1, mesh.subMeshCount)];
+            for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+            r.sharedMaterials = mats;
+            return o;
+        }
+
+        // Local offset of FlatGap metres along a mesh's flat axis; zero for a mesh with volume.
+        private static Vector3 FlatLiftFor(Vector3 extents, Vector3 lossy)
+        {
+            for (int axis = 0; axis < 3; axis++)
+                if (Mathf.Abs(extents[axis] * lossy[axis]) < 1e-4f && Mathf.Abs(lossy[axis]) > 1e-4f)
+                {
+                    var lift = Vector3.zero;
+                    lift[axis] = FlatGap / Mathf.Abs(lossy[axis]);
+                    return lift;
+                }
+            return Vector3.zero;
         }
 
         // Local scale factor that grows a half-extent (local units) by Margin metres in the world.
