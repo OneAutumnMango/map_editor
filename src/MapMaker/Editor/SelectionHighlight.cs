@@ -74,6 +74,12 @@ namespace MapMaker.Editor
                     if (!mr.enabled || mr.gameObject.name == OverlayName || skip.Contains(mr)) continue;
                     var mf = mr.GetComponent<MeshFilter>();
                     if (!mf || !mf.sharedMesh) continue;
+                    // A draped mesh follows the road and has no flat axis: one copy, lifted off it whole.
+                    if (mr.GetComponent<MapMaker.Building.Drape.Draped>())
+                    {
+                        overlays.Add(Overlay(mr.transform, mf.sharedMesh, mat, mr.transform.InverseTransformVector(go.transform.up * FlatGap), Vector3.one));
+                        continue;
+                    }
                     var mb = mf.sharedMesh.bounds;
                     var ls = mr.transform.lossyScale;
                     var f = new Vector3(Factor(mb.extents.x, ls.x), Factor(mb.extents.y, ls.y), Factor(mb.extents.z, ls.z));

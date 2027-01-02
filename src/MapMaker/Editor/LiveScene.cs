@@ -24,6 +24,9 @@ namespace MapMaker.Editor
     {
         private readonly List<GameObject> _objects = new List<GameObject>();
         private readonly Dictionary<GameObject, string> _surfaces = new Dictionary<GameObject, string>(); // last applied
+        // Where each live piece last was, and the places that changed since the flat items were draped.
+        private readonly Dictionary<GameObject, Bounds> _bounds = new Dictionary<GameObject, Bounds>();
+        private readonly List<Bounds> _changed = new List<Bounds>();
         private EditSession _session;
         private string _surfaceError; // the failure last shown; null after a sync that worked
         private IPieceCatalog _catalog;
@@ -60,6 +63,8 @@ namespace MapMaker.Editor
             var doc = s.Doc;
             _objects.Clear();
             _surfaces.Clear(); // a re-attach after a rebuild: the old objects are gone
+            _bounds.Clear();
+            _changed.Clear();
             for (int i = 0; i < doc.Pieces.Count; i++) _objects.Add(null);
 
             if (builtRootOrNull)
@@ -91,6 +96,8 @@ namespace MapMaker.Editor
                 _objects[i] = Spawn(i);
                 if (_objects[i]) spawned++;
             }
+            foreach (var go in _objects) Touch(go);
+            DrapeChanged();
             _session.Changed += OnChanged;
             Plugin.Log.LogInfo($"[Editor] live scene: {(Adopted ? "adopted the built map root" : "new root")}, {adopted} adopted, {spawned} spawned, {_objects.Count} pieces");
         }
@@ -159,7 +166,12 @@ namespace MapMaker.Editor
                 switch (c.Kind)
                 {
                     case EditChangeKind.Added: // ascending final positions
-                        foreach (int i in c.Indexes) _objects.Insert(Mathf.Clamp(i, 0, _objects.Count), Spawn(i));
+                        foreach (int i in c.Indexes)
+                        {
+                            var added = Spawn(i);
+                            _objects.Insert(Mathf.Clamp(i, 0, _objects.Count), added);
+                            Touch(added);
+                        }
                         RenameFrom(Min(c.Indexes));
                         break;
                     case EditChangeKind.Removed: // ascending pre-removal positions
@@ -174,12 +186,15 @@ namespace MapMaker.Editor
                         break;
                     case EditChangeKind.Updated:
                         foreach (int i in c.Indexes)
-                            if (i >= 0 && i < _objects.Count && i < doc.Pieces.Count) ApplyPose(_objects[i], doc.Pieces[i], i, surface: true);
+                            if (i >= 0 && i < _objects.Count && i < doc.Pieces.Count)
+                            {
+                                ApplyPose(_objects[i], doc.Pieces[i], i, surface: true);
+                                Drape.Sync(_objects[i]);
+                                Touch(_objects[i]);
+                            }
                         break;
                     case EditChangeKind.Reset:
-                        foreach (var go in _objects) DestroyPiece(go);
-                        _objects.Clear();
-                        for (int i = 0; i < doc.Pieces.Count; i++) _objects.Add(Spawn(i));
+                        Respawn();
                         break;
                     case EditChangeKind.PresetsChanged:
                         SyncSurfaces(always: false);
@@ -190,10 +205,9 @@ namespace MapMaker.Editor
                 if (c.Kind != EditChangeKind.PresetsChanged && _objects.Count != doc.Pieces.Count)
                 {
                     LogOnce("count", $"[Editor] live scene out of sync ({_objects.Count} objects, {doc.Pieces.Count} pieces): respawning");
-                    foreach (var go in _objects) DestroyPiece(go);
-                    _objects.Clear();
-                    for (int i = 0; i < doc.Pieces.Count; i++) _objects.Add(Spawn(i));
+                    Respawn();
                 }
+                DrapeChanged();
             }
             catch (Exception e) { LogOnce("sync", $"[Editor] live scene update failed (logged once): {e}"); }
             try { Synced?.Invoke(c); }
@@ -201,6 +215,42 @@ namespace MapMaker.Editor
         }
 
         private static int Min(IReadOnlyList<int> xs) => xs.Count == 0 ? 0 : xs[0];
+
+        private void Respawn()
+        {
+            foreach (var go in _objects) DestroyPiece(go);
+            _objects.Clear();
+            for (int i = 0; i < _session.Doc.Pieces.Count; i++)
+            {
+                _objects.Add(Spawn(i));
+                Touch(_objects[i]);
+            }
+        }
+
+        // Notes where a new or changed piece was and is now.
+        private void Touch(GameObject go)
+        {
+            if (!go) return;
+            if (_bounds.TryGetValue(go, out var was)) _changed.Add(was);
+            var b = WorldBounds(go);
+            if (!b.HasValue) return;
+            _changed.Add(b.Value);
+            _bounds[go] = b.Value;
+        }
+
+        // Only the flat items near a change: a drag changes the document every frame.
+        private void DrapeChanged()
+        {
+            if (_changed.Count == 0) return;
+            foreach (var go in _objects)
+            {
+                if (!Drape.Drapes(go) || !_bounds.TryGetValue(go, out var near)) continue;
+                near.Expand(8f); // 4 m each way: more than the drape rays reach
+                foreach (var b in _changed)
+                    if (near.Intersects(b)) { Drape.Apply(go); break; }
+            }
+            _changed.Clear();
+        }
 
         private void RenameFrom(int start)
         {
@@ -322,6 +372,7 @@ namespace MapMaker.Editor
         {
             if (!go) return;
             _surfaces.Remove(go);
+            if (_bounds.TryGetValue(go, out var was)) { _changed.Add(was); _bounds.Remove(go); }
             try
             {
                 // Adopted built pieces are registered in LevelDefinition.tiles: unregister before destroying.
