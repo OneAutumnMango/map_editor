@@ -116,9 +116,9 @@ Ids and traits:
 
 Sizes in metres (w x h x d): flat arrow 4 x 6; flat text area 8 x 2; sign board 4 x 2 on two 2 m posts; floating items use the board content without board or posts; cone 0.8 x 1.2; block 2 x 2 x 2; banner 16 wide, 6 m clearance, cloth 1.5 high; light strip 4 x 0.15 x 0.15. Text auto-sizes to its area, so board and area sizes never change.
 
-- [ ] **Step 1:** Implement prototypes: `PieceInfo` with `Family = SignsDecor`, `Kind = Prop`, identity native rotation and scale 1, `Bounds` from the meshes; `MeshCollider` (convex, so mirrored scale works) only on solid parts. A failing item is logged and skipped. Add a test in `Catalog/` that the palette tree files a `SignsDecor` item under that family; run tests.
+- [x] **Step 1:** Implement prototypes: `PieceInfo` with `Family = SignsDecor`, `Kind = Prop`, identity native rotation and scale 1, `Bounds` from the meshes; `MeshCollider` (convex, so mirrored scale works) only on solid parts. A failing item is logged and skipped. Add a test in `Catalog/` that the palette tree files a `SignsDecor` item under that family; run tests.
 - [ ] **Step 2:** Build, open the editor. Expected: a `Signs & Decor` palette family with 16 items and thumbnails; each places, moves, scales and saves.
-- [ ] **Step 3:** Commit `Signs & Decor: palette items`.
+- [x] **Step 3:** Commit `Signs & Decor: palette items`.
 
 ### Task 5: Apply text and colour
 
