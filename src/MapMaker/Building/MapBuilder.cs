@@ -242,7 +242,7 @@ namespace MapMaker.Building
             // A surface the map chose covers the piece's borders too; a piece's own default leaves them as they are.
             if (borders)
                 foreach (var border in tile.GetComponentsInChildren<LevelTileObject>(true))
-                    if (border != tile) Paint(border, surface, material);
+                    if (border != tile) Paint(border, surface);
             foreach (var info in tile.GetComponents<SurfaceInfo>())
             {
                 info.surface = surface;
@@ -269,14 +269,15 @@ namespace MapMaker.Building
                 Plugin.Log.LogWarning(w);
                 return;
             }
-            var material = UObject.Instantiate(surface.effects.material);
             foreach (var border in tile.GetComponentsInChildren<LevelTileObject>(true))
-                if (border != tile) Paint(border, surface, material);
-            tile.AddToMaterialInstances(material);
+                if (border != tile) Paint(border, surface);
         }
 
-        private static void Paint(LevelTileObject tile, Surface surface, Material material)
+        // The surface's own material, not an instance: a trap swapping the road destroys the road tile's instances,
+        // which would leave edges using one with no material (magenta).
+        private static void Paint(LevelTileObject tile, Surface surface)
         {
+            var material = surface.effects.material;
             foreach (var info in tile.GetComponents<SurfaceInfo>())
             {
                 info.surface = surface;

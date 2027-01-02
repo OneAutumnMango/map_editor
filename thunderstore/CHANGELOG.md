@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+
+- Fixed road edges turning magenta when a surface changer trap swapped a piece whose surface the map had set.
+
 ## 1.6.0
 
 - New palette branch **Signs & Decor**: flat arrows, flat and floating text, arrow sign, blank sign, floating arrow, cone, coloured block and light strip.
