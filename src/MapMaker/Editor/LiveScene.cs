@@ -223,6 +223,7 @@ namespace MapMaker.Editor
                 go.name = $"{i}:{piece.Piece}";
                 ApplyPose(go, piece, i, surface: false);
                 go.SetActive(true);
+                AssetStyle.Apply(go, piece);
                 ApplySurface(go, piece, template);
                 _surfaces[go] = SurfaceKey(piece, template);
                 return go;
@@ -243,6 +244,7 @@ namespace MapMaker.Editor
             t.localPosition = HostLevelAdapter.ToVec(piece.Pos);
             t.localRotation = HostLevelAdapter.ToQuat(piece.Rot) * info.NativeRotation;
             t.localScale = Vector3.Scale(HostLevelAdapter.ToVec(piece.Scale), info.NativeScale);
+            if (go.activeSelf) AssetStyle.Apply(go, piece); // a new piece: by Spawn, once active
             if (surface)
             {
                 // Updated covers moves too: swap materials only when the surface actually changed.

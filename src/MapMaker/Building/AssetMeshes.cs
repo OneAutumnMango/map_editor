@@ -24,6 +24,7 @@ namespace MapMaker.Building
 
         private static readonly Dictionary<Color32, Material> Materials = new Dictionary<Color32, Material>();
         private static Texture2D _shadeTexture;
+        private static bool _noFont;
 
         public static Color Parse(string html) =>
             ColorUtility.TryParseHtmlString(html, out var c) ? c : throw new ArgumentException("Bad colour: " + html);
@@ -92,13 +93,15 @@ namespace MapMaker.Building
             var font = TMP_Settings.defaultFontAsset;
             if (!font)
             {
-                Plugin.Log.LogError($"Signs & Decor: no default TextMeshPro font, '{parent.name}' has no text");
+                if (!_noFont) Plugin.Log.LogError("Signs & Decor: no default TextMeshPro font, the assets have no text");
+                _noFont = true;
                 return;
             }
             var go = Child(parent, LabelName);
             var label = go.AddComponent<TextMeshPro>(); // turns the Transform into a RectTransform
             label.font = font;
             label.richText = false;
+            label.parseCtrlCharacters = false; // a typed backslash-n stays on the one line
             label.enableWordWrapping = false;
             label.enableAutoSizing = true;
             label.fontSizeMin = 0.1f;
@@ -110,6 +113,7 @@ namespace MapMaker.Building
             t.sizeDelta = size;
             t.localPosition = position;
             t.localRotation = rotation;
+            go.SetActive(!string.IsNullOrEmpty(text)); // an empty text mesh would still count in renderer bounds
         }
 
         /// <summary>Builds the text meshes of an active clone now, not at the next frame.</summary>

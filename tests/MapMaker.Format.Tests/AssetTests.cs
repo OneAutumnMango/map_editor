@@ -58,6 +58,18 @@ namespace MapMaker.Format.Tests
             Assert.False(AssetIds.TryGet(null, out _));
         }
 
+        [Theory]
+        [InlineData("#00FF00", true)]
+        [InlineData("#a1b2c3", true)]
+        [InlineData("green", false)]
+        [InlineData("00FF00", false)]
+        [InlineData("#00FF0", false)]
+        [InlineData("#00FF000", false)]
+        [InlineData("#00GG00", false)]
+        [InlineData("", false)]
+        [InlineData(null, false)]
+        public void IsColor_TakesOnlyHashRrggbb(string color, bool ok) => Assert.Equal(ok, AssetIds.IsColor(color));
+
         [Fact]
         public void RoundTrip_KeepsTextAndColor()
         {

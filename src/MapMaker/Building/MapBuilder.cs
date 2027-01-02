@@ -142,6 +142,7 @@ namespace MapMaker.Building
                     }
 
                     go.SetActive(true);
+                    AssetStyle.Apply(go, piece);
                     // LevelTileObject.Start assigns SurfaceInfo/Renderers; Unity runs it next frame, but
                     // Init/RefreshScene (CountTilesSurfaces) read tile.SurfaceInfo now. Start is idempotent.
                     foreach (var tile in tiles) TileStart.Invoke(tile, null);

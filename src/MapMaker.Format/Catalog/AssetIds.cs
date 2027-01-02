@@ -55,6 +55,15 @@ namespace MapMaker.Format.Catalog
         /// <summary>True for any <c>asset/</c> id, known to this build or not.</summary>
         public static bool IsAsset(string id) => id != null && id.StartsWith(Prefix, StringComparison.Ordinal);
 
+        /// <summary>True for <c>#RRGGBB</c>, the only form <see cref="PieceRef.Color"/> takes.</summary>
+        public static bool IsColor(string color)
+        {
+            if (color == null || color.Length != 7 || color[0] != '#') return false;
+            for (int i = 1; i < 7; i++)
+                if (!Uri.IsHexDigit(color[i])) return false;
+            return true;
+        }
+
         public static bool TryGet(string id, out AssetInfo info)
         {
             foreach (var a in All)
