@@ -130,9 +130,9 @@ Sizes in metres (w x h x d): flat arrow 4 x 6; flat text area 8 x 2; sign board 
 
 **Does NOT cover:** the held ghost in the editor, which shows default text and colour.
 
-- [ ] **Step 1:** Implement. Share one material per colour. When `scale.x * y * z < 0`, set the Label's local X scale to -1 so letters stay readable. Missing font: log an error once and hide the Label.
+- [x] **Step 1:** Implement. Share one material per colour. When `scale.x * y * z < 0`, set the Label's local X scale to -1 so letters stay readable. Missing font: log an error once and hide the Label.
 - [ ] **Step 2:** Build; load a hand-edited map with `"text": "<b>GO", "color": "#00FF00"`, one `"color": "green"` item, and one mirrored `sign-text`. Expected: literal `<b>GO` in green; default colour plus one warning; mirrored text readable; same in the editor and in a race.
-- [ ] **Step 3:** Commit `Signs & Decor: text and colour`.
+- [x] **Step 3:** Commit `Signs & Decor: text and colour`.
 
 ### Task 6: Drape flat items
 
@@ -164,9 +164,9 @@ Sizes in metres (w x h x d): flat arrow 4 x 6; flat text area 8 x 2; sign board 
 
 **Does NOT cover:** styling an item before it is placed (place it, then edit).
 
-- [ ] **Step 1:** Add a `Text` input (character limit 64, shown when any selected piece `HasText`) and a `Colour` row (hex input plus 8 swatches: `#FFFFFF #000000 #FFCC00 #FF6A00 #E03030 #3ADB5A #3A7BFF #40E0FF`, shown for any asset). Commit with one `SetStyle` over the captured selection, following the `_editPieces` pattern; add the text field to `AnyFieldFocused`. Carry `_heldText`/`_heldColor` through eyedropper and place (set in `Eyedrop`, reset in the `CurrentPieceId` setter, include in `HeldExtras`, copy in `Place`); repeat was done in Task 2.
+- [x] **Step 1:** Add a `Text` input (character limit 64, shown when any selected piece `HasText`) and a `Colour` row (hex input plus 8 swatches: `#FFFFFF #000000 #FFCC00 #FF6A00 #E03030 #3ADB5A #3A7BFF #40E0FF`, shown for any asset). Commit with one `SetStyle` over the captured selection, following the `_editPieces` pattern; add the text field to `AnyFieldFocused`. Carry `_heldText`/`_heldColor` through eyedropper and place (set in `Eyedrop`, reset in the `CurrentPieceId` setter, include in `HeldExtras`, copy in `Place`); repeat was done in Task 2.
 - [ ] **Step 2:** Build. Expected: typing hotkey letters changes nothing in the map; one Ctrl+Z undoes a multi-selection edit; all copy paths keep style; bad hex reverts the field.
-- [ ] **Step 3:** Commit `Signs & Decor: inspector text and colour`.
+- [x] **Step 3:** Commit `Signs & Decor: inspector text and colour`.
 
 ### Task 8: Docs and full check
 
