@@ -28,15 +28,11 @@ namespace MapMaker.Format.Tests
         [InlineData("flat-arrow-uturn", false, false, true, "#FFCC00", null)]
         [InlineData("flat-text", false, true, true, "#FFFFFF", "TEXT")]
         [InlineData("sign-arrow", true, false, false, "#FFCC00", null)]
-        [InlineData("sign-text", true, true, false, "#FFFFFF", "TEXT")]
-        [InlineData("sign-jump", true, false, false, "#FFCC00", "JUMP")]
-        [InlineData("sign-danger", true, false, false, "#E03030", "DANGER")]
-        [InlineData("sign-slow", true, false, false, "#FFFFFF", "SLOW")]
+        [InlineData("sign-text", true, true, false, "#FFFFFF", null)]
         [InlineData("float-arrow", false, false, false, "#FFCC00", null)]
         [InlineData("float-text", false, true, false, "#FFFFFF", "TEXT")]
         [InlineData("cone", true, false, false, "#FF6A00", null)]
         [InlineData("block", true, false, false, "#3A7BFF", null)]
-        [InlineData("banner", true, true, false, "#E03030", "FINISH LINE")]
         [InlineData("light-strip", false, false, false, "#40E0FF", null)]
         public void Traits(string name, bool solid, bool hasText, bool drapes, string color, string text)
         {
@@ -51,10 +47,10 @@ namespace MapMaker.Format.Tests
         }
 
         [Fact]
-        public void Ids_AreSixteenUnique_AndUnknownIsNotFound()
+        public void Ids_AreTwelveUnique_AndUnknownIsNotFound()
         {
-            Assert.Equal(16, AssetIds.All.Select(a => a.Id).Distinct().Count());
-            Assert.Equal(16, AssetIds.All.Count);
+            Assert.Equal(12, AssetIds.All.Select(a => a.Id).Distinct().Count());
+            Assert.Equal(12, AssetIds.All.Count);
             Assert.True(AssetIds.IsAsset("asset/nope"));
             Assert.False(AssetIds.IsAsset("obstacle/cone"));
             Assert.False(AssetIds.IsAsset(null));

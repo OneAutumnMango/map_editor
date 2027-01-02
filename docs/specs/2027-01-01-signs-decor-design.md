@@ -8,11 +8,11 @@ New placeable assets in a "Signs & Decor" palette family. Utilities (saved group
 |---|---|---|
 | `asset/flat-arrow-{straight,left,right,uturn}` | Flat arrow | no |
 | `asset/flat-text` | Flat text | no |
-| `asset/sign-{arrow,text,jump,danger,slow}` | Standing sign (board on posts) | yes |
+| `asset/sign-arrow` | Standing arrow sign (board on posts) | yes |
+| `asset/sign-text` | Blank sign: the colour is the board, typed text shows on it in dark writing | yes |
 | `asset/float-{arrow,text}` | Floating arrow or text, no posts | no |
 | `asset/cone`, `asset/block` | Cone, coloured block | yes |
-| `asset/banner` | Banner: two posts and a cloth with text | posts only |
-| `asset/light-strip` | Unlit-bright strip | no |
+| `asset/light-strip` | Unlit-bright upright strip, 0.15 x 4 x 0.15 m | no |
 
 Non-goals: custom images or models, animation, movable cones, a font choice, draping after the road changes outside a map rebuild or edit.
 
@@ -46,7 +46,7 @@ A map containing any `asset/` piece is written as `formatVersion` 4. `SupportedF
 
 ## Collision
 
-Solid items get static colliders with no rigidbody, on layer 0 (Default). Non-solid items get no physics collider that a car can touch, but must still be clickable in the editor.
+Solid items get static colliders with no rigidbody, on layer 16 (RoadCombined) only: cars collide with that layer alone, and a collider on a floor layer (0, 1, 2, 8, 9) would be driven on as road. Each is a child of its part with the same mesh and no renderer. Non-solid items get no collider. Every item must stay clickable in the editor, which picks assets by their mesh bounds.
 
 ## Errors
 

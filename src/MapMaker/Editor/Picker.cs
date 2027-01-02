@@ -1,3 +1,4 @@
+using MapMaker.Building;
 using MapMaker.Format.Catalog;
 using System;
 using System.Collections.Generic;
@@ -11,11 +12,19 @@ namespace MapMaker.Editor
     /// Mouse picking of live pieces (spike §5): a ray from the editor camera through the mouse against layer 0
     /// (Default, where the tile colliders live; layer 16 copies and the cars are masked out), walked up to the direct
     /// child of <see cref="LiveScene.Root"/>. Pieces without a layer-0 collider (some scenery) are found by a second
-    /// pass on their renderer bounds, as are the collider-less parts of <c>asset/</c> pieces (each by its own box).
+    /// pass on their renderer bounds, as are <c>asset/</c> pieces, part by part (each by its own box; their solid
+    /// colliders are on layer 16 only).
     /// </summary>
     public sealed class Picker
     {
         public const int PickMask = 1 << 0;
+        /// <summary>
+        /// For rays that land on things (surface snap, test drive from the view): also solid assets, on layer 16. Skip
+        /// other layer-16 hits with <see cref="IsRoadCopy"/>.
+        /// </summary>
+        public const int LandMask = PickMask | (1 << AssetMeshes.SolidLayer);
+        internal static bool IsRoadCopy(Collider c) =>
+            c && c.gameObject.layer == AssetMeshes.SolidLayer && c.name != AssetMeshes.ColliderName;
         private const float FlatTrapHeight = 1.5f;
         public const float MaxDistance = 2000f;
 
@@ -116,7 +125,7 @@ namespace MapMaker.Editor
                 distance = nearest;
                 int hit = nearestCol ? _scene.IndexOf(nearestCol.gameObject) : -1; // a map piece, or -1
 
-                // Collider-less asset parts (a banner's cloth, flat arrows), collider-less pieces (some scenery) and flat
+                // Asset parts (their colliders are not on layer 0), collider-less pieces (some scenery) and flat
                 // traps (a pad's middle has no collider): nearest bounds along the ray, in front of that hit. In front of
                 // a map piece only asset parts count, or a large scenery box would take the clicks meant for a road.
                 int best = hit;
@@ -127,7 +136,7 @@ namespace MapMaker.Editor
                     if (!go) continue;
                     if (AssetIds.IsAsset(_scene.Session?.Doc.Pieces[i].Piece))
                     {
-                        // Per part, not one box: the gap under a banner must not select it.
+                        // Per part, not one box: the gap under a sign's board must not select it.
                         if (HitsOpenPart(go, ray, out float part) && part < bestDist) { best = i; bestDist = part; }
                         continue;
                     }

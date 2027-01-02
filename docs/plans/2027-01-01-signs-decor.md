@@ -18,7 +18,7 @@ All paths are relative to `map_editor/`. Unit tests: `dotnet test tests/MapMaker
 - Text and colour are never in `LayoutHash`; existing maps keep their hashes.
 - Palette family name: `Signs & Decor`.
 - No asset bundles, no new assembly references (a new one needs `pwsh build/make-stubs.ps1`).
-- Solid items: static colliders, no rigidbody, layer 0. Materials: URP/Unlit, `_BaseColor`, one per colour. Non-solid items: no collider.
+- Solid items: static colliders, no rigidbody, layer 16 only (no collider on layer 0 or another floor layer). Items: no banner or jump/danger/slow signs; `sign-text` is the `Blank sign` (no default text); `light-strip` is upright, 0.15 x 4 x 0.15; 12 items. Materials: URP/Unlit, `_BaseColor`, one per colour. Non-solid items: no collider.
 
 ## Review Focus
 
@@ -64,13 +64,11 @@ Ids and traits:
 | `flat-arrow-straight`, `-left`, `-right`, `-uturn` | no | no | yes | `#FFCC00` | |
 | `flat-text` | no | yes | yes | `#FFFFFF` | `TEXT` |
 | `sign-arrow` | yes | no | no | `#FFCC00` | |
-| `sign-text` | yes | yes | no | `#FFFFFF` | `TEXT` |
-| `sign-jump`, `sign-danger`, `sign-slow` | yes | no | no | `#FFCC00`, `#E03030`, `#FFFFFF` | `JUMP`, `DANGER`, `SLOW` |
+| `sign-text` (`Blank sign`) | yes | yes | no | `#FFFFFF` | |
 | `float-arrow` | no | no | no | `#FFCC00` | |
 | `float-text` | no | yes | no | `#FFFFFF` | `TEXT` |
 | `cone` | yes | no | no | `#FF6A00` | |
 | `block` | yes | no | no | `#3A7BFF` | |
-| `banner` | yes (posts) | yes | no | `#E03030` | `FINISH LINE` |
 | `light-strip` | no | no | no | `#40E0FF` | |
 
 - [x] **Step 1: Write failing tests** in `AssetTests.cs`:
@@ -114,10 +112,10 @@ Ids and traits:
 - Consumes: `AssetIds`, `ArrowShapes.Get`, the Task 1 note.
 - Produces: `PieceFamilies.SignsDecor = "Signs & Decor"`; `static void AssetCatalog.Add(PieceCatalog into)`; child object names `"Tint"` (takes the item colour) and `"Label"` (holds `TextMeshPro`).
 
-Sizes in metres (w x h x d): flat arrow 4 x 6; flat text area 8 x 2; sign board 4 x 2 on two 2 m posts; floating items use the board content without board or posts; cone 0.8 x 1.2; block 2 x 2 x 2; banner 16 wide, 6 m clearance, cloth 1.5 high; light strip 4 x 0.15 x 0.15. Text auto-sizes to its area, so board and area sizes never change.
+Sizes in metres (w x h x d): flat arrow 4 x 6; flat text area 8 x 2; sign board 4 x 2 on two 2 m posts; floating items use the board content without board or posts; cone 0.8 x 1.2; block 2 x 2 x 2; light strip 0.15 x 4 x 0.15, upright, bottom at y = 0. Text auto-sizes to its area, so board and area sizes never change.
 
 - [x] **Step 1:** Implement prototypes: `PieceInfo` with `Family = SignsDecor`, `Kind = Prop`, identity native rotation and scale 1, `Bounds` from the meshes; `MeshCollider` (convex, so mirrored scale works) only on solid parts. A failing item is logged and skipped. Add a test in `Catalog/` that the palette tree files a `SignsDecor` item under that family; run tests.
-- [ ] **Step 2:** Build, open the editor. Expected: a `Signs & Decor` palette family with 16 items and thumbnails; each places, moves, scales and saves.
+- [ ] **Step 2:** Build, open the editor. Expected: a `Signs & Decor` palette family with 12 items and thumbnails; each places, moves, scales and saves.
 - [x] **Step 3:** Commit `Signs & Decor: palette items`.
 
 ### Task 5: Apply text and colour

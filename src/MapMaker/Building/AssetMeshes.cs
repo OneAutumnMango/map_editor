@@ -14,7 +14,9 @@ namespace MapMaker.Building
     /// </summary>
     public static class AssetMeshes
     {
-        public const string TintName = "Tint", LabelName = "Label";
+        public const string TintName = "Tint", LabelName = "Label", ColliderName = "AssetCollider";
+        /// <summary>RoadCombined, the only layer cars collide with. Not one of their floor layers, so never "road".</summary>
+        public const int SolidLayer = 16;
 
         // Unlit has no lighting: faces of a solid are told apart by these greys, picked by UV from a tiny texture.
         private static readonly float[] Shades = { 1f, 0.85f, 0.7f, 0.55f };
@@ -56,8 +58,12 @@ namespace MapMaker.Building
             r.sharedMaterial = MaterialFor(color);
             if (solid)
             {
-                // MeshCollider.sharedMesh is stripped from the game: Unity gives a new collider the MeshFilter's mesh.
-                var c = go.AddComponent<MeshCollider>();
+                // A child of its own, so that the part stays off layer 16. MeshCollider.sharedMesh is stripped from the
+                // game: Unity gives a new collider the mesh of the MeshFilter on its object.
+                var body = Child(go.transform, ColliderName);
+                body.layer = SolidLayer;
+                body.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var c = body.AddComponent<MeshCollider>();
                 c.convex = true; // also right for a mirrored (negative) scale
                 if (c.bounds.size == Vector3.zero) Plugin.Log.LogError($"Signs & Decor: '{parent.name}' part '{name}' got no collision mesh");
             }

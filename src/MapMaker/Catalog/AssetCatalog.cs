@@ -17,8 +17,8 @@ namespace MapMaker.Catalog
         private const float PostHeight = 2f, PostSize = 0.15f;
         private static readonly Vector2 Board = new Vector2(4f, 2f), Content = new Vector2(3.8f, 1.8f), FlatText = new Vector2(8f, 2f);
         private const float BoardDepth = 0.1f;
-        private const float BannerWidth = 16f, BannerPost = 0.3f, BannerClearance = 6f, ClothHeight = 1.5f, ClothDepth = 0.05f;
-        private const string Dark = "#101010", Grey = "#808080", White = "#FFFFFF";
+        private static readonly Vector3 Strip = new Vector3(0.15f, 4f, 0.15f);
+        private const string Dark = "#101010", Grey = "#808080";
 
         /// <summary>Adds every asset to <paramref name="into"/>; one that fails is logged and left out.</summary>
         public static void Add(PieceCatalog into)
@@ -92,11 +92,8 @@ namespace MapMaker.Catalog
                     SideArrow(root, "Arrow", new Vector3(0f, PostHeight + Board.y / 2, -BoardDepth / 2 - 0.01f), AssetMeshes.Parse(Dark), false);
                     break;
                 case "sign-text":
-                case "sign-jump":
-                case "sign-danger":
-                case "sign-slow":
                     Sign(root, color);
-                    AssetMeshes.Label(root, asset.DefaultText, Content, new Vector3(0f, PostHeight + Board.y / 2, -BoardDepth / 2 - 0.01f),
+                    AssetMeshes.Label(root, asset.DefaultText ?? "", Content, new Vector3(0f, PostHeight + Board.y / 2, -BoardDepth / 2 - 0.01f),
                         Quaternion.identity, AssetMeshes.Parse(Dark));
                     break;
                 case "float-arrow":
@@ -113,16 +110,8 @@ namespace MapMaker.Catalog
                 case "block":
                     AssetMeshes.Part(root, AssetMeshes.TintName, AssetMeshes.Box(new Vector3(0f, 1f, 0f), new Vector3(2f, 2f, 2f), true), color, asset.Solid);
                     break;
-                case "banner":
-                    float height = BannerClearance + ClothHeight, y = BannerClearance + ClothHeight / 2;
-                    Posts(root, (BannerWidth - BannerPost) / 2, height, BannerPost);
-                    var cloth = new Vector3(BannerWidth - 2 * BannerPost, ClothHeight, ClothDepth);
-                    AssetMeshes.Part(root, AssetMeshes.TintName, AssetMeshes.Box(new Vector3(0f, y, 0f), cloth, false), color);
-                    AssetMeshes.Label(root, asset.DefaultText, new Vector2(cloth.x - 0.4f, cloth.y - 0.2f), new Vector3(0f, y, -ClothDepth / 2 - 0.01f),
-                        Quaternion.identity, AssetMeshes.Parse(White));
-                    break;
                 case "light-strip":
-                    AssetMeshes.Part(root, AssetMeshes.TintName, AssetMeshes.Box(new Vector3(0f, 0.075f, 0f), new Vector3(4f, 0.15f, 0.15f), false), color);
+                    AssetMeshes.Part(root, AssetMeshes.TintName, AssetMeshes.Box(new Vector3(0f, Strip.y / 2, 0f), Strip, false), color);
                     break;
                 default:
                     throw new InvalidOperationException("no shape for this asset");
@@ -132,16 +121,16 @@ namespace MapMaker.Catalog
         // The board is what takes the item colour; its writing or arrow is dark.
         private static void Sign(Transform root, Color color)
         {
-            Posts(root, 1.5f, PostHeight, PostSize);
+            Posts(root, 1.5f);
             var board = AssetMeshes.Box(new Vector3(0f, PostHeight + Board.y / 2, 0f), new Vector3(Board.x, Board.y, BoardDepth), false);
             AssetMeshes.Part(root, AssetMeshes.TintName, board, color, true);
         }
 
-        private static void Posts(Transform root, float x, float height, float size)
+        private static void Posts(Transform root, float x)
         {
             for (int side = -1; side <= 1; side += 2)
             {
-                var post = AssetMeshes.Box(new Vector3(side * x, height / 2, 0f), new Vector3(size, height, size), true);
+                var post = AssetMeshes.Box(new Vector3(side * x, PostHeight / 2, 0f), new Vector3(PostSize, PostHeight, PostSize), true);
                 AssetMeshes.Part(root, "Post", post, AssetMeshes.Parse(Grey), true);
             }
         }

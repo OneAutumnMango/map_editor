@@ -1244,7 +1244,7 @@ namespace MapMaker.Editor
         private readonly RaycastHit[] _hits = new RaycastHit[32];
         private void SurfaceSnap()
         {
-            int n = Physics.RaycastNonAlloc(_rawPos + Vector3.up * SurfaceRayUp, Vector3.down, _hits, SurfaceRayUp + SnapRange, SurfaceMask, QueryTriggerInteraction.Ignore);
+            int n = Physics.RaycastNonAlloc(_rawPos + Vector3.up * SurfaceRayUp, Vector3.down, _hits, SurfaceRayUp + SnapRange, SurfaceMask | Picker.LandMask, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             Vector3? point = null;
             for (int i = 0; i < n; i++)
@@ -1252,7 +1252,7 @@ namespace MapMaker.Editor
                 var h = _hits[i];
                 if (h.distance >= best || !h.collider) continue;
                 if (Drives && IsDriven(_scene.IndexOf(h.collider.gameObject))) continue; // the moving pieces are not a surface
-                if (Picker.IsGhostCar(h.collider)) continue; // the replay's ghost car is not a surface
+                if (Picker.IsGhostCar(h.collider) || Picker.IsRoadCopy(h.collider)) continue; // not surfaces
                 best = h.distance;
                 point = h.point;
             }
@@ -1909,8 +1909,8 @@ namespace MapMaker.Editor
             if (!cam) return false;
             var ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             float nearest = float.MaxValue;
-            foreach (var h in Physics.RaycastAll(ray, Picker.MaxDistance, Picker.PickMask, QueryTriggerInteraction.Ignore))
-                if (h.distance < nearest && !Picker.IsGhostCar(h.collider)) { nearest = h.distance; point = h.point; normal = h.normal; collider = h.collider; }
+            foreach (var h in Physics.RaycastAll(ray, Picker.MaxDistance, Picker.LandMask, QueryTriggerInteraction.Ignore))
+                if (h.distance < nearest && !Picker.IsGhostCar(h.collider) && !Picker.IsRoadCopy(h.collider)) { nearest = h.distance; point = h.point; normal = h.normal; collider = h.collider; }
             forward = cam.transform.forward;
             if (collider && collider.TryGetComponent<World.SurfaceInfo>(out var info)) surface = info.surface;
             return nearest < float.MaxValue;

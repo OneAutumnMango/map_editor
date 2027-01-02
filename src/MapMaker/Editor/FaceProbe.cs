@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MapMaker.Building;
 using MapMaker.Catalog;
 using MapMaker.Format.Editing;
 using UnityEngine;
@@ -99,7 +100,8 @@ namespace MapMaker.Editor
                 meshes++;
             }
 
-            foreach (var mf in t.Prototype.GetComponentsInChildren<MeshFilter>(true)) Add(mf.sharedMesh, mf.transform);
+            foreach (var mf in t.Prototype.GetComponentsInChildren<MeshFilter>(true))
+                if (mf.name != AssetMeshes.ColliderName) Add(mf.sharedMesh, mf.transform); // an asset's collider repeats its part
             if (unreadable > 0 || meshes == 0 || tris.Count == 0)
                 return RayFaces(cat, pieceId, scale, t, $"{unreadable} unreadable mesh(es)");
             var faces = FaceSnap.FromMesh(verts, tris);

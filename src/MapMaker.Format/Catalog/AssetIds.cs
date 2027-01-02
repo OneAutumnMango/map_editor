@@ -8,7 +8,7 @@ namespace MapMaker.Format.Catalog
     {
         public string Id { get; }
         public string DisplayName { get; }
-        /// <summary>Cars collide with it (a banner: its posts only).</summary>
+        /// <summary>Cars collide with it.</summary>
         public bool Solid { get; }
         public bool HasText { get; }
         /// <summary>Lies on the surface under it.</summary>
@@ -44,15 +44,11 @@ namespace MapMaker.Format.Catalog
             new AssetInfo("flat-arrow-uturn", "Flat arrow (U-turn)", false, false, true, "#FFCC00", null),
             new AssetInfo("flat-text", "Flat text", false, true, true, "#FFFFFF", "TEXT"),
             new AssetInfo("sign-arrow", "Arrow sign", true, false, false, "#FFCC00", null),
-            new AssetInfo("sign-text", "Text sign", true, true, false, "#FFFFFF", "TEXT"),
-            new AssetInfo("sign-jump", "Jump sign", true, false, false, "#FFCC00", "JUMP"),
-            new AssetInfo("sign-danger", "Danger sign", true, false, false, "#E03030", "DANGER"),
-            new AssetInfo("sign-slow", "Slow sign", true, false, false, "#FFFFFF", "SLOW"),
+            new AssetInfo("sign-text", "Blank sign", true, true, false, "#FFFFFF", null),
             new AssetInfo("float-arrow", "Floating arrow", false, false, false, "#FFCC00", null),
             new AssetInfo("float-text", "Floating text", false, true, false, "#FFFFFF", "TEXT"),
             new AssetInfo("cone", "Cone", true, false, false, "#FF6A00", null),
             new AssetInfo("block", "Coloured block", true, false, false, "#3A7BFF", null),
-            new AssetInfo("banner", "Banner", true, true, false, "#E03030", "FINISH LINE"),
             new AssetInfo("light-strip", "Light strip", false, false, false, "#40E0FF", null),
         });
 
